@@ -1,0 +1,29 @@
+src/client/pass.css
+  s_c9f4a9039a87dd::t_2cceb91a22676e 70-71
+test/worker/scan.test.ts
+  s_c9f4a9039a87dd::t_ade52e27de7c35 108
+src/pages/pass.html
+  s_c9f4a9039a87dd::t_6ca622e2cf1e30 18
+src/client/pass.ts
+  s_c9f4a9039a87dd::t_6ca622e2cf1e30 28,221-224
+src/worker/pass.ts
+  s_c9f4a9039a87dd::t_6ca622e2cf1e30 31,33,40
+src/shared/api.ts
+  s_c9f4a9039a87dd::t_6ca622e2cf1e30 64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4faf0e9fcd16fb1c2beb39cbcd6d23ba7f863cba",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
