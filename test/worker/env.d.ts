@@ -7,6 +7,7 @@ declare global {
       DB: D1Database;
       ASSETS: Fetcher;
       PBKDF2_ITERATIONS?: string;
+      MAILER_KEY?: string;
       TEST_MIGRATIONS: D1Migration[];
     }
   }

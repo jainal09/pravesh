@@ -308,14 +308,26 @@ The venue has **no Wi-Fi and congested mobile data**. Treat every byte as expens
 
 ---
 
-## 10. Email delivery [OPEN, discussion in progress]
+## 10. Email delivery [DECIDED]
 
-The university wants emails to come **from a university address**. Each email contains the person's name and **pass link** (not a QR image).
+The university uses **Google Workspace (Gmail)**. Emails are sent by a **Google Apps Script bound to a Google Sheet**, running under the professor's own university account. Pravesh **never stores or asks for his password**. Each email contains the person's name and **pass link** (not a QR image).
 
-**Options discussed**
+**App side (Worker)**
+- `GET /api/mailer/pending`: registrants not yet emailed (`id`, `name`, `email`, personal pass link; also the registration code and a resend `round`). Auth: `Authorization: Bearer <MAILER_KEY>`, a Worker secret that is pasted into the sheet's Settings tab.
+- `POST /api/mailer/mark-sent {ids:[...], sent_at}`: marks people as emailed. Idempotent; a person is never returned again once marked.
+- Admin dashboard: "emailed / not emailed" per registrant (list and detail) and a count on the overview; **"Send again"** for one person resets the flag. The Email page shows whether the sheet is running.
+- The CSV export (`name, email, pass_url`, not-yet-emailed) stays as the fallback mail-merge path (§6.6).
 
-| Option | How | Pros | Cons |
-|---|---|---|---|
+**Apps Script side** (in the repo under `/mailer`, with a setup guide)
+- Custom menu **"Conference Mailer"** (generic, never "Pravesh"): *Send one test email to me*, *Start sending* (installs a 10-minute time trigger), *Stop sending* (removes it).
+- Each run: fetch pending → send with MailApp (respects the ~1,500/day Workspace quota, batches, stops safely near the limit) → mark-sent → log rows in the sheet (name, email, sent time, status).
+- Settings tab: API base URL, API key, email subject and body template with `{name}` and `{link}` placeholders.
+- Distribution: one prepared sheet shared via a `/copy` link. The professor makes a copy, authorizes once (the unverified-app screen is expected), sends a test, starts.
+- **Risk**: the Workspace admin may block unverified scripts. Fallback: CSV mail merge.
+
+Option B (a transactional service on a verified university subdomain) remains possible later through the pluggable `PassEmailSender` interface.
+
+---|---|---|---|
 | **A. Mail merge from the university inbox** [RECOMMENDED for now] | Dashboard exports CSV `name,email,pass_url` (not-yet-emailed only). Gmail: a Google Sheet with an Apps Script "Send" button. Outlook: Word mail merge. | No IT involvement, sends from the real university address, lowest friction | Manual step per batch. Mailbox daily send caps apply (check the university's plan) |
 | **B. Transactional email service** on a verified subdomain (e.g. `events.bhaikakauniv.edu.in`) | IT adds DNS records (SPF/DKIM/DMARC). Pravesh sends via API. | Automatic, scales, trackable | Needs university IT to add DNS records |
 
@@ -360,7 +372,7 @@ These are unresolved. Make each one configurable, or ask before hard-coding.
 | 7 | **Exact event dates** and day count (2 or 3) | Configurable event days |
 | 8 | **Admin accounts**: how many, and do volunteers need a restricted role? | `admin` + `volunteer` roles |
 | 9 | **Attendee page offline**: should the QR still show with no network once loaded? | Yes (localStorage + optional service worker) |
-| 10 | **Email route**: mail merge (Gmail or Outlook?) vs a service on a university subdomain; sender address | Build CSV export + pluggable sender |
+| 10 | ~~**Email route**~~ DECIDED: Conference Mailer Google Sheet under the professor's account, CSV mail merge as fallback (§10) | Built |
 | 11 | **Domain/URL** for pass links | `workers.dev` until decided |
 | 12 | **Dedupe key**: is email always present and unique per person? Could siblings share an email? | Email, normalized |
 | 13 | **Data retention/privacy** after the event: delete personal data after N days? | Provide an "export then purge" admin action |
@@ -379,7 +391,7 @@ These are unresolved. Make each one configurable, or ask before hard-coding.
 6. With the laptop offline, manual check-ins work instantly, persist across a reload, and sync automatically when back online. The last-sync time updates. A later scan in the same window shows duplicate.
 7. Two offline laptops checking in the same person → after sync, one `ok` check-in (earliest) and one flagged duplicate visible on the dashboard.
 8. Admin can set/edit windows, and the change applies to the next scan.
-9. CSV export contains only not-yet-emailed registrants, and "mark as emailed" excludes them next time.
+9. CSV export contains only not-yet-emailed registrants, and "mark as emailed" excludes them next time. The mailer sheet's `mark-sent` is idempotent, and a marked person never appears in `pending` again until an admin clicks "Send again".
 10. Passwords are hashed with PBKDF2 + salt, sessions are `HttpOnly` cookies, and there is no sign-up route.
 11. A simulated day (500 attendees, 5 checkpoints, typical polling) stays well under 100k Worker requests and the D1 limits. Include the estimate in the README.
 12. Everything runs on the Cloudflare free plan with D1 in `apac`.

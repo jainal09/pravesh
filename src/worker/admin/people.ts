@@ -74,12 +74,27 @@ people.get('/registrants', async (c) => {
   return c.json<RegistrantPage>({ page, pageSize: PAGE_SIZE, total, rows: rows.map(toSummary) });
 });
 
+/** "Send again": clears emailed, so the mailer sheet picks them up on its next run (or the next CSV export has them). */
+people.post('/registrants/:id/resend', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const db = c.env.DB;
+  const [, upd] = await db.batch([
+    db.prepare(
+      `UPDATE meta SET value = MAX(CAST(value AS INTEGER) - (SELECT COUNT(*) FROM attendees WHERE id = ?1 AND emailed_at IS NOT NULL), 0)
+       WHERE key = 'attendees_emailed'`,
+    ).bind(id),
+    db.prepare('UPDATE attendees SET emailed_at = NULL, emailed_via = NULL, mail_round = mail_round + 1 WHERE id = ?1').bind(id),
+  ]);
+  if (!upd.meta.changes) throw new HttpError(404, 'Registrant not found.');
+  return c.json({ ok: true });
+});
+
 people.get('/registrants/:id', async (c) => {
   const id = idParam(c.req.param('id'));
   const db = c.env.DB;
   const [att, elig, chk, scans] = await db.batch([
     db.prepare(
-      `SELECT a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.token, a.raw_json, a.emailed_at, a.created_at,
+      `SELECT a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.token, a.raw_json, a.emailed_at, a.emailed_via, a.created_at,
               a.upload_id, u.filename, u.created_at AS upload_at
        FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id WHERE a.id = ?1`,
     ).bind(id),
@@ -140,6 +155,7 @@ people.get('/registrants/:id', async (c) => {
     passUrl: passUrl(c.req.url, token),
     raw: parseJson<Record<string, string>>(a.raw_json, {}),
     emailedAt: (a.emailed_at as number | null) ?? null,
+    emailedVia: a.emailed_via === 'mailer' || a.emailed_via === 'csv' ? a.emailed_via : null,
     createdAt: a.created_at as number,
     upload: a.upload_id && a.filename !== null
       ? { id: a.upload_id as number, filename: a.filename as string, createdAt: a.upload_at as number }

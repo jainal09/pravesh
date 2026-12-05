@@ -24,7 +24,7 @@ const mail = new Hono<AppEnv>();
 mail.get('/email', async (c) => {
   const db = c.env.DB;
   const [meta, batches] = await db.batch([
-    db.prepare("SELECT key, value FROM meta WHERE key IN ('attendees_total', 'attendees_emailed')"),
+    db.prepare("SELECT key, value FROM meta WHERE key IN ('attendees_total', 'attendees_emailed', 'mailer_seen', 'mailer_sent')"),
     db.prepare(`${BATCH_SQL} ORDER BY b.id DESC LIMIT 100`),
   ]);
   const m = Object.fromEntries((meta.results as { key: string; value: string }[]).map((r) => [r.key, Number(r.value) || 0]));
@@ -36,6 +36,7 @@ mail.get('/email', async (c) => {
     emailed,
     notEmailed: Math.max(total - emailed, 0),
     batches: (batches.results as Record<string, unknown>[]).map(toBatch),
+    mailer: { configured: !!c.env.MAILER_KEY, lastSeen: m.mailer_seen || null, lastSent: m.mailer_sent || null },
   });
 });
 
@@ -77,7 +78,7 @@ mail.post('/email/batches/:id/mark', async (c) => {
     db.prepare('UPDATE email_batches SET marked_at = ?2, marked_by = ?3 WHERE id = ?1').bind(id, now, c.get('user').id),
     // Count before marking, so the counter moves by exactly the rows that change.
     db.prepare(`UPDATE meta SET value = CAST(value AS INTEGER) + (SELECT COUNT(*) ${pending}) WHERE key = 'attendees_emailed'`).bind(id),
-    db.prepare(`UPDATE attendees SET emailed_at = ?2 WHERE emailed_at IS NULL AND id IN (SELECT attendee_id FROM email_batch_items WHERE batch_id = ?1)`)
+    db.prepare(`UPDATE attendees SET emailed_at = ?2, emailed_via = 'csv' WHERE emailed_at IS NULL AND id IN (SELECT attendee_id FROM email_batch_items WHERE batch_id = ?1)`)
       .bind(id, now),
   ]);
   if (!found.meta.changes) throw new HttpError(404, 'Batch not found.');
@@ -86,7 +87,7 @@ mail.post('/email/batches/:id/mark', async (c) => {
 
 mail.get('/email/template', async (c) => {
   const row = await c.env.DB.prepare("SELECT value FROM meta WHERE key = 'event_name'").first<{ value: string }>();
-  return c.json(renderPassEmail({ name: 'Asha Patel', eventName: row?.value ?? '', passUrl: passUrl(c.req.url, 'sample-pass-token-0000') }));
+  return c.json(renderPassEmail({ name: 'Asha Patel', eventName: row?.value ?? '', passUrl: passUrl(c.req.url, 'sample-pass-token-0000'), code: '0123' }));
 });
 
 export default mail;

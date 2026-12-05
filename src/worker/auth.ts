@@ -66,7 +66,9 @@ export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
 /** CSRF: SameSite=Lax cookie plus an Origin check on every state-changing request. */
 export const sameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
   const m = c.req.method;
-  if (m !== 'GET' && m !== 'HEAD' && m !== 'OPTIONS') {
+  // The mailer sheet is a server, not a browser: it sends no Origin and authenticates with a bearer
+  // key that browsers never attach on their own, so cross-site forgery does not apply there.
+  if (m !== 'GET' && m !== 'HEAD' && m !== 'OPTIONS' && !c.req.path.startsWith('/api/mailer/')) {
     const origin = c.req.header('origin');
     const site = c.req.header('sec-fetch-site');
     const self = new URL(c.req.url).origin;

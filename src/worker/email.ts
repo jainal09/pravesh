@@ -1,6 +1,7 @@
-// Pass email: the template and a pluggable sender.
-// Today passes go out by mail merge from the university inbox (CSV export). A transactional
-// provider (Resend, Brevo, ...) can be added later as another PassEmailSender.
+// Pass email: the suggested text and a pluggable sender.
+// Passes go out from the organiser's own Google account through the Conference Mailer sheet
+// (mailer/Code.gs), whose Settings tab holds the same text, or by CSV mail merge as a fallback.
+// A transactional provider (Resend, Brevo, ...) can be added later as another PassEmailSender.
 
 import { toCsv } from './util';
 
@@ -10,26 +11,31 @@ export interface PassRecipient { name: string; email: string; passUrl: string }
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 
-export function renderPassEmail(p: { name: string; eventName: string; passUrl: string }): PassEmail {
+/** Keep the wording in step with DEFAULT_BODY in mailer/Code.gs. */
+export function renderPassEmail(p: { name: string; eventName: string; passUrl: string; code?: string }): PassEmail {
   const event = p.eventName || 'the event';
   const subject = `Your entry pass for ${event}`;
+  const codeLine = p.code ? ` If the QR code does not scan, tell the volunteer your registration code: ${p.code}.` : '';
   const text = [
-    `Hi ${p.name},`,
+    `Dear ${p.name},`,
     '',
-    `Here is your personal pass for ${event}:`,
+    `Your registration for ${event} is confirmed. This is your personal entry pass:`,
+    '',
     p.passUrl,
     '',
-    'Show this QR at the entrance and at meals. Keep the link to yourself; it is your pass.',
+    `Open it on your phone and show the QR code at the entrance and at the meal counters.${codeLine}`,
+    '',
+    'Please keep this link to yourself; it is your pass.',
     '',
     `See you at ${event}.`,
   ].join('\n');
   const url = esc(p.passUrl);
-  const html = `<!doctype html><html><body style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1d24">
-<p>Hi ${esc(p.name)},</p>
-<p>Here is your personal pass for ${esc(event)}:</p>
-<p><a href="${url}" style="display:inline-block;padding:10px 16px;background:#1f4bb8;color:#fff;text-decoration:none;border-radius:4px">Open my pass</a></p>
-<p style="font-size:14px;color:#555">Or copy this link: <a href="${url}">${url}</a></p>
-<p>Show this QR at the entrance and at meals. Keep the link to yourself; it is your pass.</p>
+  const html = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1a1d24">
+<p>Dear ${esc(p.name)},</p>
+<p>Your registration for ${esc(event)} is confirmed. This is your personal entry pass:</p>
+<p><a href="${url}">${url}</a></p>
+<p>Open it on your phone and show the QR code at the entrance and at the meal counters.${esc(codeLine)}</p>
+<p>Please keep this link to yourself; it is your pass.</p>
 <p>See you at ${esc(event)}.</p>
 </body></html>`;
   return { subject, text, html };

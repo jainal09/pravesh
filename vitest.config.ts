@@ -24,6 +24,7 @@ export default defineConfig({
                 TEST_MIGRATIONS: await readD1Migrations(`${root}migrations`),
                 // Lowest value iterationsFor() accepts; keeps account tests quick.
                 PBKDF2_ITERATIONS: '10000',
+                MAILER_KEY: 'test-mailer-key-0123456789',
               },
             },
           })),

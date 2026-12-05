@@ -4,6 +4,7 @@ import { KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, regCode, toast,
 import type { Checkpoint, CheckpointsResponse, Day, HistoryItem, RegistrantDetail, RegistrantPage } from '../../shared/api';
 import {
   checkpoints,
+  confirmDialog,
   copyWithToast,
   failed,
   icon,
@@ -14,6 +15,7 @@ import {
   openDialog,
   pageHead,
   promptDialog,
+  run,
   stamp,
   status,
   type View,
@@ -230,7 +232,7 @@ function detail(root: HTMLElement, id: string) {
             fact('Registration code', h('b', { class: 'num' }, regCode(d.id))),
             fact('Pass link', h('code', { class: 'break' }, d.passUrl)),
             fact('Registered for', kindChips(d.regs)),
-            fact('Emailed', d.emailedAt ? stamp(d.emailedAt) : h('span', { class: 'muted' }, 'Not yet')),
+            fact('Emailed', emailedFact(d, () => void load())),
             fact('Imported', [stamp(d.createdAt), d.upload ? h('span', { class: 'muted' }, ` from ${d.upload.filename}`) : null]),
             fact('Check-ins', okCount ? `${okCount}` : h('span', { class: 'muted' }, 'None yet')),
           ),
@@ -353,6 +355,28 @@ function rawPanel(raw: Record<string, string>) {
         )
       : h('p', { class: 'panel-body muted' }, 'No form data stored.'),
   );
+}
+
+// ---------- Email status and "Send again" ----------
+
+function emailedFact(d: RegistrantDetail, reload: () => void) {
+  if (!d.emailedAt) return h('span', { class: 'muted' }, 'Not yet · in the queue for the mailer sheet and the next CSV export');
+  const again = h('button', { class: 'btn btn-sm', type: 'button' }, 'Send again');
+  again.onclick = async () => {
+    const ok = await confirmDialog(
+      `Send ${d.name}'s pass email again?`,
+      'This marks them as not emailed. If the mailer sheet is running, they get the email again within about 10 minutes; otherwise they are in the next “not yet emailed” CSV export.',
+      'Send again',
+    );
+    if (!ok) return;
+    await run(again, async () => {
+      await api(`/api/admin/registrants/${d.id}/resend`, { body: {} });
+      toast('Queued to be emailed again', 'ok');
+      reload();
+    });
+  };
+  const via = d.emailedVia === 'mailer' ? ' by the mailer sheet' : d.emailedVia === 'csv' ? ' by mail merge' : '';
+  return h('span', { class: 'emailed' }, `${stamp(d.emailedAt)}${via} `, again);
 }
 
 // ---------- QR (help desk: someone lost the email) ----------

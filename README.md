@@ -32,9 +32,10 @@ Live demo: **https://pravesh.quizcon.workers.dev** (filled with sample data).
 - **The scanner is online-only** and the server decides every result. **Manual mode is
   offline-first**: check-ins are saved locally and synced. When two offline laptops check in the
   same person, the earliest check-in wins and the other is flagged on the dashboard.
-- **Pass links are emailed from the university's own mailbox** using a CSV mail merge
-  ([Gmail script](docs/gmail-apps-script.md)). A sender interface is in place for a transactional
-  email service later.
+- **Pass links are emailed from the organiser's own Google Workspace account** by the
+  [Conference Mailer](mailer/README.md), a Google Sheet with an Apps Script that asks the site who
+  still needs an email every 10 minutes, sends it, and reports back. No password is stored. A CSV
+  export for any mail merge tool is the fallback.
 
 Stack: one Cloudflare Worker (Hono, TypeScript) serving static assets and a JSON API, and a D1
 (SQLite) database in APAC. Pages use vanilla TypeScript and the system font, with no frameworks.
@@ -50,6 +51,7 @@ npx wrangler login
 npx wrangler d1 create pravesh --location apac   # put the printed database_id in wrangler.jsonc
 npm run deploy                                    # build, apply migrations, deploy
 npm run create-admin -- <username> --remote       # prints the password once
+npx wrangler secret put MAILER_KEY                # optional: switches on the email sheet (mailer/README.md)
 ```
 
 Open `https://pravesh.<your-subdomain>.workers.dev/login`. Pushes to `main` deploy automatically
@@ -71,6 +73,7 @@ event day with 500 attendees and 5 checkpoints:
 | Scans, including retries and duplicates | 2,700 |
 | Manual sync (2 laptops, every 45 s for 12 h) | 1,900 |
 | Dashboards (3 admins, 60 s poll while visible) and scanner setup | 3,000 |
+| Mailer sheet (one check every 10 min, plus reporting sent emails) | 200 |
 | **Total** | **≈ 48,000 (48 %)** |
 
 D1 stays far below its limits (≈ 0.4 M rows read, ≈ 35 k rows written) because the dashboard reads

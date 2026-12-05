@@ -1,25 +1,29 @@
-// Email: export CSV batches for a mail merge, then mark them as emailed.
+// Email: status of the Conference Mailer sheet, and CSV batches for a mail merge as the fallback.
 
-import { api, h, mount, toast } from '../lib';
-import type { EmailBatch, EmailSummary } from '../../shared/api';
+import { api, h, mount, relTime, toast } from '../lib';
+import type { EmailBatch, EmailSummary, MailerStatus } from '../../shared/api';
 import { confirmDialog, download, failed, loading, nf, pageHead, plural, run, stamp, type View } from './ui';
 
 export const email: View = (root) => {
   const summary = h('div', null, loading());
+  const mailer = h('div', null);
+  const csvTools = h('div', { class: 'panel-body csv-tools' });
   const batches = h('div', null);
   const template = h('div', null, loading());
   mount(
     root,
     pageHead('Email'),
-    h('p', { class: 'lede' }, 'Pass links go out from the university mailbox by mail merge. Export a CSV, send it, then mark that batch as emailed so the next export has only new people.'),
+    h('p', { class: 'lede' }, 'Pass links go out from the organiser’s own Google account through the Conference Mailer sheet. If the sheet cannot be used, export a CSV for a mail merge instead.'),
     summary,
-    h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Batches')), batches),
-    h('div', { class: 'two-col' }, h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Email template')), template), howTo()),
+    h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Conference Mailer sheet')), mailer),
+    h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Fallback: CSV mail merge')), csvTools, batches),
+    h('div', { class: 'two-col' }, h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Suggested email text')), template), howTo()),
   );
 
   async function load() {
     const s = await api<EmailSummary>('/api/admin/email');
     renderSummary(s);
+    mount(mailer, mailerStatus(s.mailer, s.notEmailed));
     renderBatches(s.batches);
   }
 
@@ -40,15 +44,13 @@ export const email: View = (root) => {
       h(
         'section',
         { class: 'panel figures-panel' },
-        h(
-          'div',
-          { class: 'figures' },
-          fig(s.total, 'Registered'),
-          fig(s.emailed, 'Emailed'),
-          fig(s.notEmailed, 'Not emailed yet'),
-          h('div', { class: 'fig fig-actions' }, exportNew, exportAll, s.notEmailed === 0 && s.total ? h('span', { class: 'small muted' }, 'Everyone has been emailed.') : null),
-        ),
+        h('div', { class: 'figures' }, fig(s.total, 'Registered'), fig(s.emailed, 'Emailed'), fig(s.notEmailed, 'Not emailed yet')),
       ),
+    );
+    mount(
+      csvTools,
+      h('p', { class: 'small muted' }, 'Export a CSV (name, email, pass_url), send it with any mail merge tool, then mark that batch as emailed so the next export has only new people.'),
+      h('div', { class: 'row' }, exportNew, exportAll, s.notEmailed === 0 && s.total ? h('span', { class: 'small muted' }, 'Everyone has been emailed.') : null),
     );
   }
 
@@ -120,7 +122,7 @@ export const email: View = (root) => {
           h('div', { class: 'mail-subject' }, h('span', { class: 'muted' }, 'Subject: '), t.subject),
           h('pre', { class: 'mail-text' }, t.text),
           t.html ? h('details', null, h('summary', null, 'HTML version'), frame) : null,
-          h('p', { class: 'small muted' }, 'Shown for a sample person. The mail merge fills in each name and pass link.'),
+          h('p', { class: 'small muted' }, 'Shown for a sample person. The mailer sheet starts with this text in its Settings tab, where you can change it; {name}, {link}, {code} and {event} are filled in for each person. For a CSV mail merge, paste it into your mail merge tool.'),
         ),
       );
     } catch (e) {
@@ -134,6 +136,44 @@ export const email: View = (root) => {
   return undefined;
 };
 
+const GUIDE = 'https://github.com/jainal09/pravesh/blob/main/mailer/README.md';
+
+function mailerStatus(m: MailerStatus, waiting: number) {
+  const now = Date.now();
+  const recent = m.lastSeen !== null && now - m.lastSeen < 25 * 60_000; // the sheet runs every 10 minutes
+  const state = !m.configured
+    ? h('span', { class: 'chip' }, 'Switched off')
+    : recent
+      ? h('span', { class: 'chip chip-ok' }, '✓ Running')
+      : !m.lastSeen
+        ? h('span', { class: 'chip' }, 'Not connected yet')
+        : waiting
+          ? h('span', { class: 'chip chip-warn' }, 'Not running')
+          : h('span', { class: 'chip' }, 'Stopped');
+  const when = (t: number | null, none: string) => (t ? `${stamp(t)} (${relTime(t, now)})` : none);
+  const fact = (k: string, v: Node | string) => h('div', { class: 'fact' }, h('dt', null, k), h('dd', null, v));
+  return [
+    h(
+      'dl',
+      { class: 'facts' },
+      fact('Status', state),
+      fact('Last checked in', when(m.lastSeen, 'Never')),
+      fact('Last emails sent', when(m.lastSent, 'None yet')),
+      fact('Waiting', waiting ? `${nf(waiting)} not emailed yet` : 'Nobody'),
+    ),
+    h(
+      'p',
+      { class: 'panel-body small muted mailer-note' },
+      !m.configured
+        ? 'Set the MAILER_KEY secret on the Worker to switch it on. '
+        : m.lastSeen && !recent && waiting
+          ? 'The sheet has not checked in for a while and people are waiting. In the sheet, choose Conference Mailer → Start sending. '
+          : 'The sheet runs every 10 minutes under the organiser’s Google account and picks up new registrants by itself. ',
+      h('a', { href: GUIDE, target: '_blank', rel: 'noopener' }, 'Setup guide ↗'),
+    ),
+  ];
+}
+
 function fig(n: number, label: string) {
   return h('div', { class: 'fig' }, h('div', { class: 'fig-l' }, label), h('div', { class: 'fig-n num' }, nf(n)));
 }
@@ -146,25 +186,25 @@ function howTo() {
     h(
       'div',
       { class: 'panel-body howto' },
-      h('h3', null, 'Gmail / Google Workspace'),
+      h('h3', null, 'Conference Mailer sheet (Google Workspace)'),
       h(
         'ol',
         null,
-        h('li', null, 'Export the not-yet-emailed CSV.'),
-        h('li', null, 'In a Google Sheet: File → Import → Upload the CSV, replace the current sheet.'),
-        h('li', null, 'Run Pravesh → Send pass emails. The Apps Script and one-time setup are in ', h('code', null, 'docs/gmail-apps-script.md'), '.'),
+        h('li', null, 'Open the prepared sheet’s copy link while signed in to the sending account, and make a copy.'),
+        h('li', null, 'In the Settings tab, paste the API key you were given.'),
+        h('li', null, 'Conference Mailer → Send one test email to me. Approve the permissions once (Google shows an “unverified app” screen; that is expected).'),
+        h('li', null, 'Conference Mailer → Start sending. It sends in batches every 10 minutes until everyone has their pass, and keeps a log in the Log tab.'),
+      ),
+      h('p', { class: 'small' }, h('a', { href: GUIDE, target: '_blank', rel: 'noopener' }, 'Full setup guide ↗')),
+      h('h3', null, 'Fallback: CSV mail merge'),
+      h(
+        'ol',
+        null,
+        h('li', null, 'Export the not-yet-emailed CSV above.'),
+        h('li', null, 'Send it with a mail merge tool: Gmail’s mail merge if your Workspace edition has it, a mail merge add-on, or Word with Outlook (Mailings → Start Mail Merge → E-mail Messages).'),
         h('li', null, 'Back here, click “Mark these as emailed” on that batch.'),
       ),
-      h('h3', null, 'Outlook / Microsoft 365'),
-      h(
-        'ol',
-        null,
-        h('li', null, 'Export the CSV.'),
-        h('li', null, 'In Word: Mailings → Start Mail Merge → E-mail Messages, then Select Recipients → Use an Existing List and pick the CSV.'),
-        h('li', null, 'Insert the name and pass_url fields, then Finish & Merge → Send Email Messages with To set to email.'),
-        h('li', null, 'Mark the batch as emailed here.'),
-      ),
-      h('p', { class: 'small muted' }, 'Mailboxes have a daily sending limit. For a big batch, send part today and the rest tomorrow; only mark a batch once all of it has gone.'),
+      h('p', { class: 'small muted' }, 'Google Workspace accounts can send about 1,500 emails a day from a script. The sheet stops just short of that and carries on the next day.'),
     ),
   );
 }

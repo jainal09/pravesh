@@ -7,6 +7,7 @@ import { countHit, maybeFlush, usageKey } from './usage';
 import { HttpError } from './util';
 import admin from './admin';
 import me from './admin/me';
+import mailer from './mailer';
 import manual from './manual';
 import pass from './pass';
 
@@ -36,6 +37,7 @@ app.post('/api/logout', logout);
 app.post('/api/scan', scan);
 app.route('/api', me);
 app.route('/api/manual', manual);
+app.route('/api/mailer', mailer);
 app.route('/api/admin', admin);
 app.route('/', pass);
 

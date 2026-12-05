@@ -180,9 +180,11 @@ export interface RegistrantDetail {
   token: string; passUrl: string;
   raw: Record<string, string>; // the whole Excel row
   emailedAt: number | null; createdAt: number;
+  emailedVia: 'mailer' | 'csv' | null; // the mailer sheet, or a CSV mail merge batch
   upload: { id: number; filename: string; createdAt: number } | null;
   history: HistoryItem[]; // newest first
 }
+// POST /api/admin/registrants/:id/resend -> { ok }   clears "emailed" so the mailer (or the next CSV export) sends it again
 // POST /api/admin/checkins/:id/undo    { reason } -> { ok }
 // GET  /api/admin/duplicates           -> { items: DuplicateItem[] }
 // POST /api/admin/checkins/:id/review  -> { ok }
@@ -230,7 +232,27 @@ export interface EmailBatch {
   id: number; scope: 'new' | 'all'; count: number; createdAt: number;
   markedAt: number | null; by: string | null;
 }
-export interface EmailSummary { total: number; emailed: number; notEmailed: number; batches: EmailBatch[] }
+export interface MailerStatus {
+  configured: boolean; // MAILER_KEY is set on the Worker
+  lastSeen: number | null; // last time the sheet asked for pending people
+  lastSent: number | null; // last time the sheet marked people as sent
+}
+export interface EmailSummary { total: number; emailed: number; notEmailed: number; batches: EmailBatch[]; mailer: MailerStatus }
+
+// ---------- Mailer: the "Conference Mailer" Google Sheet (mailer/Code.gs) ----------
+// Sends pass emails from the organiser's own Google account. Auth: "Authorization: Bearer <MAILER_KEY>",
+// no cookies and no Origin check (not a browser). 401 = wrong key, 503 = MAILER_KEY not set.
+// GET  /api/mailer/pending?limit=<1..500, default 100> -> MailerPending   (oldest registrations first)
+// POST /api/mailer/mark-sent { ids: number[] (max 500), sent_at?: epoch ms | ISO string } -> { marked, skipped }
+//      Idempotent: only people not yet marked change; a marked person is never returned by /pending again
+//      (until an admin clicks "Send again", which bumps their round).
+export interface MailerPerson {
+  id: number; name: string; email: string;
+  link: string; // personal pass link
+  code: string; // registration code shown on the pass
+  round: number; // goes up on each "Send again"; the sheet keys its log on id + round
+}
+export interface MailerPending { eventName: string; remaining: number /* not yet emailed, in total */; people: MailerPerson[] }
 
 // Data
 // GET  /api/admin/export/registrations.csv
