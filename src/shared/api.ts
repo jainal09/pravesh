@@ -1,0 +1,243 @@
+// The API contract between the Worker and the browser. Both sides import these types.
+// All times are UTC epoch ms; the UI shows them in IST. Errors: non-2xx with { error: string }.
+// State-changing requests must be same-origin (Origin header is checked).
+
+import type { Kind, LastScan, ResultCode } from './core';
+
+export type Role = 'admin' | 'volunteer';
+
+// ---------- Auth ----------
+// POST /api/login        LoginRequest -> Me (sets HttpOnly cookie pv_s)
+// POST /api/logout       -> { ok: true }
+// POST /api/logout-all   -> { ok: true }    (every session of the current account)
+// GET  /api/me           -> Me              (401 if not logged in)
+// POST /api/me/password  { current, next } -> { ok: true }
+export interface LoginRequest { username: string; password: string }
+export interface Me { username: string; role: Role; eventName: string }
+
+// ---------- Checkpoints (any logged-in user) ----------
+// GET /api/checkpoints -> CheckpointsResponse
+export interface Day { id: number; date: string /* YYYY-MM-DD IST */; label: string }
+export interface Checkpoint {
+  id: number;
+  dayId: number;
+  kind: Kind;
+  label: string;
+  start: number;
+  end: number;
+  everyone: boolean; // everyone eligible, ignoring per-person registration
+}
+export interface CheckpointsResponse { now: number; days: Day[]; checkpoints: Checkpoint[] }
+
+// ---------- Scanner ----------
+// POST /api/scan ScanRequest -> ScanResponse
+// 401 = log in again, 409 = checkpoint deleted (reload list). Same scanId => same answer (idempotent).
+export interface ScanRequest {
+  scanId: string; // client UUID, reuse it on retry
+  token: string; // pass token extracted from the QR
+  checkpointId: number;
+  deviceId: string;
+  clientTime: number;
+}
+export interface ScanResponse {
+  result: ResultCode;
+  name?: string;
+  checkpointId: number;
+  kind: Kind;
+  label: string;
+  at?: number; // duplicate: time of the original check-in
+  by?: string; // duplicate: admin username or device of the original check-in
+  start?: number; // no_window: window start
+  end?: number; // no_window: window end
+  serverTime: number;
+  replay?: boolean; // true when this scanId was already recorded
+}
+
+// ---------- Attendee pass ----------
+// GET /p/:token -> HTML. The data is inlined as
+//   <script id="pv-data" type="application/json">PassData</script>
+// GET /api/pass/:token/status?v=<n> -> PassStatus. When v equals the current version the body is just { v }.
+// Unknown token -> 404.
+export interface PassData {
+  token: string;
+  name: string;
+  regs: number; // registration bitmask (KIND_BIT)
+  eventName: string;
+  passUrl: string; // what the QR encodes
+  v: number;
+  last: LastScan | null;
+}
+export interface PassStatus { v: number; last?: LastScan | null }
+
+// ---------- Manual check-in (offline laptop) ----------
+// GET  /api/manual/bootstrap                 -> ManualPull (full: true)
+// POST /api/manual/sync ManualSyncRequest    -> ManualSyncResponse
+// Attendee row:  [id, name, email, phone, institution, eligMask]   eligMask = day-independent eligibility (KIND_BIT)
+// Elig row:      [attendeeId, kindBit, dayId]                      day-specific eligibility (rare)
+// Check-in row:  [id, attendeeId, checkpointId, status, time, source]
+//   status: 0 ok, 1 duplicate_flagged, 2 undone; source: 0 scan, 1 manual; time = client time if known, else server time
+export type AttendeeRow = [number, string, string, string, string, number];
+export type EligRow = [number, number, number];
+export type CheckinRow = [string, number, number, 0 | 1 | 2, number, 0 | 1];
+export interface ManualPull {
+  serverTime: number; // use as the next `since`
+  full: boolean; // true for bootstrap: replace local data
+  attendees: AttendeeRow[]; // all (bootstrap) or id > lastAttendeeId (sync)
+  elig: EligRow[];
+  checkins: CheckinRow[]; // all (bootstrap) or updated since `since` (sync)
+  days: Day[];
+  checkpoints: Checkpoint[];
+}
+export interface ManualItem {
+  id: string; // client UUID
+  type: 'checkin' | 'attempt'; // attempt = a rejected try, kept for the person's history
+  attendeeId: number;
+  checkpointId: number;
+  clientTime: number;
+  deviceId: string;
+  result?: 'duplicate' | 'not_eligible' | 'no_window'; // attempts only
+}
+export interface ManualSyncRequest { since: number; lastAttendeeId: number; items: ManualItem[] /* max 200 */ }
+export interface ManualSyncResponse extends ManualPull {
+  // ok = winning check-in; duplicate_flagged = someone else checked them in earlier (shown on dashboard);
+  // recorded = attempt stored; rejected = unknown attendee/checkpoint (drop it locally).
+  results: { id: string; status: 'ok' | 'duplicate_flagged' | 'recorded' | 'rejected' }[];
+}
+
+// ---------- Admin (role admin) ----------
+// GET /api/admin/stats -> Stats
+export interface WindowStat {
+  id: number; dayId: number; date: string; kind: Kind; label: string;
+  start: number; end: number; everyone: boolean;
+  eligible: number; // registered (or everyone) for this window
+  ok: number; // checked in
+}
+export interface RecentCheckin {
+  id: string; attendeeId: number; name: string; checkpointId: number; label: string;
+  time: number; source: 'scan' | 'manual'; by: string; // admin username, or device id
+}
+export interface Usage { day: string /* UTC date */; req: number; pass: number; poll: number; scan: number; sync: number }
+export interface Stats {
+  now: number;
+  eventName: string;
+  total: number; // registrations
+  emailed: number;
+  checkedInPeople: number; // people with at least one check-in
+  flagged: number; // unreviewed duplicate_flagged check-ins
+  registered: Record<Kind, number>; // registrations per event, from the Excel import
+  windows: WindowStat[]; // sorted by start
+  recent: RecentCheckin[]; // latest 20 overall
+  usage: Usage;
+}
+// GET /api/admin/checkpoints/:id/recent -> { recent: RecentCheckin[] }   (latest 20 for one window)
+
+// Days and windows
+// POST   /api/admin/days                 { date, label }  -> Day
+// PUT    /api/admin/days/:id             { label }        -> Day
+// DELETE /api/admin/days/:id             -> { ok }  (409 if any check-ins exist on that day)
+// POST   /api/admin/days/:id/template    -> { checkpoints: Checkpoint[] }  adds the default windows for that day
+// POST   /api/admin/checkpoints          CheckpointInput -> Checkpoint
+// PUT    /api/admin/checkpoints/:id      CheckpointInput -> Checkpoint
+// DELETE /api/admin/checkpoints/:id      -> { ok }  (409 if it has check-ins)
+export interface CheckpointInput {
+  dayId: number; kind: Kind; label: string;
+  startTime: string; endTime: string; // "HH:MM" IST on that day
+  everyone: boolean;
+}
+
+// Registrants
+// GET /api/admin/registrants?q=&event=<kind>&page=<1..> -> RegistrantPage   (50 per page, sorted by name)
+export interface RegistrantSummary {
+  id: number; name: string; email: string; regs: number;
+  checkedIn: boolean; emailed: boolean;
+}
+export interface RegistrantPage { page: number; pageSize: number; total: number; rows: RegistrantSummary[] }
+
+// GET /api/admin/registrants/:id -> RegistrantDetail
+export interface HistoryItem {
+  id: string;
+  type: 'checkin' | 'scan'; // scan = rejected attempt
+  at: number;
+  checkpointId: number;
+  label: string;
+  date: string; // day date of the window
+  source: 'scan' | 'manual';
+  device: string | null;
+  by: string | null; // admin username
+  result: 'ok' | 'duplicate_flagged' | 'undone' | 'duplicate' | 'not_eligible' | 'no_window';
+  note?: string | null; // undo reason
+}
+export interface RegistrantDetail {
+  id: number; name: string; email: string; phone: string | null; institution: string | null;
+  regs: number;
+  eligibility: { kind: Kind; day: number }[];
+  token: string; passUrl: string;
+  raw: Record<string, string>; // the whole Excel row
+  emailedAt: number | null; createdAt: number;
+  upload: { id: number; filename: string; createdAt: number } | null;
+  history: HistoryItem[]; // newest first
+}
+// POST /api/admin/checkins/:id/undo    { reason } -> { ok }
+// GET  /api/admin/duplicates           -> { items: DuplicateItem[] }
+// POST /api/admin/checkins/:id/review  -> { ok }
+export interface CheckinRef { id: string; at: number; source: 'scan' | 'manual'; device: string | null; by: string | null }
+export interface DuplicateItem extends CheckinRef {
+  attendeeId: number; name: string; checkpointId: number; label: string;
+  winner: CheckinRef | null; reviewedAt: number | null;
+}
+
+// Excel import (parsed in the browser)
+// GET  /api/admin/upload/mapping   -> { mapping: ColumnMapping | null }
+// POST /api/admin/upload/preview   { emails: string[] } -> { existing: string[] }   (normalized emails already imported)
+// POST /api/admin/upload/start     UploadStart -> { uploadId }   (also saves the mapping)
+// POST /api/admin/upload/rows      { uploadId, rows: ImportRow[] /* max 100 */ } -> { inserted, skipped }
+// POST /api/admin/upload/finish    { uploadId } -> { upload: UploadLog }
+// GET  /api/admin/uploads          -> { uploads: UploadLog[] }   newest first
+export type FieldKey = 'name' | 'email' | 'phone' | 'institution' | Kind;
+export interface FieldMap {
+  column: string | null; // header text
+  mode: 'text' | 'yesno' | 'contains';
+  match?: string; // contains: the item to look for, e.g. "Quiz" in "Quiz, Conference"
+}
+export interface ColumnMapping { fields: Record<FieldKey, FieldMap> }
+export interface UploadStart { filename: string; total: number; skipped: number; invalid: number; mapping: ColumnMapping }
+export interface ImportRow {
+  email: string; // normalized
+  name: string;
+  phone?: string;
+  institution?: string;
+  regs: number; // KIND_BIT mask
+  raw: Record<string, string>; // the whole row, header -> cell text
+}
+export interface UploadLog {
+  id: number; filename: string; total: number; newRows: number; skipped: number; invalid: number;
+  createdAt: number; by: string | null;
+}
+
+// Email (mail merge)
+// GET  /api/admin/email                  -> EmailSummary
+// POST /api/admin/email/batches          { scope: 'new' | 'all' } -> { batch: EmailBatch }
+// GET  /api/admin/email/batches/:id/csv  -> text/csv  name,email,pass_url
+// POST /api/admin/email/batches/:id/mark -> { marked }   sets emailed_at for that batch
+// GET  /api/admin/email/template         -> { subject, text, html }   rendered for a sample person
+export interface EmailBatch {
+  id: number; scope: 'new' | 'all'; count: number; createdAt: number;
+  markedAt: number | null; by: string | null;
+}
+export interface EmailSummary { total: number; emailed: number; notEmailed: number; batches: EmailBatch[] }
+
+// Data
+// GET  /api/admin/export/registrations.csv
+// GET  /api/admin/export/checkins.csv     (check-ins and rejected attempts)
+// POST /api/admin/purge { confirm: 'DELETE' } -> { ok }   deletes all personal data, keeps accounts and windows
+// GET  /api/admin/settings -> Settings;  PUT /api/admin/settings Settings -> Settings
+export interface Settings { eventName: string }
+
+// Accounts
+// GET    /api/admin/accounts                 -> { accounts: Account[] }
+// POST   /api/admin/accounts                 { username, role } -> { account: Account, password }   (password shown once)
+// POST   /api/admin/accounts/:id/reset       -> { password }
+// PUT    /api/admin/accounts/:id             { role?, disabled? } -> { account: Account }
+// POST   /api/admin/accounts/:id/logout-all  -> { ok }
+// DELETE /api/admin/accounts/:id             -> { ok }   (not yourself)
+export interface Account { id: number; username: string; role: Role; disabled: boolean; createdAt: number; sessions: number }

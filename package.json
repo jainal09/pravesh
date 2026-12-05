@@ -1,0 +1,31 @@
+{
+  "name": "pravesh",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Featherweight QR check-in for campus events, on free Cloudflare",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler d1 migrations apply pravesh --remote && wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply pravesh --local",
+    "db:migrate:remote": "wrangler d1 migrations apply pravesh --remote",
+    "create-admin": "node scripts/create-admin.mjs",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p src/client",
+    "test": "npm run build && vitest run"
+  },
+  "dependencies": {
+    "hono": "^4.13.23",
+    "qrcode-generator": "^2.0.4",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "esbuild": "^0.28.2",
+    "jsqr": "^1.4.0",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.171.0"
+  }
+}

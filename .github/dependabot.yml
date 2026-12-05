@@ -1,0 +1,45 @@
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Kolkata
+    # Skip releases younger than a few days; security updates are not delayed.
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+    ignore:
+      # Installed from cdn.sheetjs.com, not the npm registry. Update by hand.
+      - dependency-name: xlsx
+    groups:
+      # Wrangler, workerd and the Workers test pool are released together.
+      cloudflare:
+        patterns:
+          - wrangler
+          - '@cloudflare/*'
+      minor-and-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Kolkata
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns:
+          - '*'

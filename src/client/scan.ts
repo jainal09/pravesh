@@ -1,0 +1,561 @@
+// Scanner: pick a checkpoint, read QR codes with the rear camera, ask the server, show the answer.
+
+import './base.css';
+import './scan.css';
+import {
+  $, api, ApiError, deviceId, fmtDay, fmtTime, h, isMeal, KIND_LABEL, mount, resultLine, showResult, sound, toast,
+  todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone,
+} from './lib';
+import type { Checkpoint, CheckpointsResponse, Day, Me, ScanRequest, ScanResponse } from '../shared/api';
+import { Camera, CameraError, hasNativeQr, loadJsqr, type CameraProblem } from './scan/camera';
+import { dayOf, defaultCheckpoint, openPicker, windowState, windowText } from './scan/checkpoints';
+
+const LS_CP = 'pv_scan_cp';
+const LS_COUNT = 'pv_scan_count';
+const SAME_QR_MS = 3000; // ignore the same code for this long after it was last seen
+const SCAN_TIMEOUT = 6000;
+const CP_REFRESH = 15 * 60_000;
+
+const PATHS: Record<Tone, string> = {
+  ok: 'M4 12.5l5 5L20 6.5',
+  error: 'M6 6l12 12M18 6L6 18',
+  warn: 'M12 4v10M12 19v.5',
+};
+
+function icon(kind: Tone | 'dot') {
+  const s = h('span', { class: `ico ico-${kind}` });
+  s.innerHTML =
+    kind === 'dot'
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/></svg>'
+      : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[kind]}"/></svg>`;
+  return s;
+}
+
+const stage = $('#stage');
+const panel = $('#panel');
+const camera = new Camera($<HTMLVideoElement>('#video'));
+const dev = deviceId('scan');
+
+let days: Day[] = [];
+let list: Checkpoint[] = [];
+let sel: Checkpoint | null = null;
+let skew = 0; // server time minus device time
+let loadedAt = 0;
+let panelMode: 'loading' | 'start' | 'problem' | 'error' = 'loading';
+let wantLive = false;
+let starting = false;
+let busy = false;
+let pickerOpen = false;
+let codeOpen = false;
+let lastText = '';
+let lastSeen = 0;
+
+const now = () => Date.now() + skew;
+
+// ---------- Status strip ----------
+
+function conn(ms: number | null) {
+  const el = $('#conn');
+  if (ms === null) {
+    el.className = 'conn conn-off';
+    el.textContent = 'Offline';
+    return;
+  }
+  el.className = 'conn ' + (ms < 800 ? 'conn-ok' : ms < 2500 ? 'conn-slow' : 'conn-bad');
+  el.textContent = `${Math.round(ms)} ms`;
+}
+
+/** api() plus latency tracking for the connection indicator. */
+async function call<T>(path: string, opts: ApiOpts = {}): Promise<T> {
+  const t0 = performance.now();
+  try {
+    const res = await api<T>(path, opts);
+    conn(performance.now() - t0);
+    return res;
+  } catch (e) {
+    if (e instanceof ApiError && !opts.signal?.aborted) conn(e.status === 0 ? null : performance.now() - t0);
+    throw e;
+  }
+}
+
+/** Scans answered by the server on this device today (IST). */
+function counter(add = 0) {
+  const d = todayIst(now());
+  let c = { d, n: 0 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(LS_COUNT) || 'null');
+    if (saved?.d === d) c = saved;
+    if (add) {
+      c.n += add;
+      localStorage.setItem(LS_COUNT, JSON.stringify(c));
+    }
+  } catch {
+    /* storage blocked */
+  }
+  $('#count').textContent = `${c.n} scan${c.n === 1 ? '' : 's'}`;
+  $('#count').title = 'Scans on this phone today';
+}
+
+// ---------- Checkpoint header ----------
+
+function lastUsed(): number | undefined {
+  const v = Number(localStorage.getItem(LS_CP));
+  return v > 0 ? v : undefined;
+}
+
+function renderHeader() {
+  const label = $('#cp-label');
+  const meta = $('#cp-meta');
+  if (!sel) {
+    label.textContent = list.length ? 'Choose checkpoint' : 'No checkpoints';
+    mount(meta, list.length ? 'Tap to choose what you are scanning for' : 'An admin can add time windows on the dashboard');
+    return;
+  }
+  const st = windowState(sel, now());
+  label.textContent = sel.label;
+  mount(
+    meta,
+    h('span', { class: 'num' }, `${fmtDay(dayOf(sel, days))} · ${windowText(sel)}`),
+    h('span', { class: `cp-state ${st.open ? 'is-open' : 'is-closed'}` }, icon(st.open ? 'dot' : 'warn'), st.text),
+  );
+}
+
+async function loadCheckpoints() {
+  const r = await call<CheckpointsResponse>('/api/checkpoints');
+  skew = r.now - Date.now();
+  loadedAt = Date.now();
+  days = r.days;
+  list = r.checkpoints;
+  const keep = sel ? list.find((c) => c.id === sel?.id) : undefined;
+  sel = keep ?? defaultCheckpoint(list, now(), lastUsed()) ?? null;
+  renderHeader();
+  if (panelMode === 'start') showStart();
+}
+
+function changeCheckpoint() {
+  if (pickerOpen) return;
+  pickerOpen = true;
+  setBusy(busy);
+  openPicker({
+    days,
+    list,
+    selectedId: sel?.id,
+    now: now(),
+    onPick: (c) => {
+      sel = list.find((x) => x.id === c.id) ?? c; // the list may have been refreshed while the picker was open
+      localStorage.setItem(LS_CP, String(c.id));
+      renderHeader();
+      if (panelMode === 'start') showStart();
+      toast(`Scanning for ${c.label}`, 'info', 1600);
+    },
+    onClose: () => {
+      pickerOpen = false;
+      setBusy(busy);
+    },
+  });
+  // Windows may have been edited on the dashboard; refresh for next time.
+  if (Date.now() - loadedAt > 30_000) loadCheckpoints().catch(() => {});
+}
+
+// ---------- Panels over the camera area ----------
+
+function showPanel(mode: typeof panelMode, ...children: Parameters<typeof mount>[1][]) {
+  panelMode = mode;
+  stage.classList.remove('live');
+  panel.classList.remove('hidden');
+  mount(panel, h('div', { class: `pn pn-${mode}` }, children));
+}
+
+function showStart(hint?: string) {
+  if (!list.length) {
+    showPanel(
+      'start',
+      h('p', { class: 'pn-for' }, 'No checkpoints are set up yet'),
+      h('p', { class: 'pn-hint' }, 'An admin can add time windows on the dashboard. Then tap Reload.'),
+      h('button', { type: 'button', class: 'btn btn-lg btn-block', onclick: () => location.reload() }, 'Reload'),
+    );
+    return;
+  }
+  showPanel(
+    'start',
+    sel ? h('p', { class: 'pn-for' }, 'Scanning for ', h('strong', null, sel.label)) : h('p', { class: 'pn-for' }, 'Choose a checkpoint to start'),
+    sel
+      ? h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block pn-go', onclick: start }, 'Start scanning')
+      : h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block pn-go', onclick: changeCheckpoint }, 'Choose checkpoint'),
+    h('p', { class: 'pn-hint' }, hint ?? 'Opens the rear camera. Hold each pass inside the frame.'),
+  );
+}
+
+const PROBLEMS: Record<CameraProblem, [string, string]> = {
+  denied: ['Camera blocked', 'Allow camera access for this site in your browser settings, then tap Try again.'],
+  none: ['No camera found', 'This device has no camera we can use. Enter pass codes by hand, or use manual check-in.'],
+  busy: ['Camera in use', 'Another app is using the camera. Close it, then tap Try again.'],
+  unsupported: ['Camera not available', 'This browser cannot open the camera. Use Chrome or Safari.'],
+  decoder: ['QR reader did not load', 'The connection dropped while loading. Tap Try again.'],
+  other: ['Camera did not start', 'Tap Try again. If it keeps failing, enter pass codes by hand.'],
+};
+
+function showProblem(kind: CameraProblem) {
+  const [title, text] = PROBLEMS[kind];
+  showPanel(
+    'problem',
+    h('div', { class: 'pn-title', role: 'alert' }, icon('warn'), h('h2', null, title)),
+    h('p', { class: 'pn-hint' }, text),
+    h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block', onclick: start }, 'Try again'),
+    h('button', { type: 'button', class: 'btn btn-lg btn-block', onclick: openCode }, 'Enter pass code'),
+    h('a', { class: 'btn btn-lg btn-block', href: '/manual' }, 'Manual check-in'),
+  );
+}
+
+function showLoadError(e: unknown) {
+  const offline = !(e instanceof ApiError) || e.status === 0;
+  showPanel(
+    'error',
+    h('div', { class: 'pn-title', role: 'alert' }, icon('warn'), h('h2', null, offline ? 'No connection' : 'Could not load')),
+    h('p', { class: 'pn-hint' }, offline ? 'Check mobile data, then try again. Manual check-in works offline on the laptop.' : (e as Error).message),
+    h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block', onclick: init }, 'Try again'),
+    h('a', { class: 'btn btn-lg btn-block', href: '/manual' }, 'Manual check-in'),
+  );
+}
+
+// ---------- Camera ----------
+
+let lock: WakeLockSentinel | null = null;
+
+async function wake(on: boolean) {
+  if (!('wakeLock' in navigator)) return;
+  if (!on) {
+    const l = lock;
+    lock = null;
+    await l?.release().catch(() => {});
+    return;
+  }
+  if (lock) return;
+  try {
+    lock = await navigator.wakeLock.request('screen');
+    lock.addEventListener('release', () => (lock = null));
+  } catch {
+    /* not allowed right now (battery saver, hidden page) */
+  }
+}
+
+async function start() {
+  if (starting || !sel) return;
+  sound.unlock();
+  starting = true;
+  wantLive = true;
+  showPanel('loading', h('p', { class: 'pn-hint' }, 'Starting camera…'));
+  try {
+    await camera.start();
+    if (camera.live) {
+      stage.classList.add('live');
+      panel.classList.add('hidden');
+      void wake(true);
+    }
+  } catch (e) {
+    wantLive = false;
+    showProblem(e instanceof CameraError ? e.kind : 'other');
+  } finally {
+    starting = false;
+  }
+}
+
+camera.onEnded = () => {
+  wantLive = false;
+  void wake(false);
+  showStart('The camera stopped. Tap Start scanning to go on.');
+};
+
+function setBusy(b: boolean) {
+  busy = b;
+  camera.paused = b || pickerOpen || codeOpen;
+}
+
+camera.onCode = (text) => {
+  const t = Date.now();
+  const same = text === lastText && t - lastSeen < SAME_QR_MS;
+  lastText = text;
+  lastSeen = t;
+  if (same || busy) return;
+  const token = tokenFromQr(text);
+  if (!token) {
+    toast('Not a pass QR code', 'warn', 2000);
+    return;
+  }
+  if (pending?.req.token === token) return; // already retrying this one
+  void submit(token);
+};
+
+// ---------- Scan request with retry ----------
+
+interface Job {
+  req: ScanRequest;
+  ctrl: AbortController;
+  tries: number;
+}
+let pending: Job | null = null;
+
+/** Resolves after `ms`, or sooner when the network comes back or the job is cancelled. */
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const end = () => {
+      clearTimeout(timer);
+      removeEventListener('online', end);
+      signal.removeEventListener('abort', end);
+      resolve();
+    };
+    const timer = setTimeout(end, ms);
+    addEventListener('online', end);
+    signal.addEventListener('abort', end);
+  });
+}
+
+function showRetry(job: Job | null) {
+  const net = $('#net');
+  if (!job) {
+    net.classList.add('hidden');
+    return;
+  }
+  mount(
+    net,
+    icon('warn'),
+    h(
+      'div',
+      { class: 'net-text' },
+      h('strong', null, 'No connection, retrying…'),
+      h('span', { class: 'small' }, `Attempt ${job.tries + 1}. `, h('a', { href: '/manual' }, 'Use manual check-in on the laptop')),
+    ),
+    h('button', { type: 'button', class: 'btn btn-sm', onclick: cancelRetry }, 'Cancel'),
+  );
+  net.classList.remove('hidden');
+}
+
+function cancelRetry() {
+  pending?.ctrl.abort();
+  pending = null;
+  showRetry(null);
+  resume();
+}
+
+function resume() {
+  lastSeen = Date.now();
+  setBusy(false);
+}
+
+async function submit(token: string) {
+  if (!sel) {
+    toast('Choose a checkpoint first', 'warn');
+    return;
+  }
+  pending?.ctrl.abort();
+  const job: Job = {
+    req: { scanId: uuid(), token, checkpointId: sel.id, deviceId: dev, clientTime: Date.now() },
+    ctrl: new AbortController(),
+    tries: 0,
+  };
+  pending = job;
+  localStorage.setItem(LS_CP, String(sel.id));
+  setBusy(true);
+  let delay = 1000;
+  for (;;) {
+    let res: ScanResponse;
+    try {
+      res = await call<ScanResponse>('/api/scan', { body: job.req, timeout: SCAN_TIMEOUT, signal: job.ctrl.signal });
+    } catch (e) {
+      if (pending !== job) return; // cancelled, or another pass was scanned meanwhile
+      const status = e instanceof ApiError ? e.status : 0;
+      if (status === 0 || status === 429 || status >= 500) {
+        // Same scanId on every retry, so the server records it once.
+        job.tries++;
+        showRetry(job);
+        setBusy(false); // the next person can be scanned meanwhile
+        await wait(delay, job.ctrl.signal);
+        if (pending !== job) return;
+        delay = Math.min(delay * 2, 8000);
+        continue;
+      }
+      pending = null;
+      showRetry(null);
+      if (status === 401) return; // api() is sending us to /login
+      if (status === 409) {
+        await loadCheckpoints().catch(() => {});
+        toast('That checkpoint was removed. Choose another.', 'warn', 4000);
+        resume();
+        changeCheckpoint();
+        return;
+      }
+      sound.error();
+      await showResult({ tone: 'error', title: 'Scan failed', detail: (e as Error).message, ms: 2500 });
+      resume();
+      return;
+    }
+    if (pending !== job) return;
+    pending = null;
+    showRetry(null);
+    setBusy(true);
+    skew = res.serverTime - Date.now();
+    await present(res);
+    resume();
+    return;
+  }
+}
+
+// ---------- Results ----------
+
+function noWindowLine(r: ScanResponse) {
+  const line = resultLine('no_window', r.kind, r.label, undefined, r.start, r.end);
+  if (!r.start) return line;
+  const date = utcToIst(r.start).date;
+  return date === todayIst(now()) ? line : `${line} on ${fmtDay(date).replace(/ /g, '\u00a0')}`;
+}
+
+function view(r: ScanResponse): ResultView {
+  const meal = isMeal(r.kind);
+  switch (r.result) {
+    case 'ok':
+      return { tone: 'ok', title: meal ? 'Enjoy your meal' : 'Checked in', name: r.name, detail: r.label, ms: 1800 };
+    case 'duplicate': {
+      const when = [r.at ? `at ${fmtTime(r.at)}` : '', r.by ? `by ${r.by}` : ''].filter(Boolean).join(' · ');
+      return {
+        tone: 'error',
+        title: meal ? `Already had ${KIND_LABEL[r.kind].toLowerCase()}` : 'Already checked in',
+        name: r.name,
+        detail: when || r.label,
+        ms: 2500,
+      };
+    }
+    case 'not_eligible':
+      return { tone: 'error', title: resultLine('not_eligible', r.kind, r.label), name: r.name, detail: r.label, ms: 2500 };
+    case 'no_window':
+      return { tone: 'warn', title: 'Not open now', name: r.name, detail: noWindowLine(r), ms: 2500 };
+    default:
+      return { tone: 'error', title: 'Invalid pass', detail: 'Not on the registration list. Send them to the help desk.', ms: 2500 };
+  }
+}
+
+async function present(r: ScanResponse) {
+  // Keep the local copy in step with what the server just told us.
+  const c = list.find((x) => x.id === r.checkpointId);
+  if (c) {
+    c.label = r.label;
+    if (r.start && r.end) {
+      c.start = r.start;
+      c.end = r.end;
+    }
+    if (c === sel) renderHeader();
+  }
+  const v = view(r);
+  if (v.tone === 'ok') sound.ok();
+  else sound.error();
+  if (!r.replay) counter(1);
+  mount(
+    $('#last'),
+    icon(v.tone),
+    h('span', { class: 'last-name' }, v.name ?? 'Unknown pass'),
+    h('span', { class: 'last-what' }, `${v.title} · ${fmtTime(now())}`),
+  );
+  await showResult(v);
+}
+
+// ---------- Manual code entry ----------
+
+function openCode() {
+  if (codeOpen) return;
+  sound.unlock();
+  codeOpen = true;
+  setBusy(busy);
+  const close = () => {
+    sheet.remove();
+    codeOpen = false;
+    setBusy(busy);
+  };
+  const input = h('input', {
+    type: 'text',
+    id: 'code-in',
+    autocomplete: 'off',
+    autocapitalize: 'off',
+    autocorrect: 'off',
+    spellcheck: 'false',
+    enterkeyhint: 'go',
+    placeholder: 'Paste the pass link or code',
+  });
+  const err = h('p', { class: 'code-err', role: 'alert' });
+  const form = h(
+    'form',
+    {
+      class: 'sheet-body code-form',
+      onsubmit: (e: Event) => {
+        e.preventDefault();
+        const token = tokenFromQr(input.value);
+        if (!token) {
+          err.textContent = 'That does not look like a pass code.';
+          return;
+        }
+        close();
+        void submit(token);
+      },
+    },
+    h('label', { for: 'code-in' }, 'Pass link or code'),
+    input,
+    err,
+    h('p', { class: 'muted small' }, sel ? `Checks in for ${sel.label}.` : 'Choose a checkpoint first.'),
+    h(
+      'div',
+      { class: 'row' },
+      h('button', { type: 'submit', class: 'btn btn-primary btn-lg', disabled: !sel }, 'Check in'),
+      h('button', { type: 'button', class: 'btn btn-lg', onclick: close }, 'Cancel'),
+    ),
+  );
+  const sheet = h(
+    'div',
+    { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'code-title' },
+    h('div', { class: 'sheet-head' }, h('h2', { id: 'code-title' }, 'Enter pass code'), h('button', { type: 'button', class: 'btn btn-ghost', onclick: close }, 'Close')),
+    form,
+  );
+  document.body.appendChild(sheet);
+  input.focus();
+}
+
+// ---------- Boot ----------
+
+async function init() {
+  showPanel('loading', h('p', { class: 'pn-hint' }, 'Loading checkpoints…'));
+  try {
+    const [me] = await Promise.all([call<Me>('/api/me'), loadCheckpoints()]);
+    if (me.eventName) $('#ev').textContent = me.eventName;
+    $('#dash').classList.toggle('hidden', me.role !== 'admin');
+    showStart();
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return;
+    showLoadError(e);
+    return;
+  }
+  // Warm up the fallback decoder while the start screen is up.
+  if (!(await hasNativeQr())) loadJsqr().catch(() => {});
+}
+
+$('#cp').addEventListener('click', changeCheckpoint);
+$('#code').addEventListener('click', openCode);
+document.addEventListener('pointerdown', () => sound.unlock(), { passive: true });
+addEventListener('offline', () => conn(null));
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    camera.stop();
+    void wake(false);
+    return;
+  }
+  renderHeader();
+  counter();
+  if (wantLive && !camera.live) void start();
+  if (loadedAt && Date.now() - loadedAt > 60_000) loadCheckpoints().catch(() => {});
+});
+
+setInterval(() => {
+  if (document.hidden) return;
+  renderHeader();
+  if (loadedAt && Date.now() - loadedAt > CP_REFRESH) loadCheckpoints().catch(() => {});
+}, 20_000);
+
+counter();
+void init();

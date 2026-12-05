@@ -1,0 +1,107 @@
+// Admin and volunteer accounts. Passwords are generated here and shown once.
+
+import { Hono } from 'hono';
+import type { AppEnv } from '../env';
+import type { Account, Role } from '../../shared/api';
+import { hashPassword, iterationsFor } from '../auth';
+import { idParam, isUniqueError, readJson } from '../db';
+import { HttpError, newPassword } from '../util';
+
+const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,31}$/;
+const isRole = (r: unknown): r is Role => r === 'admin' || r === 'volunteer';
+
+const ACCOUNT_SQL = `SELECT a.id, a.username, a.role, a.disabled, a.created_at,
+  (SELECT COUNT(*) FROM sessions s WHERE s.admin_id = a.id AND s.expires_at > ?1) AS sessions FROM admins a`;
+
+const toAccount = (r: Record<string, unknown>): Account => ({
+  id: r.id as number,
+  username: r.username as string,
+  role: r.role as Role,
+  disabled: !!r.disabled,
+  createdAt: r.created_at as number,
+  sessions: (r.sessions as number) ?? 0,
+});
+
+const accounts = new Hono<AppEnv>();
+
+accounts.get('/accounts', async (c) => {
+  const { results } = await c.env.DB.prepare(`${ACCOUNT_SQL} ORDER BY a.username`).bind(Date.now()).all();
+  c.header('cache-control', 'no-store');
+  return c.json({ accounts: (results as Record<string, unknown>[]).map(toAccount) });
+});
+
+accounts.post('/accounts', async (c) => {
+  const b = await readJson(c.req);
+  const username = typeof b.username === 'string' ? b.username.trim().toLowerCase() : '';
+  if (!USERNAME_RE.test(username)) throw new HttpError(400, 'Usernames are 2-32 characters: a-z, 0-9, dot, dash, underscore.');
+  const role = isRole(b.role) ? b.role : 'volunteer';
+  const password = newPassword();
+  const h = await hashPassword(password, iterationsFor(c.env));
+  try {
+    const row = await c.env.DB.prepare(
+      `INSERT INTO admins (username, pass_hash, salt, iterations, role, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       RETURNING id, username, role, disabled, created_at, 0 AS sessions`,
+    ).bind(username, h.pass_hash, h.salt, h.iterations, role, Date.now()).first();
+    return c.json({ account: toAccount(row!), password });
+  } catch (e) {
+    if (isUniqueError(e)) throw new HttpError(409, 'That username is taken.');
+    throw e;
+  }
+});
+
+accounts.post('/accounts/:id/reset', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const db = c.env.DB;
+  const password = newPassword();
+  const h = await hashPassword(password, iterationsFor(c.env));
+  const [upd] = await db.batch([
+    db.prepare('UPDATE admins SET pass_hash = ?2, salt = ?3, iterations = ?4 WHERE id = ?1').bind(id, h.pass_hash, h.salt, h.iterations),
+    // Old sessions end (except the one doing the reset) and a login lockout is lifted.
+    db.prepare('DELETE FROM sessions WHERE admin_id = ?1 AND id != ?2').bind(id, c.get('user').sessionId),
+    db.prepare("DELETE FROM login_attempts WHERE key = 'u:' || (SELECT username FROM admins WHERE id = ?1)").bind(id),
+  ]);
+  if (!upd.meta.changes) throw new HttpError(404, 'Account not found.');
+  return c.json({ password });
+});
+
+accounts.put('/accounts/:id', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const b = await readJson(c.req);
+  const role = b.role === undefined ? null : isRole(b.role) ? b.role : undefined;
+  if (role === undefined) throw new HttpError(400, 'Role must be admin or volunteer.');
+  const disabled = typeof b.disabled === 'boolean' ? b.disabled : null;
+  const me = c.get('user');
+  if (id === me.id && (disabled === true || (role !== null && role !== me.role))) {
+    throw new HttpError(400, 'You cannot disable your own account or change your own role.');
+  }
+  const db = c.env.DB;
+  const now = Date.now();
+  const [upd, , row] = await db.batch([
+    db.prepare('UPDATE admins SET role = COALESCE(?2, role), disabled = COALESCE(?3, disabled) WHERE id = ?1')
+      .bind(id, role, disabled === null ? null : disabled ? 1 : 0),
+    db.prepare('DELETE FROM sessions WHERE admin_id = ?1 AND ?2 = 1').bind(id, disabled ? 1 : 0),
+    db.prepare(`${ACCOUNT_SQL} WHERE a.id = ?2`).bind(now, id),
+  ]);
+  if (!upd.meta.changes) throw new HttpError(404, 'Account not found.');
+  return c.json({ account: toAccount(row.results[0] as Record<string, unknown>) });
+});
+
+accounts.post('/accounts/:id/logout-all', async (c) => {
+  const id = idParam(c.req.param('id'));
+  await c.env.DB.prepare('DELETE FROM sessions WHERE admin_id = ?1').bind(id).run();
+  return c.json({ ok: true });
+});
+
+accounts.delete('/accounts/:id', async (c) => {
+  const id = idParam(c.req.param('id'));
+  if (id === c.get('user').id) throw new HttpError(400, 'You cannot delete your own account.');
+  const db = c.env.DB;
+  const [, del] = await db.batch([
+    db.prepare('DELETE FROM sessions WHERE admin_id = ?1').bind(id),
+    db.prepare('DELETE FROM admins WHERE id = ?1').bind(id),
+  ]);
+  if (!del.meta.changes) throw new HttpError(404, 'Account not found.');
+  return c.json({ ok: true });
+});
+
+export default accounts;

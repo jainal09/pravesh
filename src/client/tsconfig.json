@@ -1,0 +1,15 @@
+{
+  // Browser bundles (built by scripts/build.mjs with esbuild).
+  "compilerOptions": {
+    "target": "es2020",
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "lib": ["es2022", "dom", "dom.iterable", "webworker.importscripts"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "types": []
+  },
+  "include": ["./**/*.ts", "../shared/**/*.ts"]
+}

@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+.dev.vars
+.credentials.local
+dist/
+public/
+src/worker/generated/
+*.log
+.DS_Store
+.playwright-mcp/

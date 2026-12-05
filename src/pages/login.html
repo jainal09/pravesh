@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in · Pravesh</title>
+<link rel="icon" href="{{FAVICON}}">
+<!--HEAD-->
+<style>
+  .login { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 14vh 16px 32px; }
+  .login-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font-size: var(--t-lg); font-weight: 700; color: var(--ink); text-decoration: none; }
+  .login-brand .logo { width: 32px; height: 32px; }
+  .login-card { width: 100%; max-width: 340px; padding: 22px 22px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+  .login-card h1 { font-size: var(--t-xl); margin-bottom: 4px; }
+  .login-card .sub { color: var(--muted); font-size: var(--t-sm); margin-bottom: 18px; }
+  .login-card input { min-height: 44px; }
+  .login-card .btn { width: 100%; min-height: 44px; margin-top: 4px; }
+  .login-error { color: var(--err); font-size: var(--t-sm); margin: 10px 0 0; min-height: 1.4em; }
+  .login-foot { margin-top: 16px; font-size: var(--t-sm); color: var(--muted); text-align: center; max-width: 340px; }
+</style>
+</head>
+<body>
+<main class="login">
+  <a class="login-brand" href="/">{{LOGO}}<span>Pravesh</span></a>
+  <div class="login-card">
+    <h1>Log in</h1>
+    <p class="sub">For organizers and volunteers.</p>
+    <form id="login" novalidate>
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button id="submit" class="btn btn-primary" type="submit">Log in</button>
+      <p id="error" class="login-error" role="alert" aria-live="assertive"></p>
+    </form>
+  </div>
+  <p class="login-foot">No account? Ask an organizer to create one for you.</p>
+</main>
+<!--SCRIPT-->
+</body>
+</html>

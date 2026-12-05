@@ -1,0 +1,393 @@
+// Windows: event days and their check-in windows (checkpoints), edited inline.
+
+import { KINDS, KIND_LABEL, api, fmtDay, fmtTime, h, mount, toast, todayIst, type Kind } from '../lib';
+import type { Checkpoint, CheckpointInput, CheckpointsResponse, Day, Stats, WindowStat } from '../../shared/api';
+import {
+  checkpoints,
+  confirmDialog,
+  dropCheckpointCache,
+  failed,
+  kindOptions,
+  loading,
+  nf,
+  openDialog,
+  pageHead,
+  promptDialog,
+  run,
+  type View,
+} from './ui';
+
+// Suggested times for a new window of each kind (IST). The admin edits them anyway.
+const DEFAULT_TIMES: Record<Kind, [string, string]> = {
+  quiz: ['09:00', '17:00'],
+  conference: ['09:00', '18:00'],
+  breakfast: ['08:00', '10:00'],
+  lunch: ['12:30', '14:30'],
+  high_tea: ['16:00', '17:30'],
+};
+
+const EVERYONE_HELP = 'Let anyone with a valid pass in, ignoring the sheet.';
+
+export const windows: View = (root) => {
+  const body = h('div', { class: 'stack' }, loading());
+  const dayDate = h('input', { type: 'date', required: true, 'aria-label': 'Date' });
+  const dayLabel = h('input', { type: 'text', placeholder: 'Day 1', 'aria-label': 'Label', autocomplete: 'off' });
+  const addBtn = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Add day');
+  const addErr = h('p', { class: 'form-error', role: 'alert' });
+  const addForm = h(
+    'form',
+    {
+      class: 'panel panel-body inline-form',
+      onsubmit: (ev: Event) => {
+        ev.preventDefault();
+        const label = dayLabel.value.trim() || dayLabel.placeholder;
+        if (!dayDate.value) {
+          addErr.textContent = 'Pick a date.';
+          return;
+        }
+        void run(
+          addBtn,
+          async () => {
+            await api<Day>('/api/admin/days', { body: { date: dayDate.value, label } });
+            toast(`${label} added`, 'ok');
+            dayLabel.value = '';
+            await reload();
+          },
+          addErr,
+        );
+      },
+    },
+    h('h2', { class: 'form-title' }, 'Add a day'),
+    h('div', { class: 'field' }, h('label', null, 'Date', dayDate)),
+    h('div', { class: 'field' }, h('label', null, 'Label', dayLabel)),
+    h('div', { class: 'field field-btn' }, addBtn),
+    addErr,
+  );
+
+  mount(
+    root,
+    pageHead('Windows'),
+    h('p', { class: 'lede' }, 'Event days and their check-in windows. Times are IST. ', h('strong', null, 'Changes take effect on the next scan.')),
+    body,
+    addForm,
+  );
+
+  async function reload() {
+    dropCheckpointCache();
+    const [cp, stats] = await Promise.all([checkpoints(true), api<Stats>('/api/admin/stats').catch(() => null)]);
+    render(cp, stats);
+  }
+
+  function render(cp: CheckpointsResponse, stats: Stats | null) {
+    const days = [...cp.days].sort((a, b) => a.date.localeCompare(b.date));
+    // Suggest the next day's date and label.
+    const last = days[days.length - 1];
+    dayDate.value = last ? nextDate(last.date) : todayIst(cp.now);
+    dayLabel.placeholder = `Day ${days.length + 1}`;
+    const stat = new Map((stats?.windows ?? []).map((w) => [w.id, w]));
+    if (!days.length) {
+      mount(body, h('div', { class: 'panel panel-body muted' }, 'No event days yet. Add the first day below, then add its windows.'));
+      return;
+    }
+    mount(
+      body,
+      days.map((d) =>
+        dayPanel(
+          d,
+          cp.checkpoints.filter((c) => c.dayId === d.id).sort((a, b) => a.start - b.start || a.id - b.id),
+          stat,
+          (stats?.total ?? 0) > 0,
+          cp.now,
+          reload,
+        ),
+      ),
+    );
+  }
+
+  const first = () => reload().catch((e) => mount(body, failed(e, () => (mount(body, loading()), void first()))));
+  void first();
+  return undefined;
+};
+
+function nextDate(date: string) {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+}
+
+function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, haveRegs: boolean, now: number, reload: () => Promise<void>) {
+  const rename = h('button', { class: 'btn btn-sm', type: 'button' }, 'Rename');
+  const tmpl = h('button', { class: 'btn btn-sm', type: 'button' }, 'Add default windows');
+  const del = h('button', { class: 'btn btn-sm btn-ghost btn-danger', type: 'button' }, 'Delete day');
+
+  rename.onclick = async () => {
+    const label = await promptDialog({
+      title: 'Rename day',
+      label: 'Label',
+      value: day.label,
+      ok: 'Save',
+      required: true,
+      submit: (v) => api(`/api/admin/days/${day.id}`, { method: 'PUT', body: { label: v } }),
+    });
+    if (label !== null) await run(null, reload);
+  };
+  tmpl.onclick = async () => {
+    const ok =
+      !cps.length ||
+      (await confirmDialog('Add default windows?', `${day.label} already has ${cps.length} window${cps.length === 1 ? '' : 's'}. The defaults are added next to them; nothing is replaced.`, 'Add defaults'));
+    if (!ok) return;
+    await run(tmpl, async () => {
+      const r = await api<{ checkpoints: Checkpoint[] }>(`/api/admin/days/${day.id}/template`, { body: {} });
+      toast(`Added ${r.checkpoints.length} windows to ${day.label}`, 'ok');
+      await reload();
+    });
+  };
+  del.onclick = async () => {
+    const ok = await openDelete(day, cps.length);
+    if (ok) await run(null, reload);
+  };
+
+  const zero = haveRegs ? cps.filter((c) => stat.get(c.id)?.eligible === 0 && !c.everyone) : [];
+  const isToday = day.date === todayIst(now);
+
+  return h(
+    'section',
+    { class: 'panel day-panel' },
+    h(
+      'div',
+      { class: 'panel-head' },
+      h('h2', null, day.label, h('span', { class: 'muted' }, ` · ${fmtDay(day.date)}`)),
+      isToday ? h('span', { class: 'chip chip-accent' }, 'Today') : null,
+      h('span', { class: 'spacer' }),
+      rename,
+      tmpl,
+      del,
+    ),
+    zero.length
+      ? h(
+          'div',
+          { class: 'notice notice-warn day-notice' },
+          zero.map((c) => h('div', null, h('strong', null, `Nobody is registered for ${c.label} · ${day.label}.`), ` Check the ${KIND_LABEL[c.kind].toLowerCase()} column mapping on `, h('a', { href: '#/import' }, 'Import'), '.')),
+        )
+      : null,
+    h(
+      'div',
+      { class: 'table-wrap' },
+      h(
+        'table',
+        { class: 'wedit' },
+        h('colgroup', null, ['c-kind', 'c-label', 'c-time', 'c-time', 'c-every', 'c-elig', 'c-act'].map((c) => h('col', { class: c }))),
+        h(
+          'thead',
+          null,
+          h(
+            'tr',
+            null,
+            h('th', null, 'Kind'),
+            h('th', null, 'Label'),
+            h('th', null, 'Start'),
+            h('th', null, 'End'),
+            h('th', { title: EVERYONE_HELP }, 'Everyone'),
+            h('th', { class: 'num' }, 'Eligible'),
+            h('th', null, h('span', { class: 'sr-only' }, 'Actions')),
+          ),
+        ),
+        h('tbody', null, cps.length ? cps.map((c) => editRow(c, day, stat.get(c.id), reload)) : h('tr', null, h('td', { colspan: 7, class: 'muted' }, 'No windows yet. Use “Add default windows” or add one below.'))),
+        h('tfoot', null, addRow(day, cps, reload)),
+      ),
+    ),
+    h('p', { class: 'small muted table-note' }, h('strong', null, 'Everyone: '), EVERYONE_HELP, ' Leave it off unless a window is open to all.'),
+  );
+}
+
+/** Confirm and delete inside the dialog, so a refusal (409: it has check-ins) shows right there. */
+function openDelete(day: Day, count: number) {
+  return openDialog({
+    title: `Delete ${day.label}?`,
+    body: [h('p', null, count ? `This also deletes its ${count} window${count === 1 ? '' : 's'}. A day with check-ins can't be deleted.` : 'This day has no windows.')],
+    ok: 'Delete day',
+    danger: true,
+    onOk: async () => {
+      await api(`/api/admin/days/${day.id}`, { method: 'DELETE' });
+      toast(`${day.label} deleted`, 'ok');
+    },
+  });
+}
+
+interface RowInputs {
+  label: HTMLInputElement;
+  start: HTMLInputElement;
+  end: HTMLInputElement;
+  every: HTMLInputElement;
+}
+
+/** 24-hour HH:MM text box. Accepts "9:00", "930" or "0930" and tidies them on blur. */
+function timeInput(value: string, label: string) {
+  const el = h('input', { type: 'text', value, 'aria-label': label, class: 'in-time', inputmode: 'numeric', maxlength: 5, placeholder: 'HH:MM', autocomplete: 'off' });
+  el.addEventListener('blur', () => {
+    const t = normTime(el.value);
+    if (t && t !== el.value) {
+      el.value = t;
+      el.dispatchEvent(new Event('input'));
+    }
+  });
+  return el;
+}
+
+function normTime(v: string): string | null {
+  const m = v.trim().match(/^(\d{1,2})[:.]?(\d{2})$/);
+  if (!m) return null;
+  const hh = Number(m[1]);
+  const mm = Number(m[2]);
+  return hh < 24 && mm < 60 ? `${String(hh).padStart(2, '0')}:${m[2]}` : null;
+}
+
+function inputs(label: string, start: string, end: string, everyone: boolean): RowInputs {
+  return {
+    label: h('input', { type: 'text', value: label, 'aria-label': 'Label', autocomplete: 'off', class: 'in-label' }),
+    start: timeInput(start, 'Start time (HH:MM)'),
+    end: timeInput(end, 'End time (HH:MM)'),
+    every: h('input', { type: 'checkbox', checked: everyone, 'aria-label': 'Everyone eligible', title: EVERYONE_HELP }),
+  };
+}
+
+function validate(i: RowInputs): string | null {
+  if (!i.label.value.trim()) return 'Give the window a label.';
+  const s = normTime(i.start.value);
+  const e = normTime(i.end.value);
+  if (!s || !e) return 'Times are 24-hour HH:MM, for example 12:30.';
+  i.start.value = s;
+  i.end.value = e;
+  if (e <= s) return 'End must be after start.';
+  return null;
+}
+
+function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: () => Promise<void>) {
+  let cur = { label: c.label, start: fmtTime(c.start), end: fmtTime(c.end), everyone: c.everyone };
+  const i = inputs(cur.label, cur.start, cur.end, cur.everyone);
+  const save = h('button', { class: 'btn btn-sm btn-primary hidden', type: 'button' }, 'Save');
+  const cancel = h('button', { class: 'btn btn-sm btn-ghost hidden', type: 'button' }, 'Cancel');
+  const del = h('button', { class: 'btn btn-sm btn-ghost btn-danger', type: 'button', 'aria-label': `Delete ${c.label}` }, 'Delete');
+  const err = h('div', { class: 'form-error small', role: 'alert' });
+
+  const dirty = () => i.label.value !== cur.label || i.start.value !== cur.start || i.end.value !== cur.end || i.every.checked !== cur.everyone;
+  const refresh = () => {
+    const d = dirty();
+    save.classList.toggle('hidden', !d);
+    cancel.classList.toggle('hidden', !d);
+    tr.classList.toggle('is-dirty', d);
+  };
+
+  const doSave = () => {
+    const bad = validate(i);
+    if (bad) {
+      err.textContent = bad;
+      return;
+    }
+    const body: CheckpointInput = { dayId: day.id, kind: c.kind, label: i.label.value.trim(), startTime: i.start.value, endTime: i.end.value, everyone: i.every.checked };
+    void run(
+      save,
+      async () => {
+        const r = await api<Checkpoint>(`/api/admin/checkpoints/${c.id}`, { method: 'PUT', body });
+        cur = { label: r.label, start: fmtTime(r.start), end: fmtTime(r.end), everyone: r.everyone };
+        i.label.value = cur.label;
+        i.start.value = cur.start;
+        i.end.value = cur.end;
+        i.every.checked = cur.everyone;
+        dropCheckpointCache();
+        toast('Saved. Applies to the next scan.', 'ok');
+      },
+      err,
+    ).then(refresh);
+  };
+  save.onclick = doSave;
+  cancel.onclick = () => {
+    i.label.value = cur.label;
+    i.start.value = cur.start;
+    i.end.value = cur.end;
+    i.every.checked = cur.everyone;
+    err.textContent = '';
+    refresh();
+  };
+  del.onclick = async () => {
+    const ok = await openDialogDelete(c, day);
+    if (ok) await run(null, reload);
+  };
+  for (const el of [i.label, i.start, i.end]) {
+    el.addEventListener('input', refresh);
+    el.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && dirty()) doSave();
+    });
+  }
+  i.every.addEventListener('change', refresh);
+
+  const tr: HTMLTableRowElement = h(
+    'tr',
+    null,
+    h('td', { class: 'nowrap' }, KIND_LABEL[c.kind]),
+    h('td', null, i.label, err),
+    h('td', null, i.start),
+    h('td', null, i.end),
+    h('td', { class: 'center' }, i.every),
+    h('td', { class: st && st.eligible === 0 && !c.everyone ? 'num warn-text' : 'num muted' }, st ? (st.eligible === 0 && !c.everyone ? '! 0' : nf(st.eligible)) : '–'),
+    h('td', { class: 'row-actions' }, save, cancel, del),
+  );
+  return tr;
+}
+
+function openDialogDelete(c: Checkpoint, day: Day) {
+  return openDialog({
+    title: `Delete ${c.label} on ${day.label}?`,
+    body: [h('p', null, "A window with check-ins can't be deleted. Change its times instead.")],
+    ok: 'Delete window',
+    danger: true,
+    onOk: async () => {
+      await api(`/api/admin/checkpoints/${c.id}`, { method: 'DELETE' });
+      toast(`${c.label} deleted`, 'ok');
+    },
+  });
+}
+
+function addRow(day: Day, cps: Checkpoint[], reload: () => Promise<void>) {
+  const have = new Set(cps.map((c) => c.kind));
+  const first = KINDS.find((k) => !have.has(k)) ?? 'lunch';
+  const kind = h('select', { 'aria-label': 'Kind' }, kindOptions(first));
+  const i = inputs(KIND_LABEL[first], ...DEFAULT_TIMES[first], false);
+  i.label.placeholder = 'Label';
+  let labelTouched = false;
+  i.label.addEventListener('input', () => (labelTouched = true));
+  kind.addEventListener('change', () => {
+    const k = kind.value as Kind;
+    if (!labelTouched) i.label.value = KIND_LABEL[k];
+    [i.start.value, i.end.value] = DEFAULT_TIMES[k];
+  });
+  const add = h('button', { class: 'btn btn-sm', type: 'button' }, 'Add window');
+  const err = h('div', { class: 'form-error small', role: 'alert' });
+  add.onclick = () => {
+    const bad = validate(i);
+    if (bad) {
+      err.textContent = bad;
+      return;
+    }
+    const body: CheckpointInput = { dayId: day.id, kind: kind.value as Kind, label: i.label.value.trim(), startTime: i.start.value, endTime: i.end.value, everyone: i.every.checked };
+    void run(
+      add,
+      async () => {
+        await api<Checkpoint>('/api/admin/checkpoints', { body });
+        toast(`${body.label} added to ${day.label}`, 'ok');
+        await reload();
+      },
+      err,
+    );
+  };
+  return h(
+    'tr',
+    { class: 'add-row' },
+    h('td', null, kind),
+    h('td', null, i.label, err),
+    h('td', null, i.start),
+    h('td', null, i.end),
+    h('td', { class: 'center' }, i.every),
+    h('td', null),
+    h('td', { class: 'row-actions' }, add),
+  );
+}

@@ -1,0 +1,92 @@
+// Mail merge: batches of people to email, their CSV, and "mark as emailed".
+
+import { Hono } from 'hono';
+import type { AppEnv } from '../env';
+import type { EmailBatch, EmailSummary } from '../../shared/api';
+import { CsvSender, renderPassEmail } from '../email';
+import { idParam, readJson } from '../db';
+import { passUrl } from '../pass';
+import { HttpError, csvResponse } from '../util';
+
+const BATCH_SQL = 'SELECT b.*, a.username FROM email_batches b LEFT JOIN admins a ON a.id = b.admin_id';
+
+const toBatch = (r: Record<string, unknown>): EmailBatch => ({
+  id: r.id as number,
+  scope: r.scope === 'all' ? 'all' : 'new',
+  count: r.count as number,
+  createdAt: r.created_at as number,
+  markedAt: (r.marked_at as number | null) ?? null,
+  by: (r.username as string | null) ?? null,
+});
+
+const mail = new Hono<AppEnv>();
+
+mail.get('/email', async (c) => {
+  const db = c.env.DB;
+  const [meta, batches] = await db.batch([
+    db.prepare("SELECT key, value FROM meta WHERE key IN ('attendees_total', 'attendees_emailed')"),
+    db.prepare(`${BATCH_SQL} ORDER BY b.id DESC LIMIT 100`),
+  ]);
+  const m = Object.fromEntries((meta.results as { key: string; value: string }[]).map((r) => [r.key, Number(r.value) || 0]));
+  const total = m.attendees_total ?? 0;
+  const emailed = m.attendees_emailed ?? 0;
+  c.header('cache-control', 'no-store');
+  return c.json<EmailSummary>({
+    total,
+    emailed,
+    notEmailed: Math.max(total - emailed, 0),
+    batches: (batches.results as Record<string, unknown>[]).map(toBatch),
+  });
+});
+
+/** Freezes who is in this mail merge, so "mark as emailed" later marks exactly these people. */
+mail.post('/email/batches', async (c) => {
+  const scope = (await readJson(c.req)).scope === 'all' ? 'all' : 'new';
+  const db = c.env.DB;
+  // The batch runs as one transaction, so MAX(id) is the batch row inserted just before.
+  const thisBatch = '(SELECT MAX(id) FROM email_batches)';
+  const res = await db.batch([
+    db.prepare('INSERT INTO email_batches (admin_id, scope, count, created_at) VALUES (?1, ?2, 0, ?3)').bind(c.get('user').id, scope, Date.now()),
+    db.prepare(
+      `INSERT INTO email_batch_items (batch_id, attendee_id)
+       SELECT ${thisBatch}, id FROM attendees ${scope === 'new' ? 'WHERE emailed_at IS NULL' : ''}`,
+    ),
+    db.prepare(`UPDATE email_batches SET count = (SELECT COUNT(*) FROM email_batch_items WHERE batch_id = ${thisBatch}) WHERE id = ${thisBatch}`),
+    db.prepare(`${BATCH_SQL} WHERE b.id = ${thisBatch}`),
+  ]);
+  return c.json({ batch: toBatch(res[3].results[0] as Record<string, unknown>) });
+});
+
+mail.get('/email/batches/:id/csv', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const { results } = await c.env.DB.prepare(
+    `SELECT a.name, a.email, a.token FROM email_batch_items i JOIN attendees a ON a.id = i.attendee_id
+     WHERE i.batch_id = ?1 ORDER BY a.name COLLATE NOCASE`,
+  ).bind(id).all<{ name: string; email: string; token: string }>();
+  const sender = new CsvSender();
+  for (const r of results) await sender.sendPassEmail({ name: r.name, email: r.email, passUrl: passUrl(c.req.url, r.token) });
+  return csvResponse(`pravesh-email-batch-${id}.csv`, sender.csv());
+});
+
+mail.post('/email/batches/:id/mark', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const db = c.env.DB;
+  const now = Date.now();
+  const pending = 'FROM attendees WHERE emailed_at IS NULL AND id IN (SELECT attendee_id FROM email_batch_items WHERE batch_id = ?1)';
+  const [found, , marked] = await db.batch([
+    db.prepare('UPDATE email_batches SET marked_at = ?2, marked_by = ?3 WHERE id = ?1').bind(id, now, c.get('user').id),
+    // Count before marking, so the counter moves by exactly the rows that change.
+    db.prepare(`UPDATE meta SET value = CAST(value AS INTEGER) + (SELECT COUNT(*) ${pending}) WHERE key = 'attendees_emailed'`).bind(id),
+    db.prepare(`UPDATE attendees SET emailed_at = ?2 WHERE emailed_at IS NULL AND id IN (SELECT attendee_id FROM email_batch_items WHERE batch_id = ?1)`)
+      .bind(id, now),
+  ]);
+  if (!found.meta.changes) throw new HttpError(404, 'Batch not found.');
+  return c.json({ marked: marked.meta.changes ?? 0 });
+});
+
+mail.get('/email/template', async (c) => {
+  const row = await c.env.DB.prepare("SELECT value FROM meta WHERE key = 'event_name'").first<{ value: string }>();
+  return c.json(renderPassEmail({ name: 'Asha Patel', eventName: row?.value ?? '', passUrl: passUrl(c.req.url, 'sample-pass-token-0000') }));
+});
+
+export default mail;

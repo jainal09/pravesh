@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pravesh",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Static pages and hashed bundles are served by Cloudflare directly (free, not counted as
+  // Worker requests). Anything without a matching file (/p/<token>, /api/*) runs the Worker.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pravesh",
+      "database_id": "c4f2c1aa-f468-417d-ba9f-cb15e8f620ea",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "PBKDF2_ITERATIONS": "50000"
+  }
+}

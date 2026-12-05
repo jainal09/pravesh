@@ -1,0 +1,239 @@
+// Attendee pass page. Inlined into one HTML document with a 30 KB budget:
+// no lib.ts, no base.css, only what is needed from shared/core.
+
+import qrcode from 'qrcode-generator';
+import { KIND_LABEL, fmtDay, fmtTime, isMeal, maskToKinds, resultLine, todayIst, utcToIst, type LastScan } from '../shared/core';
+import type { PassData, PassStatus } from '../shared/api';
+import { OFFLINE_ATTR, PASS_CACHE, passKey } from './pass/offline';
+import './pass.css';
+
+const $ = (id: string) => document.getElementById(id) as HTMLElement;
+const swc = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+
+// First visit has no service worker yet: keep an untouched copy of this document to save for offline use.
+const snapshot = swc && !swc.controller ? '<!doctype html>' + document.documentElement.outerHTML : '';
+
+type Saved = Omit<PassData, 'v' | 'last'>;
+
+function loadData(): PassData | null {
+  let d: PassData | null = null;
+  try {
+    d = JSON.parse($('pv-data').textContent || '');
+  } catch {
+    /* fall back to the saved copy */
+  }
+  const key = 'pv_pass_' + (d?.token || location.pathname.split('/')[2] || '');
+  try {
+    if (d?.token) {
+      const s: Saved = { token: d.token, name: d.name, regs: d.regs, eventName: d.eventName, passUrl: d.passUrl };
+      localStorage.setItem(key, JSON.stringify(s));
+    } else {
+      const s = JSON.parse(localStorage.getItem(key) || 'null') as Saved | null;
+      if (s?.token) d = { ...s, v: 0, last: null };
+    }
+  } catch {
+    /* storage blocked */
+  }
+  return d?.token ? d : null;
+}
+
+// ---------- QR ----------
+
+/** Inline SVG: ECC M, 4-module quiet zone, one path of horizontal runs. */
+function qrSvg(text: string): { svg: string; size: number } {
+  const q = qrcode(0, 'M');
+  q.addData(text);
+  q.make();
+  const n = q.getModuleCount();
+  const size = n + 8;
+  let d = '';
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; ) {
+      if (!q.isDark(y, x)) {
+        x++;
+        continue;
+      }
+      let w = 1;
+      while (x + w < n && q.isDark(y, x + w)) w++;
+      d += `M${x + 4} ${y + 4}h${w}v1h-${w}z`;
+      x += w;
+    }
+  }
+  return {
+    size,
+    svg: `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" aria-hidden="true"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`,
+  };
+}
+
+/** About 85% of the width (max 360 px), snapped to whole device pixels per module so edges stay sharp. */
+function fitQr(svg: SVGSVGElement, modules: number) {
+  const dpr = window.devicePixelRatio || 1;
+  const want = Math.min(document.documentElement.clientWidth * 0.85, 360);
+  const px = (Math.max(1, Math.floor((want * dpr) / modules)) * modules) / dpr;
+  svg.style.width = svg.style.height = px + 'px';
+}
+
+// ---------- Status ----------
+
+type Tone = 'ok' | 'err' | 'warn';
+const ICON: Record<Tone, string> = { ok: 'M4 12.5l5 5L20 6.5', err: 'M6 6l12 12M18 6L6 18', warn: 'M12 4v10M12 19v.5' };
+const FRESH_MS = 5 * 60_000;
+
+function el(tag: string, text: string) {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  return e;
+}
+
+/** "13:05", or "Thu 10 Dec 13:05" when it was not today. */
+function when(t: number) {
+  const date = utcToIst(t).date;
+  return (date === todayIst() ? '' : fmtDay(date) + ' ') + fmtTime(t);
+}
+
+/** Fresh results get the big solid state; older ones a quiet "Last scan" line. */
+function showLast(l: LastScan | null | undefined, fresh: boolean) {
+  const st = $('st');
+  if (!l) {
+    st.className = 'st';
+    st.textContent = 'Your scan results show up here.';
+    return;
+  }
+  const tone: Tone = l.r === 'ok' ? 'ok' : l.r === 'no_window' ? 'warn' : 'err';
+  const main = resultLine(l.r, l.k, l.l, l.at, l.s, l.e);
+  const meta = (fresh ? 'Scanned at ' : 'Last scan · ') + when(l.t);
+  st.className = `st st-${tone}${fresh ? ' st-new' : ''}`;
+  st.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[tone]}"/></svg>`;
+  const box = document.createElement('div');
+  box.appendChild(el('b', main));
+  box.appendChild(el('span', meta));
+  st.appendChild(box);
+  if (fresh) st.scrollIntoView?.({ block: 'nearest' });
+}
+
+const isFresh = (l: LastScan | null | undefined) => !!l && Date.now() - l.t < FRESH_MS;
+
+// ---------- Polling ----------
+// Visible only. 4 s for 45 s, 10 s until 3 min, 30 s until 10 min, then stop.
+// After a new result: 30 s for 2 min, then stop. Becoming visible or tapping refresh starts over.
+
+function startPolling(d: PassData) {
+  let v = d.v;
+  let since = Date.now();
+  let afterResult = false;
+  let timer = 0;
+  let busy = false;
+
+  const delay = () => {
+    const e = Date.now() - since;
+    if (afterResult) return e < 120_000 ? 30_000 : 0;
+    return e < 45_000 ? 4_000 : e < 180_000 ? 10_000 : e < 600_000 ? 30_000 : 0;
+  };
+
+  const schedule = () => {
+    clearTimeout(timer);
+    if (document.visibilityState !== 'visible') return;
+    const ms = delay();
+    $('rf').hidden = ms > 0;
+    if (ms) timer = window.setTimeout(poll, ms);
+  };
+
+  const offline = (on: boolean) => {
+    $('off').hidden = !on;
+  };
+
+  async function poll() {
+    if (busy) return;
+    busy = true;
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const res = await fetch(`/api/pass/${encodeURIComponent(d.token)}/status?v=${v}`, { cache: 'no-store', signal: ctrl.signal });
+      if (res.status === 404) {
+        since = 0; // pass removed: stop quietly
+        return;
+      }
+      if (!res.ok) throw new Error(String(res.status));
+      const s = (await res.json()) as PassStatus;
+      offline(false);
+      if (s.v !== v) {
+        v = s.v;
+        if (s.last !== undefined) {
+          showLast(s.last, isFresh(s.last));
+          if (s.last) {
+            afterResult = true;
+            since = Date.now();
+          }
+        }
+      }
+    } catch {
+      offline(true);
+    } finally {
+      clearTimeout(to);
+      busy = false;
+      schedule();
+    }
+  }
+
+  const restart = () => {
+    afterResult = false;
+    since = Date.now();
+    void poll();
+  };
+
+  document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? restart() : clearTimeout(timer)));
+  addEventListener('pageshow', (e) => e.persisted && restart());
+  addEventListener('online', () => void poll());
+  $('rf').addEventListener('click', restart);
+  offline(document.documentElement.hasAttribute(OFFLINE_ATTR));
+  schedule();
+}
+
+// ---------- Offline copy ----------
+
+function registerOffline() {
+  if (!swc) return;
+  swc
+    .register('/sw.js', { scope: '/p/' })
+    .then(() => {
+      // The worker caches later visits itself; save this first one from the snapshot.
+      if (snapshot && 'caches' in window) {
+        return caches
+          .open(PASS_CACHE)
+          .then((c) => c.put(passKey(location), new Response(snapshot, { headers: { 'content-type': 'text/html; charset=utf-8' } })));
+      }
+    })
+    .catch(() => {
+      /* offline copy is optional */
+    });
+}
+
+// ---------- Boot ----------
+
+const data = loadData();
+if (!data) {
+  const main = document.querySelector('main') as HTMLElement;
+  main.replaceChildren(el('h1', 'Pass not found'), el('p', 'Open the link from your email again. If it still fails, ask at the help desk.'));
+} else {
+  document.title = `${data.name} · ${data.eventName}`;
+  $('ev').textContent = data.eventName;
+  $('nm').textContent = data.name;
+  const kinds = maskToKinds(data.regs);
+  const events = kinds.filter((k) => !isMeal(k)).map((k) => KIND_LABEL[k]).join(' · ');
+  const meals = kinds.filter(isMeal).map((k) => KIND_LABEL[k]).join(' · ');
+  $('rg').textContent = events;
+  $('rgr').hidden = !events;
+  $('ml').textContent = meals;
+  $('mlr').hidden = !meals;
+
+  const qr = $('qr');
+  const { svg, size } = qrSvg(data.passUrl);
+  qr.innerHTML = svg;
+  const svgEl = qr.firstChild as SVGSVGElement;
+  fitQr(svgEl, size);
+  addEventListener('resize', () => fitQr(svgEl, size));
+
+  showLast(data.last, isFresh(data.last));
+  startPolling(data);
+  addEventListener('load', registerOffline);
+}

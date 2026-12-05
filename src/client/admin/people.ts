@@ -1,0 +1,384 @@
+// Registrants: paginated list with search and event filter, and the per-person detail view.
+
+import { KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, toast, utcToIst, type Kind } from '../lib';
+import type { Checkpoint, CheckpointsResponse, Day, HistoryItem, RegistrantDetail, RegistrantPage } from '../../shared/api';
+import {
+  checkpoints,
+  copyWithToast,
+  failed,
+  icon,
+  kindChips,
+  kindOptions,
+  loading,
+  nf,
+  openDialog,
+  pageHead,
+  promptDialog,
+  stamp,
+  status,
+  type View,
+} from './ui';
+
+let listHash = '#/people';
+
+export const people: View = (root, ctx) => (ctx.id ? detail(root, ctx.id) : list(root, ctx.params));
+
+// ---------- List ----------
+
+function list(root: HTMLElement, params: URLSearchParams) {
+  let q = params.get('q') ?? '';
+  let event = params.get('event') ?? '';
+  let page = Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1);
+  let req = 0;
+  let debounce = 0;
+
+  const search = h('input', {
+    type: 'search',
+    placeholder: 'Search name or email',
+    value: q,
+    'aria-label': 'Search name or email',
+    autocomplete: 'off',
+    oninput: () => {
+      clearTimeout(debounce);
+      debounce = window.setTimeout(() => {
+        q = search.value.trim();
+        page = 1;
+        void load();
+      }, 300);
+    },
+  });
+  const filter = h(
+    'select',
+    {
+      'aria-label': 'Event',
+      onchange: () => {
+        event = filter.value;
+        page = 1;
+        void load();
+      },
+    },
+    kindOptions(event, 'All events'),
+  );
+  const count = h('span', { class: 'muted small', 'aria-live': 'polite' });
+  const box = h('div', { class: 'panel' }, loading());
+  const pager = h('div', { class: 'pager' });
+  mount(root, pageHead('Registrants', count), h('div', { class: 'toolbar' }, h('div', { class: 'toolbar-search' }, search), filter), box, pager);
+
+  function query(withPage: boolean) {
+    const qs = new URLSearchParams();
+    if (q) qs.set('q', q);
+    if (event) qs.set('event', event);
+    if (withPage || page > 1) qs.set('page', String(page));
+    return qs.toString();
+  }
+
+  async function load() {
+    const n = ++req;
+    const hq = query(false);
+    listHash = `#/people${hq ? '?' + hq : ''}`;
+    history.replaceState(null, '', listHash);
+    try {
+      const r = await api<RegistrantPage>(`/api/admin/registrants?${query(true)}`);
+      if (n !== req) return;
+      render(r);
+    } catch (e) {
+      if (n === req) mount(box, failed(e, () => void load()));
+    }
+  }
+
+  function go(p: number) {
+    page = p;
+    void load();
+    root.scrollIntoView({ block: 'start' });
+  }
+
+  function render(r: RegistrantPage) {
+    const filtered = q || event;
+    count.textContent = filtered ? `${nf(r.total)} found` : `${nf(r.total)} registered`;
+    if (!r.rows.length) {
+      mount(
+        box,
+        h(
+          'p',
+          { class: 'panel-body muted' },
+          filtered
+            ? `Nobody matches${q ? ` “${q}”` : ''}${event ? ` for ${KIND_LABEL[event as Kind] ?? event}` : ''}.`
+            : ['No registrations yet. ', h('a', { href: '#/import' }, 'Import the Excel export'), '.'],
+        ),
+      );
+      mount(pager);
+      return;
+    }
+    mount(
+      box,
+      h(
+        'div',
+        { class: 'table-wrap' },
+        h(
+          'table',
+          { class: 'people' },
+          h('thead', null, h('tr', null, h('th', null, 'Name'), h('th', null, 'Email'), h('th', null, 'Registered for'), h('th', null, 'Emailed'), h('th', null, 'Checked in'))),
+          h(
+            'tbody',
+            null,
+            r.rows.map((p) =>
+              h(
+                'tr',
+                {
+                  class: 'clickable',
+                  onclick: (ev: MouseEvent) => {
+                    if (!(ev.target as Element).closest('a')) location.hash = `#/people/${p.id}`;
+                  },
+                },
+                h('td', { class: 'p-name' }, h('a', { href: `#/people/${p.id}` }, p.name)),
+                h('td', { class: 'p-email' }, p.email),
+                h('td', null, kindChips(p.regs)),
+                h('td', null, p.emailed ? h('span', null, h('span', { 'aria-hidden': 'true', class: 'ok-mark' }, icon.check + ' '), 'Yes') : h('span', { class: 'muted' }, 'Not yet')),
+                h('td', null, p.checkedIn ? h('span', null, h('span', { 'aria-hidden': 'true', class: 'ok-mark' }, icon.check + ' '), 'Yes') : h('span', { class: 'muted' }, 'No')),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
+    const from = (r.page - 1) * r.pageSize + 1;
+    const to = Math.min(r.total, from + r.rows.length - 1);
+    mount(
+      pager,
+      h('span', { class: 'muted small num' }, `${nf(from)}–${nf(to)} of ${nf(r.total)}`),
+      pages > 1
+        ? h(
+            'span',
+            { class: 'pager-btns' },
+            h('button', { class: 'btn btn-sm', type: 'button', disabled: r.page <= 1, onclick: () => go(r.page - 1) }, '← Previous'),
+            h('span', { class: 'small num' }, `Page ${r.page} of ${pages}`),
+            h('button', { class: 'btn btn-sm', type: 'button', disabled: r.page >= pages, onclick: () => go(r.page + 1) }, 'Next →'),
+          )
+        : null,
+    );
+  }
+
+  void load();
+  return () => clearTimeout(debounce);
+}
+
+// ---------- Detail ----------
+
+const SOURCE = { scan: 'Scanner', manual: 'Manual laptop' } as const;
+
+function resultChip(r: HistoryItem['result']) {
+  switch (r) {
+    case 'ok':
+      return status('ok', 'Checked in', icon.check);
+    case 'duplicate_flagged':
+      return status('warn', 'Flagged duplicate', icon.warn);
+    case 'undone':
+      return status('', 'Undone');
+    case 'duplicate':
+      return status('err', 'Duplicate', icon.cross);
+    case 'not_eligible':
+      return status('err', 'Not eligible', icon.cross);
+    case 'no_window':
+      return status('warn', 'Outside window', icon.warn);
+  }
+}
+
+function detail(root: HTMLElement, id: string) {
+  const back = h('a', { class: 'back', href: listHash }, '← Registrants');
+  const body = h('div', { class: 'stack' }, loading());
+  mount(root, back, body);
+
+  async function load() {
+    const [d, cps] = await Promise.all([
+      api<RegistrantDetail>(`/api/admin/registrants/${encodeURIComponent(id)}`),
+      checkpoints().catch(() => null as CheckpointsResponse | null),
+    ]);
+    document.title = `${d.name} · Registrants`;
+    mount(body, render(d, cps));
+  }
+  const first = () => load().catch((e) => mount(body, failed(e, () => (mount(body, loading()), void first()))));
+  void first();
+
+  function render(d: RegistrantDetail, cps: CheckpointsResponse | null) {
+    const days = new Map<string, Day>((cps?.days ?? []).map((x) => [x.date, x]));
+    const sub = [d.email, d.phone, d.institution].filter(Boolean).join(' · ');
+    const okCount = d.history.filter((x) => x.result === 'ok').length;
+    return [
+      h(
+        'div',
+        { class: 'person-head' },
+        h('div', null, h('h1', null, d.name), h('p', { class: 'muted' }, sub)),
+        h(
+          'div',
+          { class: 'page-tools' },
+          h('button', { class: 'btn btn-sm', type: 'button', onclick: () => copyWithToast(d.passUrl, 'Pass link copied') }, 'Copy link'),
+          h('button', { class: 'btn btn-sm', type: 'button', onclick: () => void showQr(d) }, 'Show QR'),
+          h('a', { class: 'btn btn-sm', href: d.passUrl, target: '_blank', rel: 'noopener' }, 'Open pass ↗'),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'detail-grid' },
+        h(
+          'section',
+          { class: 'panel' },
+          h('div', { class: 'panel-head' }, h('h2', null, 'Pass')),
+          h(
+            'dl',
+            { class: 'facts' },
+            fact('Pass link', h('code', { class: 'break' }, d.passUrl)),
+            fact('Registered for', kindChips(d.regs)),
+            fact('Emailed', d.emailedAt ? stamp(d.emailedAt) : h('span', { class: 'muted' }, 'Not yet')),
+            fact('Imported', [stamp(d.createdAt), d.upload ? h('span', { class: 'muted' }, ` from ${d.upload.filename}`) : null]),
+            fact('Check-ins', okCount ? `${okCount}` : h('span', { class: 'muted' }, 'None yet')),
+          ),
+        ),
+        eligibility(d, cps),
+      ),
+      historyPanel(d, days, () => void load()),
+      rawPanel(d.raw),
+    ];
+  }
+  return undefined;
+}
+
+function fact(label: string, value: Node | string | (Node | string | null)[]) {
+  return h('div', { class: 'fact' }, h('dt', null, label), h('dd', null, value));
+}
+
+function eligibility(d: RegistrantDetail, cps: CheckpointsResponse | null) {
+  const head = h('div', { class: 'panel-head' }, h('h2', null, 'Eligibility by window'));
+  if (!cps) return h('section', { class: 'panel' }, head, h('p', { class: 'panel-body muted' }, 'Could not load the windows.'));
+  if (!cps.checkpoints.length) return h('section', { class: 'panel' }, head, h('p', { class: 'panel-body muted' }, 'No windows set up yet.'));
+  const dayById = new Map(cps.days.map((x) => [x.id, x]));
+  const can = (c: Checkpoint) => c.everyone || d.eligibility.some((e) => e.kind === c.kind && (e.day === 0 || e.day === c.dayId));
+  const inAt = (c: Checkpoint) => d.history.find((x) => x.checkpointId === c.id && x.result === 'ok');
+  const list = [...cps.checkpoints].sort((a, b) => a.start - b.start);
+  return h(
+    'section',
+    { class: 'panel' },
+    head,
+    h(
+      'div',
+      { class: 'table-wrap' },
+      h(
+        'table',
+        { class: 'elig' },
+        h('thead', null, h('tr', null, h('th', null, 'Day'), h('th', null, 'Window'), h('th', null, 'Eligible'), h('th', null, 'Checked in'))),
+        h(
+          'tbody',
+          null,
+          list.map((c) => {
+            const day = dayById.get(c.dayId);
+            const hit = inAt(c);
+            return h(
+              'tr',
+              null,
+              h('td', { class: 'muted' }, day ? day.label : ''),
+              h('td', null, c.label, h('span', { class: 'muted small' }, ` ${fmtTime(c.start)}–${fmtTime(c.end)}`)),
+              h('td', null, c.everyone ? status('', 'Everyone') : can(c) ? status('ok', 'Yes', icon.check) : status('err', 'No', icon.cross)),
+              h('td', null, hit ? h('span', null, h('span', { class: 'ok-mark', 'aria-hidden': 'true' }, icon.check + ' '), fmtTime(hit.at)) : h('span', { class: 'muted' }, '–')),
+            );
+          }),
+        ),
+      ),
+    ),
+  );
+}
+
+function historyPanel(d: RegistrantDetail, days: Map<string, Day>, reload: () => void) {
+  const head = h('div', { class: 'panel-head' }, h('h2', null, 'History'), h('span', { class: 'muted small' }, 'Check-ins and rejected scans, newest first'));
+  if (!d.history.length) return h('section', { class: 'panel' }, head, h('p', { class: 'panel-body muted' }, 'Not scanned or checked in yet.'));
+  return h(
+    'section',
+    { class: 'panel' },
+    head,
+    h(
+      'div',
+      { class: 'table-wrap' },
+      h(
+        'table',
+        { class: 'history' },
+        h('thead', null, h('tr', null, h('th', null, 'Time (IST)'), h('th', null, 'Window'), h('th', null, 'Result'), h('th', null, 'Via'), h('th', null, h('span', { class: 'sr-only' }, 'Actions')))),
+        h(
+          'tbody',
+          null,
+          d.history.map((x) => {
+            const day = days.get(x.date);
+            return h(
+              'tr',
+              { class: x.result === 'undone' ? 'is-undone' : '' },
+              h('td', { class: 'tnum nowrap' }, `${fmtDay(utcToIst(x.at).date)} · ${fmtTimeSec(x.at)}`),
+              h('td', null, x.label, h('span', { class: 'muted' }, ` · ${day ? day.label : fmtDay(x.date)}`)),
+              h('td', null, resultChip(x.result), x.note ? h('div', { class: 'small muted' }, `Reason: ${x.note}`) : null),
+              h('td', { class: 'small' }, SOURCE[x.source], h('div', { class: 'muted' }, [x.device, x.by].filter(Boolean).join(' · ') || '–')),
+              h('td', { class: 'num' }, x.type === 'checkin' && x.result === 'ok' ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => void undo(d, x, reload) }, 'Undo') : null),
+            );
+          }),
+        ),
+      ),
+    ),
+  );
+}
+
+async function undo(d: RegistrantDetail, x: HistoryItem, reload: () => void) {
+  const done = await promptDialog({
+    title: 'Undo this check-in?',
+    text: `${d.name}, ${x.label} at ${fmtTime(x.at)}. They can then check in again for this window. The record is kept, marked as undone.`,
+    label: 'Reason',
+    ok: 'Undo check-in',
+    danger: true,
+    required: true,
+    submit: (reason) => api(`/api/admin/checkins/${encodeURIComponent(x.id)}/undo`, { body: { reason } }),
+  });
+  if (done !== null) {
+    toast('Check-in undone', 'ok');
+    reload();
+  }
+}
+
+function rawPanel(raw: Record<string, string>) {
+  const entries = Object.entries(raw ?? {});
+  return h(
+    'section',
+    { class: 'panel' },
+    h('div', { class: 'panel-head' }, h('h2', null, 'Registration form'), h('span', { class: 'muted small' }, 'As imported from the Excel row')),
+    entries.length
+      ? h(
+          'div',
+          { class: 'table-wrap' },
+          h('table', { class: 'kv' }, h('tbody', null, entries.map(([k, v]) => h('tr', null, h('th', { scope: 'row' }, k), h('td', null, v === '' ? h('span', { class: 'muted' }, '–') : v))))),
+        )
+      : h('p', { class: 'panel-body muted' }, 'No form data stored.'),
+  );
+}
+
+// ---------- QR (help desk: someone lost the email) ----------
+
+async function qrSvg(text: string): Promise<Element> {
+  const { default: qrcode } = await import('qrcode-generator');
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  let path = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) path += `M${c} ${r}h1v1h-1z`;
+  const q = 4;
+  const size = n + q * 2;
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `<svg viewBox="${-q} ${-q} ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="QR code for this pass"><rect x="${-q}" y="${-q}" width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+  return wrap.firstElementChild!;
+}
+
+async function showQr(d: RegistrantDetail) {
+  const box = h('div', { class: 'qr-box' }, loading());
+  void qrSvg(d.passUrl).then(
+    (svg) => mount(box, svg),
+    () => mount(box, h('p', { class: 'form-error' }, 'Could not draw the QR code. Use the pass link instead.')),
+  );
+  await openDialog({
+    title: d.name,
+    body: [box, h('p', { class: 'small muted center' }, 'Scan this at the entrance, or open the pass link on their phone.'), h('p', { class: 'center' }, h('code', { class: 'break small' }, d.passUrl))],
+  });
+}

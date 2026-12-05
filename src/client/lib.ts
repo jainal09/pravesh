@@ -1,0 +1,221 @@
+// Shared browser helpers for the scanner, manual mode and dashboard.
+// The pass page does NOT import this file (it has its own 30 KB budget).
+
+export * from '../shared/core';
+
+type Child = Node | string | number | false | null | undefined | Child[];
+type Attrs = Record<string, unknown> & { class?: string; style?: string };
+
+/** Tiny DOM builder. Attributes starting with "on" become listeners; booleans toggle attributes. */
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: Attrs | null, ...children: Child[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v as EventListener);
+      else if (k === 'value' && 'value' in el) (el as HTMLInputElement).value = String(v);
+      else if (k === 'checked' && 'checked' in el) (el as HTMLInputElement).checked = Boolean(v);
+      else el.setAttribute(k, v === true ? '' : String(v));
+    }
+  }
+  append(el, children);
+  return el;
+}
+
+function append(el: Node, children: Child[]) {
+  for (const c of children) {
+    if (c === null || c === undefined || c === false) continue;
+    if (Array.isArray(c)) append(el, c);
+    else el.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+  }
+}
+
+/** Replace all children of `el`. */
+export function mount(el: Element, ...children: Child[]) {
+  el.replaceChildren();
+  append(el, children);
+}
+
+export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
+
+// ---------- API ----------
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export interface ApiOpts {
+  method?: string;
+  body?: unknown;
+  timeout?: number; // ms, default 15000
+  noRedirect?: boolean; // do not bounce to /login on 401
+  signal?: AbortSignal;
+}
+
+/** JSON fetch with timeout. Throws ApiError (status 0 = network/timeout). */
+export async function api<T>(path: string, opts: ApiOpts = {}): Promise<T> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), opts.timeout ?? 15_000);
+  opts.signal?.addEventListener('abort', () => ctrl.abort());
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
+      headers: opts.body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      credentials: 'same-origin',
+      signal: ctrl.signal,
+    });
+  } catch {
+    throw new ApiError(0, navigator.onLine ? 'No response from the server.' : 'No connection.');
+  } finally {
+    clearTimeout(timer);
+  }
+  if (res.status === 401 && !opts.noRedirect) {
+    location.href = '/login?next=' + encodeURIComponent(location.pathname + location.hash);
+    throw new ApiError(401, 'Please log in again.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? `Request failed (${res.status}).`);
+  return data as T;
+}
+
+// ---------- Identity ----------
+
+export function uuid(): string {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const x = Array.from(b, (v) => v.toString(16).padStart(2, '0')).join('');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+}
+
+/** Stable per-browser id, e.g. "scan-7f3a". Shown on the dashboard as the device. */
+export function deviceId(prefix = 'dev'): string {
+  const key = 'pv_device';
+  let id = localStorage.getItem(key);
+  if (!id) {
+    id = `${prefix}-${uuid().slice(0, 4)}`;
+    localStorage.setItem(key, id);
+  }
+  return id;
+}
+
+// ---------- Sound and haptics (Web Audio, no files) ----------
+
+let ctx: AudioContext | null = null;
+
+export const sound = {
+  /** Call from the first user tap; browsers block audio before that. */
+  unlock() {
+    if (!ctx) {
+      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AC) ctx = new AC();
+    }
+    void ctx?.resume();
+  },
+  ok() {
+    tone(1320, 0.07, 'sine', 0.18);
+  },
+  error() {
+    tone(220, 0.16, 'square', 0.12);
+    tone(165, 0.22, 'square', 0.12, 0.2);
+    vibrate([180, 80, 180]);
+  },
+  warn() {
+    tone(440, 0.12, 'triangle', 0.15);
+  },
+};
+
+function tone(freq: number, dur: number, type: OscillatorType, vol: number, delay = 0) {
+  if (!ctx) return;
+  const t = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(vol, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t);
+  osc.stop(t + dur + 0.02);
+}
+
+export function vibrate(pattern: number | number[]) {
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    /* not supported */
+  }
+}
+
+// ---------- Full-screen result (scanner and manual mode) ----------
+
+export type Tone = 'ok' | 'error' | 'warn';
+
+const ICONS: Record<Tone, string> = {
+  ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  error: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M12 19v.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
+};
+
+export interface ResultView {
+  tone: Tone;
+  title: string; // "Checked in", "Already had lunch at 12:41", "Invalid pass"
+  name?: string;
+  detail?: string; // checkpoint label, who scanned before, window times
+  ms?: number; // auto-hide after, default 1800; 0 = until tapped
+}
+
+let overlay: HTMLElement | null = null;
+
+/** Show a full-screen status. Resolves when it is dismissed (tap or timeout). Plays no sound. */
+export function showResult(v: ResultView): Promise<void> {
+  overlay?.remove();
+  const el = h('div', { class: `result result-${v.tone}`, role: 'alert', 'aria-live': 'assertive' });
+  const icon = h('div', { class: 'result-icon' });
+  icon.innerHTML = ICONS[v.tone];
+  el.append(icon, h('div', { class: 'result-title' }, v.title));
+  if (v.name) el.append(h('div', { class: 'result-name' }, v.name));
+  if (v.detail) el.append(h('div', { class: 'result-detail' }, v.detail));
+  el.append(h('div', { class: 'result-hint' }, 'Tap to continue'));
+  document.body.append(el);
+  overlay = el;
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      el.remove();
+      if (overlay === el) overlay = null;
+      resolve();
+    };
+    const ms = v.ms ?? 1800;
+    const timer = ms > 0 ? setTimeout(done, ms) : 0;
+    el.addEventListener('click', done, { once: true });
+  });
+}
+
+/** Small transient message at the bottom of the screen. */
+export function toast(msg: string, tone: Tone | 'info' = 'info', ms = 3000) {
+  const el = h('div', { class: `toast toast-${tone}`, role: 'status' }, msg);
+  document.body.append(el);
+  setTimeout(() => el.remove(), ms);
+}
+
+// ---------- Formatting ----------
+
+/** "just now", "2 min ago", "1 h ago". */
+export function relTime(ms: number, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - ms) / 1000));
+  if (s < 10) return 'just now';
+  if (s < 60) return `${s} s ago`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  return `${Math.round(m / 60)} h ago`;
+}
+
+/** The logo mark as inline SVG markup (doorway around a QR finder square). */
+export const LOGO_SVG =
+  '<svg viewBox="0 0 32 32" aria-hidden="true" class="logo"><path d="M6.5 30V13.5a9.5 9.5 0 0 1 19 0V30" fill="none" stroke="var(--accent)" stroke-width="3"/><rect x="11.25" y="15.25" width="9.5" height="9.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="14.5" y="18.5" width="3" height="3" fill="currentColor"/></svg>';

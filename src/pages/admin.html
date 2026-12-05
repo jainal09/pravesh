@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · Pravesh</title>
+<link rel="icon" href="{{FAVICON}}">
+<!--HEAD-->
+</head>
+<body class="admin booting">
+<header class="topbar">
+  <a class="brand" href="#/overview">{{LOGO}}<span class="brand-name">Pravesh</span></a>
+  <span class="event-name" id="event-name"></span>
+  <nav class="top-links" aria-label="Check-in tools">
+    <a href="/scan">Scanner</a>
+    <a href="/manual">Manual</a>
+  </nav>
+  <span class="spacer"></span>
+  <span class="me" id="me"></span>
+  <button class="btn btn-sm" id="logout" type="button">Log out</button>
+</header>
+<div class="layout">
+  <nav class="sidenav" id="nav" aria-label="Dashboard"></nav>
+  <main id="main"><div class="view"><p class="muted loading">Loading…</p></div></main>
+</div>
+<!--SCRIPT-->
+</body>
+</html>

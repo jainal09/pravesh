@@ -1,0 +1,102 @@
+// Small helpers shared by the Worker routes.
+
+import type { Context } from 'hono';
+import type { Checkpoint, Day } from '../shared/api';
+import { isKind, type Kind } from '../shared/core';
+import { SESSION_SQL, sessionIdFrom, userFromRow } from './auth';
+import type { AppEnv, AuthUser } from './env';
+import { HttpError } from './util';
+
+/** D1 allows at most 100 bound parameters per statement. */
+export const MAX_PARAMS = 100;
+
+export function chunk<T>(list: T[], size = MAX_PARAMS): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+/** "?1, ?2, ..." for an IN list, optionally starting after `offset` other parameters. */
+export const placeholders = (n: number, offset = 0) => Array.from({ length: n }, (_, i) => `?${i + 1 + offset}`).join(', ');
+
+/**
+ * When a check-in happened. Scanner check-ins are validated against the server clock,
+ * so their server time is the real time. Manual ones happen offline, so the laptop's clock wins.
+ */
+export const T = (a: string) => `(CASE WHEN ${a}.source = 'manual' THEN COALESCE(${a}.client_time, ${a}.server_time) ELSE ${a}.server_time END)`;
+
+export const DAYS_SQL = 'SELECT id, date, label FROM event_days ORDER BY date';
+export const CHECKPOINTS_SQL =
+  'SELECT id, day_id, kind, label, start_at, end_at, everyone_eligible FROM checkpoints ORDER BY start_at, id';
+
+export interface CheckpointDbRow {
+  id: number;
+  day_id: number;
+  kind: string;
+  label: string;
+  start_at: number;
+  end_at: number;
+  everyone_eligible: number;
+}
+
+export const toDay = (r: Record<string, unknown>): Day => ({ id: r.id as number, date: r.date as string, label: r.label as string });
+
+export function toCheckpoint(r: CheckpointDbRow): Checkpoint {
+  return {
+    id: r.id,
+    dayId: r.day_id,
+    kind: (isKind(r.kind) ? r.kind : 'quiz') as Kind,
+    label: r.label,
+    start: r.start_at,
+    end: r.end_at,
+    everyone: !!r.everyone_eligible,
+  };
+}
+
+/** Parse a positive integer route parameter or fail with 404. */
+export function idParam(v: string | undefined): number {
+  const n = Number(v);
+  if (!Number.isSafeInteger(n) || n <= 0) throw new HttpError(404, 'Not found.');
+  return n;
+}
+
+export async function readJson<T = Record<string, unknown>>(req: { json: <J>() => Promise<J> }): Promise<T> {
+  try {
+    const body = await req.json<T>();
+    if (body && typeof body === 'object') return body;
+  } catch {
+    // fall through
+  }
+  throw new HttpError(400, 'Expected a JSON body.');
+}
+
+export const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
+export function parseJson<T>(s: unknown, fallback: T): T {
+  if (typeof s !== 'string' || !s) return fallback;
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export const isUniqueError = (e: unknown) => /UNIQUE|constraint/i.test(String(e));
+
+/**
+ * Runs the session lookup and `stmts` in one D1 round trip.
+ * Throws 401 when the session is missing or expired; the reads are discarded then.
+ */
+export async function userBatch(
+  c: Context<AppEnv>,
+  stmts: D1PreparedStatement[] | ((sessionId: string) => D1PreparedStatement[]),
+): Promise<{ user: AuthUser; results: D1Result[] }> {
+  const sid = await sessionIdFrom(c);
+  if (!sid) throw new HttpError(401, 'Please log in again.');
+  const db = c.env.DB;
+  const rest = typeof stmts === 'function' ? stmts(sid) : stmts;
+  const [sess, ...results] = await db.batch([db.prepare(SESSION_SQL).bind(sid, Date.now()), ...rest]);
+  const user = userFromRow(sess.results[0] as Record<string, unknown> | undefined, sid);
+  if (!user) throw new HttpError(401, 'Please log in again.');
+  return { user, results };
+}
