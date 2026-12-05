@@ -9,7 +9,15 @@
 > - **[PROPOSED]** our recommendation, not yet confirmed. Build it this way unless told otherwise, but keep it easy to change.
 > - **[OPEN]** unknown. Do not guess silently; make it configurable or ask.
 >
-> Last updated: 2026-12-05.
+> Last updated: 2026-12-05 (v2).
+
+## Changes since v1
+
+v2 adds admin dashboard features, all **[DECIDED]**:
+- **Overview section**: total registrations, plus registrations per event/checkpoint kind (quiz, conference, breakfast, lunch, high tea). See §6.0.
+- **Registrants list**: names of all registered students. See §6.0.
+- **Person detail**: click a name to see full info and the history of check-ins and scans. See §6.0.
+- Acceptance criteria 13–15 added.
 
 ---
 
@@ -146,6 +154,27 @@ All four are parts of one web app, deployed on Cloudflare (see §9).
 
 **URL:** `/admin` (login required).
 
+### 6.0 Overview, registrants list, person detail [DECIDED, added in v2]
+This is the dashboard's landing area.
+
+**Overview section**
+- **Total registrations** (big number).
+- **Registrations per event**: count registered/eligible for quiz, conference, breakfast, lunch and high tea (per day too, if eligibility is per day). Show these next to checked-in counts from §6.5, e.g. "Lunch: 412 registered · 268 checked in (day 1)".
+- Counts come from cheap aggregate queries (`COUNT` grouped by kind). Refresh on load and on demand, not by fast polling.
+
+**Registrants list**
+- A table of **all registered students' names**, with email, institution (if mapped) and small tags for what each person is registered for (Quiz, Conference, meals).
+- Instant search/filter by name or email, filter by event ("registered for quiz", "never checked in"), and sort by name or import time.
+- Load the whole list once (about 500 rows) and filter client-side. Paginate or virtualize if it gets large.
+
+**Person detail (click a name)**
+- Clicking a name opens that person's detail view (a page or side panel with its own URL, e.g. `/admin/people/<id>`).
+- **More info**: every imported field (including extra Excel columns kept in `extra_json`), registrations and meal eligibility, pass link ("copy link", "show QR"), emailed status/time, and which upload imported them.
+- **History of check-ins and scans**: a chronological list of **every** attempt for this person, not only successful ones: time (IST), checkpoint/window, result (`ok`, `duplicate`, `not eligible`, `no active window`, `flagged duplicate`, `undone`), source (scanner/manual), admin and device. Rejected scans must therefore be logged too (see the schema note below).
+- Undo a mistaken check-in from here (§6.5).
+
+Schema note: to show rejected attempts, record every scan attempt. Either add rejected statuses to `checkins.status` (`rejected_duplicate`, `rejected_not_eligible`, `rejected_no_window`), which must not count toward the "one ok per window" index, or add a separate `scan_log` table. Each rejected scan costs one D1 row write, which is fine within the 100k/day limit.
+
 ### 6.1 Authentication [DECIDED]
 - **Username + password** accounts that **we create** for the organizers. No self sign-up, no OAuth, nothing fancy. Use standard, documented practice:
   - Passwords hashed with a slow KDF available in Workers (**PBKDF2-SHA256 via WebCrypto**, per-user random salt; pick an iteration count that fits the CPU limit in §9.3 and document it).
@@ -249,6 +278,8 @@ Index everything used in lookups (`attendees.token`, `attendees.email`, `checkin
 | POST | `/api/login`, `/api/logout` | — | Session cookie |
 | GET | `/api/checkpoints?active=1` | admin | Checkpoints + windows |
 | POST | `/api/scan` | admin | `{scanId, token, checkpointId, deviceId, clientTime}` → result |
+| GET | `/api/admin/overview` | admin | Total + per-event registration and check-in counts |
+| GET | `/api/admin/people`, `/api/admin/people/:id` | admin | Registrants list; person detail + full scan history |
 | GET | `/api/manual/bootstrap` | admin | All attendees + eligibility + checkpoints + check-ins (compact) |
 | POST | `/api/manual/sync` | admin | `{since, checkins:[...]}` → `{accepted, flagged, serverCheckins, newAttendees, serverTime}` |
 | POST | `/api/upload/preview`, `/api/upload/commit` | admin | Import rows (JSON from client-side parse) |
@@ -383,3 +414,6 @@ These are unresolved. Make each one configurable, or ask before hard-coding.
 10. Passwords are hashed with PBKDF2 + salt, sessions are `HttpOnly` cookies, and there is no sign-up route.
 11. A simulated day (500 attendees, 5 checkpoints, typical polling) stays well under 100k Worker requests and the D1 limits. Include the estimate in the README.
 12. Everything runs on the Cloudflare free plan with D1 in `apac`.
+13. The overview shows the total registrations and per-event counts (quiz, conference, each meal), and these match the imported data.
+14. The registrants list shows every registered name and filters instantly by name.
+15. Clicking a name shows that person's full info and a complete history of check-ins **and** rejected scans, with time, checkpoint, result, source and admin.
