@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Creates an account, or resets the password of an existing one.
 //
-//   node scripts/create-admin.mjs <username> [--role admin|volunteer] [--remote] [--password-file <path>]
+//   node scripts/create-admin.mjs <username> [--role admin|volunteer] [--remote] [--password <pw>] [--password-file <path>]
 //
-// The password is generated (same alphabet as the dashboard) and hashed with PBKDF2-SHA256,
+// The password is generated unless --password is given (same alphabet as the dashboard) and hashed with PBKDF2-SHA256,
 // 50,000 iterations and a 16-byte salt, matching src/worker/auth.ts. Without --remote it writes
 // to the local dev database. With --password-file the password is appended to that file
 // ("username: password") instead of being printed.
@@ -20,7 +20,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 function usage(msg) {
   if (msg) console.error(msg);
-  console.error('Usage: node scripts/create-admin.mjs <username> [--role admin|volunteer] [--remote] [--password-file <path>]');
+  console.error('Usage: node scripts/create-admin.mjs <username> [--role admin|volunteer] [--remote] [--password <pw>] [--password-file <path>]');
   process.exit(1);
 }
 
@@ -29,12 +29,14 @@ let username = null;
 let role = 'admin';
 let remote = false;
 let passwordFile = null;
+let chosen = null;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--remote') remote = true;
   else if (a === '--local') remote = false;
   else if (a === '--role') role = args[++i];
   else if (a === '--password-file') passwordFile = args[++i];
+  else if (a === '--password') chosen = args[++i];
   else if (a === '-h' || a === '--help') usage();
   else if (a.startsWith('-')) usage(`Unknown option ${a}`);
   else if (!username) username = a.trim().toLowerCase();
@@ -44,6 +46,7 @@ if (!username) usage();
 if (!/^[a-z0-9][a-z0-9._-]{1,31}$/.test(username)) usage('Usernames are 2-32 characters: a-z, 0-9, dot, dash, underscore.');
 if (role !== 'admin' && role !== 'volunteer') usage('--role must be admin or volunteer.');
 if (passwordFile === undefined || passwordFile === '') usage('--password-file needs a path.');
+if (chosen !== null && (!chosen || chosen.length < 8)) usage('--password must be at least 8 characters.');
 
 /** Same as newPassword() in src/worker/util.ts: 4 groups of 4 from an unambiguous alphabet. */
 function newPassword() {
@@ -57,7 +60,7 @@ function newPassword() {
   return out;
 }
 
-const password = newPassword();
+const password = chosen ?? newPassword();
 const salt = randomBytes(16);
 const hash = pbkdf2Sync(password, salt, ITERATIONS, 32, 'sha256');
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
