@@ -19,6 +19,7 @@ v3 settles **email delivery**, now **[DECIDED]**:
 - **Never ask for, receive or store the professor's password.**
 - New API endpoints `GET /api/email/pending` and `POST /api/email/mark-sent` (API-key auth), and a dashboard **Email** panel (§6.6).
 - Shipped in this repo: `integrations/gmail-apps-script/Code.gs` and the setup guide `docs/email-setup.md`.
+- Distribution (§10.5): the professor gets a **"make a copy" (`/copy`) link** to a template Sheet. Anything the professor sees is branded with the generic name **"Conference Mailer"**, never "Pravesh". The menu has **Send one test email to me**, **Start sending** and **Stop sending**, and the Sheet logs who was emailed and when.
 - Removed the email route from the open questions. Acceptance criteria 16–18 added.
 
 ## Changes since v1
@@ -382,9 +383,21 @@ The venue has **no Wi-Fi and congested mobile data**. Treat every byte as expens
 - `pass_url` is built server-side from the configured public base URL.
 - Log each call (time, count) so the dashboard can show "last run".
 
-### 10.5 Shipped in this repo
-- `integrations/gmail-apps-script/Code.gs`: the script (adds a **Pravesh** menu to the Sheet: send now, turn automatic sending on/off, send a test to myself).
-- `docs/email-setup.md`: a **5-step, non-technical setup guide** for the professor or organizers.
+### 10.5 Distribution to the professor [DECIDED]
+- **Generic branding**: everything the professor or the university sees (Sheet title, menu, toasts, tab names, script name, email text) says **"Conference Mailer"** or the event name. Never say "Pravesh" there.
+- The organizer prepares **one template Sheet** with the bound script and a filled **Settings** tab (Server URL, API key, Event name, Sender name, Reply-to). Settings live in a tab, not Script Properties, so they survive "Make a copy". The template is shared **only** with the professor's address (access Restricted), because it contains the API key. Rotate the key after the event.
+- The professor receives the template's **`/copy` link**, clicks **Make a copy**, and the copy runs under his own account.
+- Menu **"Conference Mailer"**:
+  - **1. Send one test email to me**: the first click triggers Google's authorization. Always do this first.
+  - **2. Start sending**: installs the 10-minute time trigger and sends the first batch immediately.
+  - **Stop sending**: removes the trigger.
+  - Send pending emails now (manual run).
+- **Sent log** tab: who was emailed, when, and whether the server confirmed it.
+- **Expected friction**: Google shows a **"Google hasn't verified this app"** screen. The professor clicks **Advanced → Go to Conference Mailer (unsafe)**, which is normal for a private script. **Risk**: the university's Workspace admin may block unverified Apps Script or restrict scopes. Then fall back per §10.6, or ask IT to allow it.
+
+**Shipped in this repo**
+- `integrations/gmail-apps-script/Code.gs`: the script.
+- `docs/email-setup.md`: setup guide. Part A is for the organizer (prepare the template + `/copy` link). Part B is a short non-technical guide for the professor.
 
 ### 10.6 Fallbacks (only if Apps Script cannot be used)
 1. **Google app password + SMTP from a Worker** (Cloudflare `connect()` TCP sockets to `smtp.gmail.com`). Use this only if Apps Script is blocked by the university's Workspace admin. It requires 2-Step Verification on the account. Store the **app password** (never the real password) as an encrypted Worker secret, and make it revocable.

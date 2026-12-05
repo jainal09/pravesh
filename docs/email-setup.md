@@ -1,44 +1,39 @@
-# Sending pass emails from your university Gmail
+# Conference Mailer: sending pass emails from a university Gmail
 
-Pravesh sends each registrant their personal pass link **from your own university Gmail account**.
-It uses a small Google Apps Script that runs inside a Google Sheet that you own.
+The **Conference Mailer** is a Google Sheet with a small built-in script. It emails every registrant their
+personal entry-pass link **from the university Gmail account that owns the copy**.
 
-**You never share your password with anyone.** Google asks you to approve access once, in your own browser.
-You can switch it off at any time (step 5).
-
-Your account can send about **1,500 emails a day**. That covers about 500 registrants comfortably.
-
----
-
-### 1. Make the Sheet
-Sign in to your **university** Google account. Open [sheets.new](https://sheets.new) and name the sheet **Pravesh emails**.
-
-### 2. Paste the script
-In the sheet, click **Extensions → Apps Script**. Delete everything in the editor, paste in the contents of
-[`integrations/gmail-apps-script/Code.gs`](../integrations/gmail-apps-script/Code.gs), and click **Save** 💾.
-
-### 3. Add the settings
-In the Apps Script window, click **Project Settings** ⚙️ → **Script properties** → **Add script property**. Add:
-
-| Property | Value |
-|---|---|
-| `PRAVESH_URL` | The Pravesh address you were given, e.g. `https://pravesh.example.workers.dev` |
-| `PRAVESH_API_KEY` | The key from **Pravesh dashboard → Email → API key** |
-| `EVENT_NAME` | e.g. `Bhaikaka University Quiz & Conference 2026` |
-| `SENDER_NAME` | *(optional)* e.g. `BU Events Team` |
-| `REPLY_TO` | *(optional)* an address for replies |
-
-### 4. Send a test
-Go back to the sheet and reload it. A **Pravesh** menu appears. Click **Pravesh → Send a test email to myself**.
-Google shows an "Authorization required" screen: click **Continue**, choose your university account, and click **Allow**.
-Check your inbox for the test email.
-
-### 5. Turn it on
-Click **Pravesh → Turn on automatic sending (every 10 min)**. That's it.
-New registrations uploaded to Pravesh are emailed automatically within about 10 minutes.
-Every email sent is listed in the **Sent** tab. To stop, click **Pravesh → Turn off automatic sending**.
+- **Nobody shares a password.** Google asks the account owner to approve access once, in their own browser.
+- It can send about **1,500 emails a day** from a university (Google Workspace) account, so about 500 people is fine.
+- It never emails the same person twice. Every email sent is listed in the **Sent log** tab.
 
 ---
 
-**Something wrong?** In the Apps Script window, open **Executions** on the left to see what each run did.
-No one is ever emailed twice. If a run fails halfway, the next run carries on safely.
+## Part A: for the organizer (prepares the template once)
+
+1. Sign in to any Google account, open [sheets.new](https://sheets.new), and name the sheet **Conference Mailer**.
+2. Click **Extensions → Apps Script**, replace everything with [`integrations/gmail-apps-script/Code.gs`](../integrations/gmail-apps-script/Code.gs), and **Save**.
+3. Back in the sheet, reload. Add a tab named **Settings** with these rows (column A = name, column B = value):
+   `Server URL`, `API key` (from the admin dashboard → Email), `Event name`, `Sender name` (optional), `Reply-to` (optional).
+4. Click **Share** and add **only the sender's university email** as a Viewer. Keep general access **Restricted**, because the sheet contains the API key.
+5. Copy the sheet's address and replace the ending `/edit…` with **`/copy`**, e.g.
+   `https://docs.google.com/spreadsheets/d/<ID>/copy`. Send that link to the sender.
+   *(After the event, rotate the API key from the dashboard.)*
+
+## Part B: for the sender (about 3 minutes)
+
+1. **Open the link** you received while signed in to your **university** Gmail, and click **Make a copy**.
+2. In your copy, wait a few seconds for the **Conference Mailer** menu to appear at the top (reload once if needed).
+3. Click **Conference Mailer → 1. Send one test email to me**. Google will ask for permission:
+   - Click **Continue** and choose your university account.
+   - If you see **"Google hasn't verified this app"**, click **Advanced → Go to Conference Mailer (unsafe)**. This is normal for a private script you own.
+   - Click **Allow**. Then check your inbox for the test email.
+4. If the test looks right, click **Conference Mailer → 2. Start sending**. Everyone not yet emailed gets their link now, and new registrations are emailed automatically every 10 minutes.
+5. To stop at any time: **Conference Mailer → Stop sending**.
+
+---
+
+### If something goes wrong
+- **"This app is blocked"** or no "Advanced" option: the university's Google admin blocks scripts. Ask IT to allow Apps Script for this account, or tell the organizer, who can switch to the CSV mail-merge backup.
+- **Nothing is sending**: in the sheet, click **Extensions → Apps Script → Executions** to see each run and any error.
+- **Someone didn't get the email**: check their spam folder first. The organizer can press **Resend** for that person in the admin dashboard.
