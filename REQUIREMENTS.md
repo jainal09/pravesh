@@ -9,7 +9,17 @@
 > - **[PROPOSED]** our recommendation, not yet confirmed. Build it this way unless told otherwise, but keep it easy to change.
 > - **[OPEN]** unknown. Do not guess silently; make it configurable or ask.
 >
-> Last updated: 2026-12-05 (v2).
+> Last updated: 2026-12-05 (v3).
+
+## Changes since v2
+
+v3 settles **email delivery**, now **[DECIDED]**:
+- The university uses **Gmail (Google Workspace)**, and a professor offered his university account for sending.
+- Sending uses a **Google Apps Script bound to a Google Sheet**, running under that account on a ~10-minute timer. It pulls not-yet-emailed registrants from a new Pravesh API, sends each person their link, and calls back to mark them emailed. See the rewritten §10.
+- **Never ask for, receive or store the professor's password.**
+- New API endpoints `GET /api/email/pending` and `POST /api/email/mark-sent` (API-key auth), and a dashboard **Email** panel (§6.6).
+- Shipped in this repo: `integrations/gmail-apps-script/Code.gs` and the setup guide `docs/email-setup.md`.
+- Removed the email route from the open questions. Acceptance criteria 16–18 added.
 
 ## Changes since v1
 
@@ -54,7 +64,7 @@ v2 adds admin dashboard features, all **[DECIDED]**:
 | 1 | **Attendee pass page** | Attendees | Their own phone | Online, polls for scan feedback |
 | 2 | **Scanner** | Admins/volunteers | Phone camera in browser | **Real-time online**, every scan validated by the server [DECIDED] |
 | 3 | **Manual check-in (fallback)** | Admins | Laptop | Loads everything once, works offline, syncs in background [DECIDED] |
-| 4 | **Admin dashboard** (includes Excel upload, windows, stats, email export) | Admins | Laptop/phone | Online |
+| 4 | **Admin dashboard** (includes Excel upload, windows, stats, email) | Admins | Laptop/phone | Online |
 
 All four are parts of one web app, deployed on Cloudflare (see §9).
 
@@ -223,10 +233,11 @@ Lives **inside** the admin dashboard.
 - Search a person → see their pass link, registrations, eligibility, and full check-in history. Admin can **undo** a mistaken check-in (soft delete, audited).
 - Stats refresh on demand or with a slow poll (30 s+). Do not burn the request budget.
 
-### 6.6 Email export and sending (see §10)
-- **"Export for mail merge" (CSV)**: `name, email, pass_url` for registrants **not yet emailed**, with an option to export everyone.
-- After the mail merge, an admin clicks **"Mark these as emailed"** (by export batch) so the next export contains only new people.
-- Per person: "copy pass link" and "show QR" (for help-desk cases where someone lost the email).
+### 6.6 Email panel (see §10) [DECIDED, updated in v3]
+- Status: total registrants, emailed, **pending** (not yet emailed), and the time of the last Apps Script run (the last call to `/api/email/pending`).
+- **Email API key**: generate/rotate the shared secret the Apps Script uses. Show it once at creation and store only a hash.
+- Per person: emailed yes/no and time, "copy pass link", "show QR" (for help-desk cases), and **"Resend"**, which clears `emailed_at` so the next run emails them again.
+- **Backup**: "Export for mail merge" (CSV `name, email, pass_url`, pending only or everyone), plus "Mark these as emailed", in case the script cannot be used.
 
 ### 6.7 Data export
 - CSV export of all registrations and all check-ins (for the organizers' records).
@@ -265,6 +276,8 @@ checkins(id TEXT PRIMARY KEY /* client UUID */, attendee_id, checkpoint_id,
 CREATE UNIQUE INDEX one_ok_per_window ON checkins(attendee_id, checkpoint_id) WHERE status='ok';
 uploads(id, admin_id, filename, total, new_rows, skipped, invalid, created_at)
 column_mappings(id, mapping_json, updated_at)
+api_keys(id, name /* e.g. 'gmail-apps-script' */, key_hash, created_at, last_used_at, revoked_at)
+email_runs(id, kind /* 'pending'|'mark-sent' */, count, created_at)
 ```
 
 Index everything used in lookups (`attendees.token`, `attendees.email`, `checkins(attendee_id, checkpoint_id)`) to keep D1 **rows read** low (§9.3).
@@ -281,6 +294,8 @@ Index everything used in lookups (`attendees.token`, `attendees.email`, `checkin
 | GET | `/api/admin/overview` | admin | Total + per-event registration and check-in counts |
 | GET | `/api/admin/people`, `/api/admin/people/:id` | admin | Registrants list; person detail + full scan history |
 | GET | `/api/manual/bootstrap` | admin | All attendees + eligibility + checkpoints + check-ins (compact) |
+| GET | `/api/email/pending?limit=` | API key | Not-yet-emailed people `{id,name,email,pass_url}` |
+| POST | `/api/email/mark-sent` | API key | `{ids:[...]}` → set `emailed_at` (idempotent) |
 | POST | `/api/manual/sync` | admin | `{since, checkins:[...]}` → `{accepted, flagged, serverCheckins, newAttendees, serverTime}` |
 | POST | `/api/upload/preview`, `/api/upload/commit` | admin | Import rows (JSON from client-side parse) |
 | CRUD | `/api/admin/...` | admin | Windows, stats, duplicates, exports, accounts |
@@ -339,26 +354,44 @@ The venue has **no Wi-Fi and congested mobile data**. Treat every byte as expens
 
 ---
 
-## 10. Email delivery [OPEN, discussion in progress]
+## 10. Email delivery [DECIDED in v3]
 
-The university wants emails to come **from a university address**. Each email contains the person's name and **pass link** (not a QR image).
+**Decision**: the university uses **Gmail (Google Workspace)**. Emails go out **from a professor's university Gmail account** through **Google Apps Script**. Each email contains the person's name and their **pass link** (not a QR image).
 
-**Options discussed**
+> 🔒 **Never ask for, receive, or store the professor's password** (or any Google password) anywhere: not in code, config, the database or chat. The professor authorizes the script himself through Google's own consent screen.
 
-| Option | How | Pros | Cons |
-|---|---|---|---|
-| **A. Mail merge from the university inbox** [RECOMMENDED for now] | Dashboard exports CSV `name,email,pass_url` (not-yet-emailed only). Gmail: a Google Sheet with an Apps Script "Send" button. Outlook: Word mail merge. | No IT involvement, sends from the real university address, lowest friction | Manual step per batch. Mailbox daily send caps apply (check the university's plan) |
-| **B. Transactional email service** on a verified subdomain (e.g. `events.bhaikakauniv.edu.in`) | IT adds DNS records (SPF/DKIM/DMARC). Pravesh sends via API. | Automatic, scales, trackable | Needs university IT to add DNS records |
+### 10.1 How it works
+1. The professor (or someone signed in as him) creates a Google Sheet under his university account and pastes the script from `integrations/gmail-apps-script/Code.gs` (shipped in this repo).
+2. A **time-driven trigger runs every ~10 minutes**.
+3. Each run calls `GET /api/email/pending?limit=N` on Pravesh, authenticated with a **shared secret API key** (`Authorization: Bearer <key>`), and receives `{people:[{id, name, email, pass_url}]}` for registrants with `emailed_at IS NULL`.
+4. For each person it sends the email with `GmailApp.sendEmail` (plain text + simple HTML; optional display name and reply-to).
+5. It then calls `POST /api/email/mark-sent {ids:[...]}`, and Pravesh sets `emailed_at` for those people.
 
-Pricing checked 2026-12-05 for option B: **Resend** free 100/day or $20/month; **Brevo** free 300/day; Mailgun $15/month; SendGrid trial only; Amazon SES needs a card and an approval step.
+### 10.2 No duplicate emails (idempotency)
+- The script records every send in a **"Sent" tab** in the Sheet *before* confirming to Pravesh, and skips anyone already listed there. If the callback fails, the next run re-confirms instead of re-sending.
+- `mark-sent` is idempotent (setting `emailed_at` again is a no-op that keeps the first time).
+- `LockService` prevents two runs from overlapping.
+- The script checks `MailApp.getRemainingDailyQuota()` and stops before the limit, keeping a small margin for the account's normal mail.
 
-**Build now** [DECIDED by coordinator recommendation]:
-- The CSV export plus "mark as emailed" flow (§6.6).
-- A **pluggable sender interface** (`sendPassEmail(attendee)`) with a no-op/CSV implementation, so a Resend/Brevo adapter can be added later without changing anything else.
-- An email template (plain text + minimal HTML) with name, event name, pass link, and a one-line "show this QR at the entrance".
-- Optionally include the Apps Script for the Gmail route in `docs/`.
+### 10.3 Limits
+- Google Workspace accounts can send to **1,500 recipients/day** through Apps Script (consumer Gmail: 100). Script runs are capped at 6 minutes each, and triggers at 6 hours/day total on Workspace. Source: [Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas), checked 2026-12-05. About 500 registrants fits comfortably, including late re-uploads.
+- Each run costs 1–2 Worker requests, which is negligible against the free plan.
 
-**[OPEN]** Which route, whether the university uses **Google Workspace or Microsoft 365**, and the sender address. Waiting on the university's IT contact.
+### 10.4 Pravesh-side requirements
+- `GET /api/email/pending` and `POST /api/email/mark-sent` accept **only** the API key (no session cookie). Compare keys in constant time, store only a hash, and allow rotation from the dashboard (§6.6).
+- `pass_url` is built server-side from the configured public base URL.
+- Log each call (time, count) so the dashboard can show "last run".
+
+### 10.5 Shipped in this repo
+- `integrations/gmail-apps-script/Code.gs`: the script (adds a **Pravesh** menu to the Sheet: send now, turn automatic sending on/off, send a test to myself).
+- `docs/email-setup.md`: a **5-step, non-technical setup guide** for the professor or organizers.
+
+### 10.6 Fallbacks (only if Apps Script cannot be used)
+1. **Google app password + SMTP from a Worker** (Cloudflare `connect()` TCP sockets to `smtp.gmail.com`). Use this only if Apps Script is blocked by the university's Workspace admin. It requires 2-Step Verification on the account. Store the **app password** (never the real password) as an encrypted Worker secret, and make it revocable.
+2. **CSV mail merge** export from the dashboard (§6.6).
+3. A transactional service on a university subdomain (Resend/Brevo) needs IT DNS changes and is not planned.
+
+Keep sending behind a small interface (`EmailSender`) so the route can be switched without touching the rest of the app.
 
 ---
 
@@ -391,12 +424,11 @@ These are unresolved. Make each one configurable, or ask before hard-coding.
 | 7 | **Exact event dates** and day count (2 or 3) | Configurable event days |
 | 8 | **Admin accounts**: how many, and do volunteers need a restricted role? | `admin` + `volunteer` roles |
 | 9 | **Attendee page offline**: should the QR still show with no network once loaded? | Yes (localStorage + optional service worker) |
-| 10 | **Email route**: mail merge (Gmail or Outlook?) vs a service on a university subdomain; sender address | Build CSV export + pluggable sender |
-| 11 | **Domain/URL** for pass links | `workers.dev` until decided |
-| 12 | **Dedupe key**: is email always present and unique per person? Could siblings share an email? | Email, normalized |
-| 13 | **Data retention/privacy** after the event: delete personal data after N days? | Provide an "export then purge" admin action |
-| 14 | **Walk-ins / on-the-spot registration**: should admins be able to add a person manually? | Not in scope unless asked; easy to add |
-| 15 | **Undo / re-entry**: can an admin override a duplicate (e.g. a second lunch plate is allowed)? | Undo only, no override |
+| 10 | **Domain/URL** for pass links | `workers.dev` until decided |
+| 11 | **Dedupe key**: is email always present and unique per person? Could siblings share an email? | Email, normalized |
+| 12 | **Data retention/privacy** after the event: delete personal data after N days? | Provide an "export then purge" admin action |
+| 13 | **Walk-ins / on-the-spot registration**: should admins be able to add a person manually? | Not in scope unless asked; easy to add |
+| 14 | **Undo / re-entry**: can an admin override a duplicate (e.g. a second lunch plate is allowed)? | Undo only, no override |
 
 ---
 
@@ -417,3 +449,6 @@ These are unresolved. Make each one configurable, or ask before hard-coding.
 13. The overview shows the total registrations and per-event counts (quiz, conference, each meal), and these match the imported data.
 14. The registrants list shows every registered name and filters instantly by name.
 15. Clicking a name shows that person's full info and a complete history of check-ins **and** rejected scans, with time, checkpoint, result, source and admin.
+16. With the Apps Script running, a newly uploaded registrant receives their pass email from the professor's account within about 10 minutes and shows as "emailed" on the dashboard.
+17. Re-running the script, or a failed `mark-sent` callback, never sends a second email to the same person.
+18. `/api/email/*` rejects requests without a valid API key. No Google password is stored anywhere in the system.
