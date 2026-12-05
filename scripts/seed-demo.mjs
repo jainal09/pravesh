@@ -86,7 +86,10 @@ try {
   const seen = new Set();
   const rows = [];
   for (const r of body) {
-    const email = String(r[col('Email Address')]).trim().toLowerCase();
+    // Sample addresses use real providers (gmail.com, ...). Make them undeliverable under the
+    // reserved .example domain, so a test of the mailer sheet can never reach a real inbox.
+    const raw = String(r[col('Email Address')]).trim().toLowerCase();
+    const email = !raw || raw.endsWith('@example.com') ? raw : `${raw}.example`;
     if (!email || seen.has(email)) continue;
     seen.add(email);
     const events = String(r[col('Which events will you attend?')]).toLowerCase();
@@ -103,7 +106,7 @@ try {
       phone: String(r[col('Phone Number')]).trim(),
       institution: String(r[col('College / Institution')]).trim(),
       regs,
-      raw: Object.fromEntries(head.map((h, i) => [h, String(r[i] ?? '')])),
+      raw: { ...Object.fromEntries(head.map((h, i) => [h, String(r[i] ?? '')])), 'Email Address': email },
     });
   }
   for (const [name, email, institution] of TESTERS) {
