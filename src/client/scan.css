@@ -29,11 +29,14 @@ body.scan {
   font-size: var(--t-sm);
   white-space: nowrap;
 }
-.sbar .brand { letter-spacing: 0.04em; min-width: 0; }
+/* The event name gives way first: it shortens with "…" instead of running into its neighbours. */
+.sbar .brand { letter-spacing: 0.04em; min-width: 0; overflow: hidden; }
+.sbar .brand > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sbar .logo { width: 22px; height: 22px; }
-.sbar-role { color: var(--muted); font-weight: 600; padding-left: 8px; border-left: 1px solid var(--line); }
-/* Small phones: with the back link showing, drop the "Scanner" label to keep one line. */
-@media (max-width: 400px) {
+.sbar-role { flex: none; color: var(--muted); font-weight: 600; padding-left: 8px; border-left: 1px solid var(--line); }
+.sbar .conn, .sbar .count { flex: none; }
+/* Phones: with the back link showing, drop the "Scanner" label and the logo to keep one line. */
+@media (max-width: 560px) {
   .sbar .back:not(.hidden) ~ .sbar-role,
   .sbar .back:not(.hidden) ~ .brand .logo { display: none; }
 }
