@@ -42,6 +42,20 @@ describe('days and windows', () => {
     expect(list.days).toEqual([day]);
   });
 
+  it('adds only the windows picked for a day (e.g. no breakfast)', async () => {
+    const d2 = await createDay(admin, '2030-01-11', 'Day 2');
+    const { checkpoints } = await admin.post<{ checkpoints: Checkpoint[] }>(`/api/admin/days/${d2.id}/template`, {
+      kinds: ['conference', 'lunch'],
+    });
+    expect(checkpoints.map((c) => c.kind)).toEqual(['conference', 'lunch']);
+    await admin.post(`/api/admin/days/${d2.id}/template`, { kinds: [] }, 400);
+    await admin.post(`/api/admin/days/${d2.id}/template`, { kinds: ['nope'] }, 400);
+    // Adding the rest later skips what is already there.
+    const more = await admin.post<{ checkpoints: Checkpoint[] }>(`/api/admin/days/${d2.id}/template`, { kinds: ['lunch', 'high_tea'] });
+    expect(more.checkpoints.map((c) => c.kind)).toEqual(['high_tea']);
+    await admin.del(`/api/admin/days/${d2.id}`);
+  });
+
   it('validates and edits windows', async () => {
     const base = { dayId: day.id, kind: 'lunch', label: 'Lunch 2', startTime: '14:00', endTime: '13:00', everyone: false };
     await admin.post('/api/admin/checkpoints', base, 400);

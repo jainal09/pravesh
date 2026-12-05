@@ -19,7 +19,7 @@ import {
 
 // Suggested times for a new window of each kind (IST). The admin edits them anyway.
 const DEFAULT_TIMES: Record<Kind, [string, string]> = {
-  quiz: ['09:00', '17:00'],
+  quiz: ['09:00', '18:00'],
   conference: ['09:00', '18:00'],
   breakfast: ['08:00', '10:00'],
   lunch: ['12:30', '14:30'],
@@ -116,7 +116,7 @@ function nextDate(date: string) {
 
 function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, haveRegs: boolean, now: number, reload: () => Promise<void>) {
   const rename = h('button', { class: 'btn btn-sm', type: 'button' }, 'Rename');
-  const tmpl = h('button', { class: 'btn btn-sm', type: 'button' }, 'Add default windows');
+  const tmpl = h('button', { class: 'btn btn-sm', type: 'button' }, 'Add windows…');
   const del = h('button', { class: 'btn btn-sm btn-ghost btn-danger', type: 'button' }, 'Delete day');
 
   rename.onclick = async () => {
@@ -131,15 +131,32 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
     if (label !== null) await run(null, reload);
   };
   tmpl.onclick = async () => {
-    const ok =
-      !cps.length ||
-      (await confirmDialog('Add default windows?', `${day.label} already has ${cps.length} window${cps.length === 1 ? '' : 's'}. The defaults are added next to them; nothing is replaced.`, 'Add defaults'));
-    if (!ok) return;
-    await run(tmpl, async () => {
-      const r = await api<{ checkpoints: Checkpoint[] }>(`/api/admin/days/${day.id}/template`, { body: {} });
-      toast(`Added ${r.checkpoints.length} windows to ${day.label}`, 'ok');
-      await reload();
+    // Not every day has every meal or session: pick which windows this day gets.
+    const have = new Set(cps.map((c) => c.kind));
+    const order: Kind[] = ['breakfast', 'conference', 'quiz', 'lunch', 'high_tea'];
+    const boxes = order.map((k) => {
+      const box = h('input', { type: 'checkbox', value: k, checked: !have.has(k), disabled: have.has(k) });
+      const [s, e] = DEFAULT_TIMES[k];
+      return {
+        box,
+        row: h('label', { class: 'pick-row' }, box, ` ${KIND_LABEL[k]} `, h('span', { class: 'muted' }, have.has(k) ? '· already on this day' : `· ${s}–${e}`)),
+      };
     });
+    let added = 0;
+    const ok = await openDialog({
+      title: `Add windows to ${day.label}`,
+      body: [h('p', { class: 'muted' }, 'Untick anything this day does not have. You can change the times afterwards.'), ...boxes.map((b) => b.row)],
+      ok: 'Add windows',
+      onOk: async () => {
+        const kinds = boxes.filter((b) => b.box.checked && !b.box.disabled).map((b) => b.box.value);
+        if (!kinds.length) throw new Error('Tick at least one window.');
+        const r = await api<{ checkpoints: Checkpoint[] }>(`/api/admin/days/${day.id}/template`, { body: { kinds } });
+        added = r.checkpoints.length;
+      },
+    });
+    if (!ok) return;
+    toast(`Added ${added} window${added === 1 ? '' : 's'} to ${day.label}`, 'ok');
+    await reload();
   };
   del.onclick = async () => {
     const ok = await openDelete(day, cps.length);
@@ -191,7 +208,7 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
             h('th', null, h('span', { class: 'sr-only' }, 'Actions')),
           ),
         ),
-        h('tbody', null, cps.length ? cps.map((c) => editRow(c, day, stat.get(c.id), reload)) : h('tr', null, h('td', { colspan: 7, class: 'muted' }, 'No windows yet. Use “Add default windows” or add one below.'))),
+        h('tbody', null, cps.length ? cps.map((c) => editRow(c, day, stat.get(c.id), reload)) : h('tr', null, h('td', { colspan: 7, class: 'muted' }, 'No windows yet. Use “Add windows…” or add one below.'))),
         h('tfoot', null, addRow(day, cps, reload)),
       ),
     ),

@@ -72,9 +72,16 @@ windows.post('/days/:id/template', async (c) => {
   const day = await db.prepare('SELECT date FROM event_days WHERE id = ?1').bind(id).first<{ date: string }>();
   if (!day) throw new HttpError(404, 'Day not found.');
   const now = Date.now();
+  // Optional { kinds: [...] } picks which default windows to add; the default is all of them.
+  const b = await readJson(c.req);
+  let kinds: Kind[] = TEMPLATE.map((t) => t.kind);
+  if (Array.isArray(b.kinds)) {
+    kinds = b.kinds.filter(isKind);
+    if (!kinds.length) throw new HttpError(400, 'Pick at least one window to add.');
+  }
   // Kinds that already have a window on this day are left alone.
   const res = await db.batch(
-    TEMPLATE.map((t) =>
+    TEMPLATE.filter((t) => kinds.includes(t.kind)).map((t) =>
       db.prepare(
         `INSERT INTO checkpoints (day_id, kind, label, start_at, end_at, everyone_eligible, updated_at)
          SELECT ?1, ?2, ?3, ?4, ?5, 0, ?6

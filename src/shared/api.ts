@@ -136,7 +136,8 @@ export interface Stats {
 // POST   /api/admin/days                 { date, label }  -> Day
 // PUT    /api/admin/days/:id             { label }        -> Day
 // DELETE /api/admin/days/:id             -> { ok }  (409 if any check-ins exist on that day)
-// POST   /api/admin/days/:id/template    -> { checkpoints: Checkpoint[] }  adds the default windows for that day
+// POST   /api/admin/days/:id/template    { kinds?: Kind[] } -> { checkpoints: Checkpoint[] }  adds default windows
+//        for that day (all five, or only the kinds listed); kinds that already have a window are skipped
 // POST   /api/admin/checkpoints          CheckpointInput -> Checkpoint
 // PUT    /api/admin/checkpoints/:id      CheckpointInput -> Checkpoint
 // DELETE /api/admin/checkpoints/:id      -> { ok }  (409 if it has check-ins)

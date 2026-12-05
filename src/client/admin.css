@@ -345,3 +345,4 @@ tr.is-past .w-name { color: var(--ink-2); font-weight: 500; }
   .people th:nth-child(4), .people td:nth-child(4), .people th:nth-child(2), .people td:nth-child(2) { display: none; }
   .toolbar select { flex: 1; }
 }
+.pick-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; font-weight: 500; font-size: var(--t-md); color: var(--ink); margin: 0; }
