@@ -521,9 +521,14 @@ function openCode() {
 async function init() {
   showPanel('loading', h('p', { class: 'pn-hint' }, 'Loading checkpoints…'));
   try {
-    const [me] = await Promise.all([call<Me>('/api/me'), loadCheckpoints()]);
-    if (me.eventName) $('#ev').textContent = me.eventName;
-    $('#dash').classList.toggle('hidden', me.role !== 'admin');
+    // Show the header as soon as we know who this is, even if the checkpoints then fail to load,
+    // so an admin always has a way back to the dashboard.
+    const me = call<Me>('/api/me').then((m) => {
+      if (m.eventName) $('#ev').textContent = m.eventName;
+      $('#dash').classList.toggle('hidden', m.role !== 'admin');
+    });
+    me.catch(() => {});
+    await Promise.all([me, loadCheckpoints()]);
     showStart();
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return;

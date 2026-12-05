@@ -60,6 +60,7 @@ const syncBtn = byId<HTMLButtonElement>('syncbtn');
 const banners = byId('banners');
 const main = byId('main');
 const eventEl = byId('event');
+const dashEl = byId('dash');
 
 // Built once when the data is ready.
 let els: {
@@ -136,6 +137,8 @@ function renderTop() {
   syncBtn.setAttribute('aria-busy', String(s.busy));
   mount(syncBtn, s.busy ? [h('span', { class: 'spin', 'aria-hidden': 'true' }), 'Syncing'] : 'Sync');
   eventEl.textContent = st.meta.me?.eventName ?? '';
+  // Back to the dashboard for admins. The role is cached with the data, so this works offline too.
+  dashEl.classList.toggle('hidden', st.meta.me?.role !== 'admin');
 }
 
 function renderBanners() {

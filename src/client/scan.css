@@ -32,6 +32,11 @@ body.scan {
 .sbar .brand { letter-spacing: 0.04em; min-width: 0; }
 .sbar .logo { width: 22px; height: 22px; }
 .sbar-role { color: var(--muted); font-weight: 600; padding-left: 8px; border-left: 1px solid var(--line); }
+/* Small phones: with the back link showing, drop the "Scanner" label to keep one line. */
+@media (max-width: 400px) {
+  .sbar .back:not(.hidden) ~ .sbar-role,
+  .sbar .back:not(.hidden) ~ .brand .logo { display: none; }
+}
 .sbar .spacer { flex: 1; }
 .conn { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .conn::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
