@@ -1,6 +1,6 @@
 // Registrants: paginated list with search and event filter, and the per-person detail view.
 
-import { KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, toast, utcToIst, type Kind } from '../lib';
+import { KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, regCode, toast, utcToIst, type Kind } from '../lib';
 import type { Checkpoint, CheckpointsResponse, Day, HistoryItem, RegistrantDetail, RegistrantPage } from '../../shared/api';
 import {
   checkpoints,
@@ -34,9 +34,9 @@ function list(root: HTMLElement, params: URLSearchParams) {
 
   const search = h('input', {
     type: 'search',
-    placeholder: 'Search name or email',
+    placeholder: 'Search name, email or registration code',
     value: q,
-    'aria-label': 'Search name or email',
+    'aria-label': 'Search name, email or registration code',
     autocomplete: 'off',
     oninput: () => {
       clearTimeout(debounce);
@@ -227,6 +227,7 @@ function detail(root: HTMLElement, id: string) {
           h(
             'dl',
             { class: 'facts' },
+            fact('Registration code', h('b', { class: 'num' }, regCode(d.id))),
             fact('Pass link', h('code', { class: 'break' }, d.passUrl)),
             fact('Registered for', kindChips(d.regs)),
             fact('Emailed', d.emailedAt ? stamp(d.emailedAt) : h('span', { class: 'muted' }, 'Not yet')),

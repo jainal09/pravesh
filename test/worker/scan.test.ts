@@ -23,6 +23,7 @@ beforeAll(async () => {
     person(1, ['lunch', 'quiz'], { Note: '</script><b>hi</b>' }),
     person(2, ['lunch']),
     person(3, []),
+    person(4, ['lunch']),
   ]);
   const day = await createDay(admin);
   lunch = await openWindow(admin, day.id, 'lunch', false, 'Lunch');
@@ -71,6 +72,21 @@ describe('scanner', () => {
     expect(junk.result).toBe('unknown');
   });
 
+  it('checks in by registration code typed in, with the same rules as a QR', async () => {
+    const id4 = await idOf('person4@example.com');
+    const id2 = await idOf('person2@example.com');
+    const byCode = (code: number, cp: Checkpoint) => ({ scanId: uid('code'), code, checkpointId: cp.id, deviceId: 'phone-A', clientTime: Date.now() });
+    const ok = await scanner.post<ScanResponse>('/api/scan', byCode(id4, lunch));
+    expect(ok).toMatchObject({ result: 'ok', name: 'Person 004' });
+    expect((await scanner.post<ScanResponse>('/api/scan', byCode(id4, lunch))).result).toBe('duplicate');
+    expect((await scanner.post<ScanResponse>('/api/scan', byCode(id4, quiz))).result).toBe('not_eligible');
+    // person 2 already went through lunch with the QR
+    expect((await scanner.post<ScanResponse>('/api/scan', byCode(id2, lunch))).result).toBe('duplicate');
+    expect((await scanner.post<ScanResponse>('/api/scan', byCode(999999, lunch))).result).toBe('unknown');
+    await scanner.post('/api/scan', { ...byCode(0, lunch) }, 400);
+    await scanner.post('/api/scan', { scanId: uid('code'), checkpointId: lunch.id }, 400);
+  });
+
   it('returns 409 for a deleted checkpoint and 401 without a session', async () => {
     await scanner.post('/api/scan', { ...scanBody(t1, lunch), checkpointId: 999999 }, 409);
     await new Client().post('/api/scan', scanBody(t1, lunch), 401);
@@ -105,7 +121,7 @@ describe('pass page', () => {
     expect(m).not.toBeNull();
     expect(m![1]).not.toContain('<');
     const data = JSON.parse(m![1]) as PassData;
-    expect(data).toMatchObject({ token: t1, name: 'Person 001', institution: 'Test College', regs: 9, eventName: 'QUIZCON', passUrl: `${BASE}/p/${t1}` });
+    expect(data).toMatchObject({ token: t1, id: await idOf('person1@example.com'), name: 'Person 001', institution: 'Test College', regs: 9, eventName: 'QUIZCON', passUrl: `${BASE}/p/${t1}` });
     expect(data.v).toBeGreaterThan(0);
     expect(data.last).toMatchObject({ k: 'conference' });
   });
@@ -206,8 +222,8 @@ describe('history and undo', () => {
     expect(s.recent[0]).toMatchObject({ source: 'scan', by: 'gate' });
     expect(s.recent.map((r) => r.time)).toEqual([...s.recent.map((r) => r.time)].sort((a, b) => b - a));
     const w = s.windows.find((x) => x.id === lunch.id)!;
-    expect(w).toMatchObject({ kind: 'lunch', eligible: 2, everyone: false });
-    expect(s.windows.find((x) => x.id === tea.id)!.eligible).toBe(3); // everyone
+    expect(w).toMatchObject({ kind: 'lunch', eligible: 3, everyone: false }); // people 1, 2 and 4
+    expect(s.windows.find((x) => x.id === tea.id)!.eligible).toBe(4); // everyone
     const { recent } = await admin.get(`/api/admin/checkpoints/${lunch.id}/recent`);
     expect(recent.every((r: { checkpointId: number }) => r.checkpointId === lunch.id)).toBe(true);
     expect(recent.length).toBe(w.ok);

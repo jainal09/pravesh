@@ -54,34 +54,38 @@ export async function scan(c: Context<AppEnv>) {
   const body = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
   const scanId = s(body.scanId);
   const token = s(body.token);
+  const code = n(body.code);
   const checkpointId = n(body.checkpointId);
   const deviceId = s(body.deviceId);
   const clientTime = n(body.clientTime);
-  if (!scanId || !ID_RE.test(scanId) || checkpointId === null || !token) {
+  const byCode = !token && code !== null && code > 0;
+  if (!scanId || !ID_RE.test(scanId) || checkpointId === null || (!token && !byCode)) {
     return c.json({ error: 'Bad scan request.' }, 400);
   }
   const sid = await sessionIdFrom(c);
   if (!sid) return c.json({ error: 'Please log in again.' }, 401);
   const db = c.env.DB;
-  const validToken = TOKEN_RE.test(token) ? token : '';
+  // The person: by pass token from the QR, or by registration code (attendee id) typed in.
+  const who = byCode ? 'id = ?1' : 'token = ?1';
+  const key: string | number = byCode ? code! : TOKEN_RE.test(token!) ? token! : '';
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const now = Date.now();
     const [sess, att, cp, prior, existing, elig] = await db.batch([
       db.prepare(SESSION_SQL).bind(sid, now),
-      db.prepare('SELECT id, name FROM attendees WHERE token = ?1').bind(validToken),
+      db.prepare(`SELECT id, name FROM attendees WHERE ${who}`).bind(key),
       db.prepare('SELECT id, kind, label, day_id, start_at, end_at, everyone_eligible FROM checkpoints WHERE id = ?1').bind(checkpointId),
       db.prepare('SELECT attendee_id, checkpoint_id, server_time FROM checkins WHERE id = ?1').bind(scanId),
       db.prepare(
         `SELECT ${T('c')} AS server_time, c.source, c.device_id, a.username FROM checkins c LEFT JOIN admins a ON a.id = c.admin_id
-         WHERE c.attendee_id = (SELECT id FROM attendees WHERE token = ?1) AND c.checkpoint_id = ?2 AND c.status = 'ok'`,
-      ).bind(validToken, checkpointId),
+         WHERE c.attendee_id = (SELECT id FROM attendees WHERE ${who}) AND c.checkpoint_id = ?2 AND c.status = 'ok'`,
+      ).bind(key, checkpointId),
       db.prepare(
         `SELECT 1 AS e FROM eligibility
-         WHERE attendee_id = (SELECT id FROM attendees WHERE token = ?1)
+         WHERE attendee_id = (SELECT id FROM attendees WHERE ${who})
            AND kind = (SELECT kind FROM checkpoints WHERE id = ?2)
            AND day IN (0, (SELECT day_id FROM checkpoints WHERE id = ?2)) LIMIT 1`,
-      ).bind(validToken, checkpointId),
+      ).bind(key, checkpointId),
     ]);
 
     const user = userFromRow(sess.results[0] as Record<string, unknown> | undefined, sid);

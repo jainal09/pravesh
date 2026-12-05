@@ -75,6 +75,8 @@ h1 {
 .regs dd { margin: 0; font-weight: 600; }
 
 .qr { display: flex; justify-content: center; margin: 18px 0 16px; }
+.rc { margin: -4px 0 16px; text-align: center; font-size: 13px; font-weight: 600; color: var(--muted); }
+.rc b { display: block; margin-top: 2px; font-size: 30px; line-height: 1.1; font-weight: 750; letter-spacing: 0.14em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .qr svg { display: block; width: min(85vw, 360px); height: auto; outline: 1px solid var(--line); }
 
 .st {

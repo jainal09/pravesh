@@ -2,7 +2,7 @@
 // no lib.ts, no base.css, only what is needed from shared/core.
 
 import qrcode from 'qrcode-generator';
-import { KIND_LABEL, fmtDay, fmtTime, isMeal, maskToKinds, resultLine, todayIst, utcToIst, type LastScan } from '../shared/core';
+import { KIND_LABEL, fmtDay, fmtTime, isMeal, maskToKinds, regCode, resultLine, todayIst, utcToIst, type LastScan } from '../shared/core';
 import type { PassData, PassStatus } from '../shared/api';
 import { OFFLINE_ATTR, PASS_CACHE, passKey } from './pass/offline';
 import './pass.css';
@@ -25,7 +25,7 @@ function loadData(): PassData | null {
   const key = 'pv_pass_' + (d?.token || location.pathname.split('/')[2] || '');
   try {
     if (d?.token) {
-      const s: Saved = { token: d.token, name: d.name, institution: d.institution ?? null, regs: d.regs, eventName: d.eventName, passUrl: d.passUrl };
+      const s: Saved = { token: d.token, id: d.id, name: d.name, institution: d.institution ?? null, regs: d.regs, eventName: d.eventName, passUrl: d.passUrl };
       localStorage.setItem(key, JSON.stringify(s));
     } else {
       const s = JSON.parse(localStorage.getItem(key) || 'null') as Saved | null;
@@ -221,6 +221,11 @@ if (!data) {
   if (data.institution) {
     $('co').textContent = data.institution;
     $('co').hidden = false;
+  }
+  if (data.id) {
+    // Typed in by a volunteer when the QR will not scan.
+    $('rcv').textContent = regCode(data.id);
+    $('rc').hidden = false;
   }
   const kinds = maskToKinds(data.regs);
   const events = kinds.filter((k) => !isMeal(k)).map((k) => KIND_LABEL[k]).join(' · ');

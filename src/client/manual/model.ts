@@ -2,7 +2,7 @@
 // No DOM or storage access here, so it can be unit tested on its own.
 
 import type { AttendeeRow, Checkpoint, Day, EligRow, ManualItem, ManualPull, ManualSyncResponse, Me } from '../../shared/api';
-import { KIND_BIT, fold } from '../../shared/core';
+import { KIND_BIT, fold, regCode } from '../../shared/core';
 
 /** A check-in known to this laptop, from the server or made at this desk. */
 export interface Rec {
@@ -64,7 +64,8 @@ const pairKey = (a: number, c: number) => `${a}:${c}`;
 export function toPerson(r: AttendeeRow): Person {
   const [id, name, email, phone, inst, mask] = r;
   const ph = phone ?? '';
-  const parts = [name, email, ph, ph.replace(/\D/g, ''), inst, '#' + id];
+  // "#7" and "#0007" (the registration code on the pass) both find this person.
+  const parts = [name, email, ph, ph.replace(/\D/g, ''), inst, '#' + id, '#' + regCode(id)];
   return {
     id,
     name: name ?? '',
@@ -113,7 +114,7 @@ export interface SearchResult { hits: Person[]; total: number }
 
 /**
  * Every query term must be a substring of the person's folded text
- * (name, email, phone, phone digits, institution, #id).
+ * (name, email, phone, phone digits, institution, #id, registration code).
  */
 export function search(list: Person[], query: string, limit = 30): SearchResult {
   const f = fold(query);

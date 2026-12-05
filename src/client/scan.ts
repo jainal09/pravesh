@@ -4,7 +4,7 @@ import './base.css';
 import './scan.css';
 import {
   $, api, ApiError, deviceId, fmtDay, fmtTime, h, isMeal, KIND_LABEL, mount, resultLine, showResult, sound, toast,
-  todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone,
+  idFromCode, regCode, todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone,
 } from './lib';
 import type { Checkpoint, CheckpointsResponse, Day, Me, ScanRequest, ScanResponse } from '../shared/api';
 import { Camera, CameraError, hasNativeQr, loadJsqr, type CameraProblem } from './scan/camera';
@@ -188,11 +188,11 @@ function showStart(hint?: string) {
 
 const PROBLEMS: Record<CameraProblem, [string, string]> = {
   denied: ['Camera blocked', 'Allow camera access for this site in your browser settings, then tap Try again.'],
-  none: ['No camera found', 'This device has no camera we can use. Enter pass codes by hand, or use manual check-in.'],
+  none: ['No camera found', 'This device has no camera we can use. Type registration codes instead, or use manual check-in.'],
   busy: ['Camera in use', 'Another app is using the camera. Close it, then tap Try again.'],
   unsupported: ['Camera not available', 'This browser cannot open the camera. Use Chrome or Safari.'],
   decoder: ['QR reader did not load', 'The connection dropped while loading. Tap Try again.'],
-  other: ['Camera did not start', 'Tap Try again. If it keeps failing, enter pass codes by hand.'],
+  other: ['Camera did not start', 'Tap Try again. If it keeps failing, type registration codes instead.'],
 };
 
 function showProblem(kind: CameraProblem) {
@@ -202,7 +202,7 @@ function showProblem(kind: CameraProblem) {
     h('div', { class: 'pn-title', role: 'alert' }, icon('warn'), h('h2', null, title)),
     h('p', { class: 'pn-hint' }, text),
     h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block', onclick: start }, 'Try again'),
-    h('button', { type: 'button', class: 'btn btn-lg btn-block', onclick: openCode }, 'Enter pass code'),
+    h('button', { type: 'button', class: 'btn btn-lg btn-block', onclick: openCode }, 'Enter registration code'),
     h('a', { class: 'btn btn-lg btn-block', href: '/manual' }, 'Manual check-in'),
   );
 }
@@ -283,7 +283,7 @@ camera.onCode = (text) => {
     return;
   }
   if (pending?.req.token === token) return; // already retrying this one
-  void submit(token);
+  void submit({ token });
 };
 
 // ---------- Scan request with retry ----------
@@ -342,14 +342,17 @@ function resume() {
   setBusy(false);
 }
 
-async function submit(token: string) {
+/** Who to check in: the pass token from a QR, or a registration code typed in. */
+type Who = { token: string } | { code: number };
+
+async function submit(who: Who) {
   if (!sel) {
     toast('Choose a checkpoint first', 'warn');
     return;
   }
   pending?.ctrl.abort();
   const job: Job = {
-    req: { scanId: uuid(), token, checkpointId: sel.id, deviceId: dev, clientTime: Date.now() },
+    req: { scanId: uuid(), ...who, checkpointId: sel.id, deviceId: dev, clientTime: Date.now() },
     ctrl: new AbortController(),
     tries: 0,
   };
@@ -394,7 +397,7 @@ async function submit(token: string) {
     showRetry(null);
     setBusy(true);
     skew = res.serverTime - Date.now();
-    await present(res);
+    await present(res, job.req.token ? undefined : job.req.code);
     resume();
     return;
   }
@@ -409,7 +412,7 @@ function noWindowLine(r: ScanResponse) {
   return date === todayIst(now()) ? line : `${line} on ${fmtDay(date).replace(/ /g, '\u00a0')}`;
 }
 
-function view(r: ScanResponse): ResultView {
+function view(r: ScanResponse, code?: number): ResultView {
   const meal = isMeal(r.kind);
   switch (r.result) {
     case 'ok':
@@ -429,11 +432,13 @@ function view(r: ScanResponse): ResultView {
     case 'no_window':
       return { tone: 'warn', title: 'Not open now', name: r.name, detail: noWindowLine(r), ms: 2500 };
     default:
-      return { tone: 'error', title: 'Invalid pass', detail: 'Not on the registration list. Send them to the help desk.', ms: 2500 };
+      return code
+        ? { tone: 'error', title: 'Code not found', detail: `No one has registration code ${regCode(code)}. Check the number, or send them to the help desk.`, ms: 3000 }
+        : { tone: 'error', title: 'Invalid pass', detail: 'Not on the registration list. Send them to the help desk.', ms: 2500 };
   }
 }
 
-async function present(r: ScanResponse) {
+async function present(r: ScanResponse, code?: number) {
   // Keep the local copy in step with what the server just told us.
   const c = list.find((x) => x.id === r.checkpointId);
   if (c) {
@@ -444,7 +449,7 @@ async function present(r: ScanResponse) {
     }
     if (c === sel) renderHeader();
   }
-  const v = view(r);
+  const v = view(r, code);
   if (v.tone === 'ok') sound.ok();
   else sound.error();
   if (!r.replay) counter(1);
@@ -472,12 +477,13 @@ function openCode() {
   const input = h('input', {
     type: 'text',
     id: 'code-in',
+    inputmode: 'numeric', // number pad; a pasted pass link still works
     autocomplete: 'off',
     autocapitalize: 'off',
     autocorrect: 'off',
     spellcheck: 'false',
     enterkeyhint: 'go',
-    placeholder: 'Paste the pass link or code',
+    placeholder: 'e.g. 0123',
   });
   const err = h('p', { class: 'code-err', role: 'alert' });
   const form = h(
@@ -486,19 +492,20 @@ function openCode() {
       class: 'sheet-body code-form',
       onsubmit: (e: Event) => {
         e.preventDefault();
-        const token = tokenFromQr(input.value);
-        if (!token) {
-          err.textContent = 'That does not look like a pass code.';
+        const code = idFromCode(input.value);
+        const token = code ? null : tokenFromQr(input.value);
+        if (!code && !token) {
+          err.textContent = 'Type the number under the QR on their pass, e.g. 0123.';
           return;
         }
         close();
-        void submit(token);
+        void submit(code ? { code } : { token: token! });
       },
     },
-    h('label', { for: 'code-in' }, 'Pass link or code'),
+    h('label', { for: 'code-in' }, 'The number under the QR on their pass'),
     input,
     err,
-    h('p', { class: 'muted small' }, sel ? `Checks in for ${sel.label}.` : 'Choose a checkpoint first.'),
+    h('p', { class: 'muted small' }, sel ? `Checks in for ${sel.label}. Make sure the name that comes up is theirs.` : 'Choose a checkpoint first.'),
     h(
       'div',
       { class: 'row' },
@@ -509,7 +516,7 @@ function openCode() {
   const sheet = h(
     'div',
     { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'code-title' },
-    h('div', { class: 'sheet-head' }, h('h2', { id: 'code-title' }, 'Enter pass code'), h('button', { type: 'button', class: 'btn btn-ghost', onclick: close }, 'Close')),
+    h('div', { class: 'sheet-head' }, h('h2', { id: 'code-title' }, 'Enter registration code'), h('button', { type: 'button', class: 'btn btn-ghost', onclick: close }, 'Close')),
     form,
   );
   document.body.appendChild(sheet);

@@ -32,9 +32,11 @@ export interface CheckpointsResponse { now: number; days: Day[]; checkpoints: Ch
 // ---------- Scanner ----------
 // POST /api/scan ScanRequest -> ScanResponse
 // 401 = log in again, 409 = checkpoint deleted (reload list). Same scanId => same answer (idempotent).
+// Send token (from the QR) or code (registration code typed in); token wins if both are present.
 export interface ScanRequest {
   scanId: string; // client UUID, reuse it on retry
-  token: string; // pass token extracted from the QR
+  token?: string; // pass token extracted from the QR, or
+  code?: number; // the registration code typed by hand (the attendee id)
   checkpointId: number;
   deviceId: string;
   clientTime: number;
@@ -60,6 +62,7 @@ export interface ScanResponse {
 // Unknown token -> 404.
 export interface PassData {
   token: string;
+  id: number; // shown as the registration code (regCode)
   name: string;
   institution: string | null; // college, as imported
   regs: number; // registration bitmask (KIND_BIT)
@@ -149,6 +152,7 @@ export interface CheckpointInput {
 
 // Registrants
 // GET /api/admin/registrants?q=&event=<kind>&page=<1..> -> RegistrantPage   (50 per page, sorted by name)
+//     q matches name or email, or a registration code ("0123", "#123")
 export interface RegistrantSummary {
   id: number; name: string; email: string; regs: number;
   checkedIn: boolean; emailed: boolean;

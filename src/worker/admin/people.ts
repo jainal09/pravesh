@@ -3,7 +3,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import type { DuplicateItem, HistoryItem, RegistrantDetail, RegistrantPage, RegistrantSummary } from '../../shared/api';
-import { KIND_BIT, isKind } from '../../shared/core';
+import { KIND_BIT, idFromCode, isKind } from '../../shared/core';
 import { T, idParam, parseJson, str } from '../db';
 import { passUrl } from '../pass';
 import { HttpError, clampInt } from '../util';
@@ -60,7 +60,9 @@ people.get('/registrants', async (c) => {
       : Number(m.attendees_total) || 0;
   } else {
     // A substring search reads the whole (small) table once; the window function gives the total in the same pass.
-    const where = `WHERE (a.name LIKE ?1 ESCAPE '\\' OR a.email LIKE ?1 ESCAPE '\\') ${byEvent ? 'AND ' + byEvent : ''}`;
+    // A registration code ("0123", "#123") also matches that person's id.
+    const code = idFromCode(q) ?? 0;
+    const where = `WHERE (a.name LIKE ?1 ESCAPE '\\' OR a.email LIKE ?1 ESCAPE '\\' OR a.id = ${code}) ${byEvent ? 'AND ' + byEvent : ''}`;
     const like = likePattern(q);
     rows = (await db.prepare(`SELECT ${cols}, COUNT(*) OVER () AS total FROM attendees a ${where} ${order(2)}`)
       .bind(like, PAGE_SIZE, offset).all()).results as Record<string, unknown>[];

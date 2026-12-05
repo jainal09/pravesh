@@ -125,6 +125,15 @@ describe('registrants list and detail', () => {
     expect(wild.total).toBe(0);
   });
 
+  it('finds a person by the registration code on their pass', async () => {
+    const { rows } = await c.get<RegistrantPage>('/api/admin/registrants?q=person6@');
+    const id = rows[0].id;
+    for (const q of [String(id).padStart(4, '0'), `%23${id}`]) {
+      const r = await c.get<RegistrantPage>(`/api/admin/registrants?q=${q}`);
+      expect(r.rows.map((x) => x.id)).toContain(id);
+    }
+  });
+
   it('shows the whole Excel row, eligibility, pass link and upload in the detail', async () => {
     const { rows } = await c.get<RegistrantPage>('/api/admin/registrants?q=person6@');
     const d = await c.get<RegistrantDetail>(`/api/admin/registrants/${rows[0].id}`);

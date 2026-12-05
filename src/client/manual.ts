@@ -6,7 +6,7 @@ import './manual.css';
 import type { Checkpoint, ManualItem, Me } from '../shared/api';
 import {
   ApiError, activeCheckpoint, api, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime,
-  resultLine, showResult, sound, todayIst, toast, utcToIst, uuid, type ResultView,
+  regCode, resultLine, showResult, sound, todayIst, toast, utcToIst, uuid, type ResultView,
 } from './lib';
 import { loadAll, openDb, putMeta, serial, write } from './manual/db';
 import {
@@ -210,7 +210,7 @@ async function firstRun() {
 
 function buildMain() {
   const q = h('input', {
-    id: 'q', type: 'search', class: 'q-input', placeholder: 'Search name, email, phone or #ID',
+    id: 'q', type: 'search', class: 'q-input', placeholder: 'Search name, email, phone or registration code',
     autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go',
     role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'res', 'aria-autocomplete': 'list',
     'aria-label': 'Search attendees',
@@ -359,7 +359,7 @@ function renderResults(scroll = false) {
   if (!query.trim()) {
     els.q.removeAttribute('aria-activedescendant');
     mount(els.res, h('div', { class: 'res-empty' },
-      h('b', null, `${num(st.people.size)} people`), ' on this laptop. Type part of a name, email, phone number or #ID.'));
+      h('b', null, `${num(st.people.size)} people`), ' on this laptop. Type part of a name, email, phone number, or the registration code from their pass.'));
     return;
   }
   if (!hits.length) {
@@ -401,7 +401,7 @@ function row(p: Person, i: number, cp?: Checkpoint): HTMLElement {
       },
     },
     h('div', { class: 'pr-main' },
-      h('div', { class: 'pr-name' }, p.name, h('span', { class: 'pr-id num' }, `#${p.id}`)),
+      h('div', { class: 'pr-name' }, p.name, h('span', { class: 'pr-id num', title: 'Registration code' }, `#${regCode(p.id)}`)),
       sub ? h('div', { class: 'pr-sub' }, sub) : null),
     state,
     h('button', {
@@ -436,7 +436,7 @@ function renderDesk() {
         : chip('ok', 'check', 'Synced');
       return h('li', null,
         h('span', { class: 'desk-t num' }, fmtTimeSec(r.t)),
-        h('span', { class: 'desk-main' }, h('span', { class: 'desk-name' }, p?.name ?? `#${r.a}`), h('span', { class: 'desk-cp' }, cp?.label ?? '')),
+        h('span', { class: 'desk-main' }, h('span', { class: 'desk-name' }, p?.name ?? `#${regCode(r.a)}`), h('span', { class: 'desk-cp' }, cp?.label ?? '')),
         state);
     }),
   );

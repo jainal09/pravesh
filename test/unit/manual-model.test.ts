@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttendeeRow, Checkpoint, ManualItem, ManualSyncResponse } from '../../src/shared/api';
-import { KIND_BIT } from '../../src/shared/core';
+import { KIND_BIT, idFromCode, regCode } from '../../src/shared/core';
 import {
   addLocal, applyPlan, emptyState, evaluate, fillState, planPull, search, statusFor, toPerson, type Rec, type State,
 } from '../../src/client/manual/model';
@@ -190,5 +190,23 @@ describe('toPerson', () => {
   it('tolerates empty fields', () => {
     const p = toPerson([7, 'A', '', '', '', 0]);
     expect(p.hay.includes('#7')).toBe(true);
+  });
+
+  it('is found by the registration code on the pass', () => {
+    const p = toPerson([7, 'A', '', '', '', 0]);
+    for (const q of ['#0007', '0007', '#7', '7']) expect(search([p], q).hits.map((x) => x.id)).toEqual([7]);
+  });
+});
+
+describe('registration code', () => {
+  it('pads to four digits and reads back what a volunteer types', () => {
+    expect(regCode(7)).toBe('0007');
+    expect(regCode(12345)).toBe('12345');
+    expect(idFromCode('0123')).toBe(123);
+    expect(idFromCode(' #123 ')).toBe(123);
+    expect(idFromCode('# 0007')).toBe(7);
+    expect(idFromCode('0')).toBeNull();
+    expect(idFromCode('12a')).toBeNull();
+    expect(idFromCode('https://x.dev/p/AAAAAAAAAAAAAAAAAAAAAA')).toBeNull();
   });
 });

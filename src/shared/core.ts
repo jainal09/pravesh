@@ -106,6 +106,16 @@ export function activeCheckpoint<T extends CheckpointLite>(list: T[], now: numbe
   return open.find((c) => c.id === preferId) ?? open.sort((a, b) => b.start - a.start)[0];
 }
 
+/** The registration code printed on the pass: the attendee number, at least four digits. */
+export const regCode = (id: number) => String(id).padStart(4, '0');
+
+/** A typed registration code ("0123", "#123", "123") as an attendee id, or null. */
+export function idFromCode(text: string): number | null {
+  const m = text.trim().match(/^#?\s*(\d{1,9})$/);
+  const n = m ? Number(m[1]) : 0;
+  return n > 0 ? n : null;
+}
+
 /** Pull the pass token out of a scanned QR: a full pass URL or a bare token. */
 export function tokenFromQr(text: string): string | null {
   const t = text.trim();
