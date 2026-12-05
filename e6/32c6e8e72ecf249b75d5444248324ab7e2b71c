@@ -1,0 +1,56 @@
+src/pages/scan.html
+  s_c9f4a9039a87dd::t_a7537a9157a69e 33
+src/client/manual.ts
+  s_c9f4a9039a87dd::t_8060f37bf2059f 9,213,362,404,439
+test/worker/scan.test.ts
+  s_c9f4a9039a87dd::t_0b47e0c1caa176 26,76,79-82
+  s_c9f4a9039a87dd::t_956f4d91aeada2 75,77-78,83-89,124
+  s_c9f4a9039a87dd::t_05f29b156a1989 225-226
+src/client/scan.ts
+  s_c9f4a9039a87dd::t_de189360ae6906 7,191,195,205,345-348,355,415,435-437,480,486,495-498,502
+  s_c9f4a9039a87dd::t_f7e0b0ebe3f719 505,508,519
+  s_c9f4a9039a87dd::t_a7537a9157a69e 286,400,441,452
+test/worker/import.test.ts
+  s_c9f4a9039a87dd::t_5e34e9c7731f89 128-136
+src/shared/api.ts
+  s_c9f4a9039a87dd::t_b7e855ba77f114 35,38-39,65,155
+src/client/admin/people.ts
+  s_c9f4a9039a87dd::t_8060f37bf2059f 3,37,39,230
+test/unit/manual-model.test.ts
+  s_c9f4a9039a87dd::t_3c0e46be886d39 3,198-210
+  s_c9f4a9039a87dd::t_956f4d91aeada2 194-197,211
+src/worker/pass.ts
+  s_c9f4a9039a87dd::t_86cfa2d9d46423 31,33,39
+src/client/pass.ts
+  s_c9f4a9039a87dd::t_93589480f7afa6 5,28,225-228
+  s_c9f4a9039a87dd::t_f21a5e07003d08 229
+src/worker/checkin.ts
+  s_c9f4a9039a87dd::t_86cfa2d9d46423 57,61-62,68-70,76,81-82,85,88
+src/client/manual/model.ts
+  s_c9f4a9039a87dd::t_8060f37bf2059f 5,67-68,117
+src/worker/admin/people.ts
+  s_c9f4a9039a87dd::t_86cfa2d9d46423 63-65
+  s_c9f4a9039a87dd::t_03fe7e499de8b7 6
+src/shared/core.ts
+  s_c9f4a9039a87dd::t_b7e855ba77f114 109-118
+src/client/pass.css
+  s_c9f4a9039a87dd::t_93589480f7afa6 78-79
+src/pages/pass.html
+  s_c9f4a9039a87dd::t_93589480f7afa6 24,27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e632c6e8e72ecf249b75d5444248324ab7e2b71c",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
