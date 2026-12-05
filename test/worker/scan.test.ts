@@ -105,7 +105,7 @@ describe('pass page', () => {
     expect(m).not.toBeNull();
     expect(m![1]).not.toContain('<');
     const data = JSON.parse(m![1]) as PassData;
-    expect(data).toMatchObject({ token: t1, name: 'Person 001', regs: 9, eventName: 'QUIZCON', passUrl: `${BASE}/p/${t1}` });
+    expect(data).toMatchObject({ token: t1, name: 'Person 001', institution: 'Test College', regs: 9, eventName: 'QUIZCON', passUrl: `${BASE}/p/${t1}` });
     expect(data.v).toBeGreaterThan(0);
     expect(data.last).toMatchObject({ k: 'conference' });
   });

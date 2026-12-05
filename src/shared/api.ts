@@ -61,6 +61,7 @@ export interface ScanResponse {
 export interface PassData {
   token: string;
   name: string;
+  institution: string | null; // college, as imported
   regs: number; // registration bitmask (KIND_BIT)
   eventName: string;
   passUrl: string; // what the QR encodes

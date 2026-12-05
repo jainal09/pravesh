@@ -25,7 +25,7 @@ function loadData(): PassData | null {
   const key = 'pv_pass_' + (d?.token || location.pathname.split('/')[2] || '');
   try {
     if (d?.token) {
-      const s: Saved = { token: d.token, name: d.name, regs: d.regs, eventName: d.eventName, passUrl: d.passUrl };
+      const s: Saved = { token: d.token, name: d.name, institution: d.institution ?? null, regs: d.regs, eventName: d.eventName, passUrl: d.passUrl };
       localStorage.setItem(key, JSON.stringify(s));
     } else {
       const s = JSON.parse(localStorage.getItem(key) || 'null') as Saved | null;
@@ -218,6 +218,10 @@ if (!data) {
   document.title = `${data.name} · ${data.eventName}`;
   $('ev').textContent = data.eventName;
   $('nm').textContent = data.name;
+  if (data.institution) {
+    $('co').textContent = data.institution;
+    $('co').hidden = false;
+  }
   const kinds = maskToKinds(data.regs);
   const events = kinds.filter((k) => !isMeal(k)).map((k) => KIND_LABEL[k]).join(' · ');
   const meals = kinds.filter(isMeal).map((k) => KIND_LABEL[k]).join(' · ');

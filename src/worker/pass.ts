@@ -28,15 +28,16 @@ pass.get('/p/:token', async (c) => {
   const token = c.req.param('token');
   const row = TOKEN_RE.test(token)
     ? await c.env.DB.prepare(
-        `SELECT name, reg_mask, scan_v, last_scan, (SELECT value FROM meta WHERE key = 'event_name') AS event_name
+        `SELECT name, institution, reg_mask, scan_v, last_scan, (SELECT value FROM meta WHERE key = 'event_name') AS event_name
          FROM attendees WHERE token = ?1`,
-      ).bind(token).first<{ name: string; reg_mask: number; scan_v: number; last_scan: string | null; event_name: string | null }>()
+      ).bind(token).first<{ name: string; institution: string | null; reg_mask: number; scan_v: number; last_scan: string | null; event_name: string | null }>()
     : null;
   if (!row) return new Response(NOT_FOUND_HTML, { status: 404, headers: passHeaders });
 
   const data: PassData = {
     token,
     name: row.name,
+    institution: row.institution?.trim() || null,
     regs: row.reg_mask,
     eventName: row.event_name ?? '',
     passUrl: passUrl(c.req.url, token),

@@ -67,6 +67,8 @@ h1 {
   overflow-wrap: anywhere;
 }
 
+.college { margin: -4px 0 10px; font-size: 17px; font-weight: 600; line-height: 1.3; color: var(--ink-2, #3a4654); overflow-wrap: anywhere; }
+
 .regs { margin: 0; font-size: 15px; }
 .regs div { display: flex; gap: 10px; }
 .regs dt { flex: none; width: 112px; color: var(--muted); }
