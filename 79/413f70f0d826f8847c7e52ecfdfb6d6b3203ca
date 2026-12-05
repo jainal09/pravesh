@@ -1,0 +1,295 @@
+src/worker/util.ts
+  s_c9f4a9039a87dd::t_b594af87222296 1-30,34-95
+  s_c9f4a9039a87dd::t_d383d07facdd67 31-33
+src/client/pass.ts
+  s_c9f4a9039a87dd::t_38ef4080936644 109
+  s_c9f4a9039a87dd::t_66660baad600a5 1-102,105-108,110-239
+  s_c9f4a9039a87dd::t_152423c31578f1 103-104
+src/client/tsconfig.json
+  s_c9f4a9039a87dd::t_e09cb916735df4 1-15
+docs/deploy.md
+  s_c9f4a9039a87dd::t_7d978e3420965a 83
+  s_c9f4a9039a87dd::t_33f639f401e1a4 1-34,36-82,84-130
+  s_c9f4a9039a87dd::t_038cfe2a9d5946 35
+src/worker/pass.ts
+  s_c9f4a9039a87dd::t_d538c541ba96f8 1-66
+src/client/admin/duplicates.ts
+  s_c9f4a9039a87dd::t_924fa8c4ead50c 79
+  s_c9f4a9039a87dd::t_031655d14b5602 57
+  s_c9f4a9039a87dd::t_535c1034b994ce 1-56,58-78,80-82
+src/worker/usage.ts
+  s_c9f4a9039a87dd::t_86adfd7e881ce6 1-35
+scripts/seed-demo.mjs
+  s_c9f4a9039a87dd::t_a5e99d3980852c 1-14,16-81,83-191
+  s_c9f4a9039a87dd::t_af929b94321587 15,82
+src/client/manual.ts
+  s_c9f4a9039a87dd::t_35322b513767e9 353,375,533
+  s_c9f4a9039a87dd::t_20d4dd3f821b2e 589-595
+  s_c9f4a9039a87dd::t_87f9837613e474 310-312,318-320
+  s_c9f4a9039a87dd::t_9b021f48246c4e 135
+  s_c9f4a9039a87dd::t_a397fd0947144a 1-55,57-134,136-149,153-290,292-309,313-317,321-352,354-374,376-532,534-588,596-668,692
+  s_c9f4a9039a87dd::t_9cd978522beb04 56
+  s_c9f4a9039a87dd::t_e04ac7dab6cf4d 291
+  s_c9f4a9039a87dd::t_cc1223f5b24bc6 669-691
+  s_c9f4a9039a87dd::t_0b79c77a5a2aff 150-152
+src/worker/admin/mail.ts
+  s_c9f4a9039a87dd::t_c20db5cb6d4a2e 1-92
+src/client/scan.ts
+  s_c9f4a9039a87dd::t_fd61b2b5af89fc 1-18,20-25,27-29,31-94,97-113,115-144,146-169,179-183,185-408,410-561
+  s_c9f4a9039a87dd::t_44bf20b5b98f6e 145,170-178,184
+  s_c9f4a9039a87dd::t_c9cb1cc085b852 95-96,114
+  s_c9f4a9039a87dd::t_cc112a0dec5bbe 409
+  s_c9f4a9039a87dd::t_35e3c787b46131 19,26,30
+src/client/manual/sync.ts
+  s_c9f4a9039a87dd::t_be7e48c7f9e955 24-25,173
+  s_c9f4a9039a87dd::t_2bf4c6b5f0f935 76,111,120,145,159,185
+  s_c9f4a9039a87dd::t_1dc6c87e6a08af 1-23,26-75,77-110,112-119,121-144,146-158,160-172,174-184,186-193
+src/client/scan.css
+  s_c9f4a9039a87dd::t_cc112a0dec5bbe 199-204
+  s_c9f4a9039a87dd::t_f1366afcbcd3a3 1-198,205-280,282-289
+  s_c9f4a9039a87dd::t_c9cb1cc085b852 281
+scripts/build.mjs
+  s_c9f4a9039a87dd::t_bd4668628f1a9a 155
+  s_c9f4a9039a87dd::t_3685558e55f548 16,86-87,100,136-137,168
+  s_c9f4a9039a87dd::t_1958d052fb2a9a 1-15,17-27,29-85,88-99,101-135,138-154,156-167,169-173
+  s_c9f4a9039a87dd::t_ec0a16a2f7993e 28
+test/worker/manual.test.ts
+  s_c9f4a9039a87dd::t_2aa5ffeca1ac57 1-201
+src/worker/manual.ts
+  s_c9f4a9039a87dd::t_45aeef5396ea8e 1-252
+  s_c9f4a9039a87dd::t_eb233f02cbfd34 253-254
+src/worker/admin/people.ts
+  s_c9f4a9039a87dd::t_ae9c48ba2af5f8 45,51-52,56-57,59-60,62-63,66,69
+  s_c9f4a9039a87dd::t_23752ae4123c7e 1-42,46-50,55,58,61,64,67-68,70-238
+  s_c9f4a9039a87dd::t_0b4c171899947a 43-44,53,65
+  s_c9f4a9039a87dd::t_bd289f5cc6a3ae 54
+src/client/admin/overview.ts
+  s_c9f4a9039a87dd::t_a8a2034db62097 100,188
+  s_c9f4a9039a87dd::t_052c1af447bcef 182,207-208,226-231
+  s_c9f4a9039a87dd::t_cf13770bfa0d21 1-15,17-56,64-99,101-176,186-187,189-206,209-225,232-266
+  s_c9f4a9039a87dd::t_cd12ce132e9dde 16,177-181,183-185
+  s_c9f4a9039a87dd::t_3c6c3842f6be4b 57-63
+src/pages/login.html
+  s_c9f4a9039a87dd::t_32e977af1dae64 1-27,29-45
+  s_c9f4a9039a87dd::t_24d791bad2dcc3 28
+src/client/sw.ts
+  s_c9f4a9039a87dd::t_2c94601c42ae03 33-36
+  s_c9f4a9039a87dd::t_cc1223f5b24bc6 56
+  s_c9f4a9039a87dd::t_32f81437cb1969 1-32,37-49
+  s_c9f4a9039a87dd::t_bd4668628f1a9a 50-55,57-99
+src/worker/email.ts
+  s_c9f4a9039a87dd::t_e3e99d90ebb811 1-58
+README.md
+  s_c9f4a9039a87dd::t_c4bb1e1375890e 1-83
+  s_c9f4a9039a87dd::t_e19ad934d57f61 84-85
+src/client/pass.css
+  s_c9f4a9039a87dd::t_e3e4b6af9088c0 1-54,57-126
+  s_c9f4a9039a87dd::t_be0a68937d7fce 55-56
+src/client/admin/ui.ts
+  s_c9f4a9039a87dd::t_77db5d18a2dcea 1-221,237-242,244,247-278
+  s_c9f4a9039a87dd::t_923fc4fdf2b4b5 222-236,243,245-246
+src/pages/static/logo.svg
+  s_c9f4a9039a87dd::t_3685558e55f548 1
+src/pages/scan.html
+  s_c9f4a9039a87dd::t_81a00c89f2a06c 1-38
+src/client/admin/people.ts
+  s_c9f4a9039a87dd::t_cd12ce132e9dde 189
+  s_c9f4a9039a87dd::t_924fa8c4ead50c 177,251,312
+  s_c9f4a9039a87dd::t_654ed28726e38f 1-2,4-176,178-188,190-250,252-311,313-384
+  s_c9f4a9039a87dd::t_c6d94502268bba 3
+src/client/scan/checkpoints.ts
+  s_c9f4a9039a87dd::t_c9cb1cc085b852 12-13,15,72,86
+  s_c9f4a9039a87dd::t_9076e02af69323 1-11,14,16-54,56-59,61-71,73-85,87-113
+  s_c9f4a9039a87dd::t_44bf20b5b98f6e 55,60
+src/worker/admin/upload.ts
+  s_c9f4a9039a87dd::t_8673b0ef660930 1-177
+src/pages/manual.html
+  s_c9f4a9039a87dd::t_575785ec830087 1-27
+vitest.config.ts
+  s_c9f4a9039a87dd::t_63f0382ef45a6c 21-22
+  s_c9f4a9039a87dd::t_7b24ff32b9ef1d 1-20,23-39
+test/worker/email.test.ts
+  s_c9f4a9039a87dd::t_fa37938f48bd69 1-65
+.gitignore
+  s_c9f4a9039a87dd::t_e09cb916735df4 6
+  s_c9f4a9039a87dd::t_553ab92f63ea72 1-5,7-9
+  s_c9f4a9039a87dd::t_ec0a16a2f7993e 10
+src/client/base.css
+  s_c9f4a9039a87dd::t_76a6ffc5b4a755 1-250
+src/client/admin/mapping.ts
+  s_c9f4a9039a87dd::t_9988c9877337b8 1-195,199,201-218,220-226,229-246,249-252,258-260,263-265,269-395
+  s_c9f4a9039a87dd::t_bde0f97f659832 253-257,261-262,266-268
+  s_c9f4a9039a87dd::t_242ac5feb5201c 196-197,200,219
+  s_c9f4a9039a87dd::t_dd64122332f510 198,227-228,247-248
+src/worker/admin/accounts.ts
+  s_c9f4a9039a87dd::t_2acb12c2b323a4 1-107
+test/worker/import.test.ts
+  s_c9f4a9039a87dd::t_15c12087ad6ce6 1-136,138-146
+  s_c9f4a9039a87dd::t_8d8fdce60524c8 137
+test/worker/admin.test.ts
+  s_c9f4a9039a87dd::t_c67469954887ae 1-3,5-17,23-33,36-50,52,54-157
+  s_c9f4a9039a87dd::t_863ef4df2fa1fb 4,18-22,34-35,51,53
+scripts/create-admin.mjs
+  s_c9f4a9039a87dd::t_57302763bcfaf3 1-97
+src/client/manual/db.ts
+  s_c9f4a9039a87dd::t_aad214d02a3ceb 1-122
+LICENSE
+  s_c9f4a9039a87dd::t_a4f5c7e807487e 1-21
+src/client/login.ts
+  s_c9f4a9039a87dd::t_3178af92dda28f 1-52,55,58-60
+  s_c9f4a9039a87dd::t_c679b1cbd00944 53-54,56-57
+src/worker/env.ts
+  s_c9f4a9039a87dd::t_b6630789841279 1-20
+src/shared/core.ts
+  s_c9f4a9039a87dd::t_0c008b6059fceb 1-131
+scripts/sample-data.mjs
+  s_c9f4a9039a87dd::t_01c465bbcf814d 1-111,120-147
+  s_c9f4a9039a87dd::t_c664fea7a19b01 112-119
+src/client/admin/email.ts
+  s_c9f4a9039a87dd::t_ea9eb1791d99ce 1-67,69-170
+  s_c9f4a9039a87dd::t_b8c91b908a0d4d 68
+package.json
+  s_c9f4a9039a87dd::t_3685558e55f548 8-10,13,15
+  s_c9f4a9039a87dd::t_bb545fc18ed30a 1-7,11-12,16-22,24,26-27,29-31
+  s_c9f4a9039a87dd::t_fc80888bf06e78 23,25,28
+  s_c9f4a9039a87dd::t_e09cb916735df4 14
+src/pages/index.html
+  s_c9f4a9039a87dd::t_df1f901146da10 1-48
+test/worker/helpers.ts
+  s_c9f4a9039a87dd::t_807026af7d3743 1-125
+src/client/admin/windows.ts
+  s_c9f4a9039a87dd::t_1649860fd1840a 236
+  s_c9f4a9039a87dd::t_38929345f08ed8 331
+  s_c9f4a9039a87dd::t_909a5cfa5aeb8a 1-12,14-177,179-201,214-222,244-246,249-254,261-266,268-274,276-330,332-336,348-393
+  s_c9f4a9039a87dd::t_f6c2e2fd30b415 13,202-213,337-347
+  s_c9f4a9039a87dd::t_5623232d23681b 178,223-235,237-243,247-248,255-260,267,275
+migrations/0001_init.sql
+  s_c9f4a9039a87dd::t_21dc255f12de7d 40,42,59,124-125
+  s_c9f4a9039a87dd::t_9fe9a4012097ca 155
+  s_c9f4a9039a87dd::t_897bace4f58ea0 48-49,58,112-123,126,159-160
+  s_c9f4a9039a87dd::t_4a5efd07c49775 1-39,41,43-47,50-57,60-111,127-154,156-158,161-168
+src/worker/admin/me.ts
+  s_c9f4a9039a87dd::t_bb629b17e246c0 1-58
+src/client/admin/data.ts
+  s_c9f4a9039a87dd::t_fa68abdcc233b4 1-59,61,63-106
+  s_c9f4a9039a87dd::t_f650c4219ada6f 60,62
+src/worker/admin/windows.ts
+  s_c9f4a9039a87dd::t_48a4de10bdde6f 1-156
+src/client/admin.css
+  s_c9f4a9039a87dd::t_66145b9a8916cc 29-35,46,306-307
+  s_c9f4a9039a87dd::t_2b31e7da202635 37-41,312
+  s_c9f4a9039a87dd::t_cd12ce132e9dde 160-161
+  s_c9f4a9039a87dd::t_f306e4a121e685 100-101,195
+  s_c9f4a9039a87dd::t_de640384529980 151,158-159
+  s_c9f4a9039a87dd::t_f650c4219ada6f 207
+  s_c9f4a9039a87dd::t_e2d0584119acba 96,254
+  s_c9f4a9039a87dd::t_3c6c3842f6be4b 135-136,148,153,163
+  s_c9f4a9039a87dd::t_7bb1e2951175e2 1-28,36,42-45,47-83,85-95,97-99,102-134,137-147,149-150,152,154-157,162,164-194,196-206,208,215-216,220-253,255-262,264-305,308-311,313-341,345-347
+  s_c9f4a9039a87dd::t_924fa8c4ead50c 84,263
+  s_c9f4a9039a87dd::t_5623232d23681b 209-214,217-219
+  s_c9f4a9039a87dd::t_052c1af447bcef 342-344
+src/client/admin/import.ts
+  s_c9f4a9039a87dd::t_20852241b9fab8 222,238-239,375-376
+  s_c9f4a9039a87dd::t_66145b9a8916cc 120,329-334
+  s_c9f4a9039a87dd::t_111d82b93a1b2a 1-119,121-221,223-237,240-328,335-374,377-530
+test/worker/scan.test.ts
+  s_c9f4a9039a87dd::t_b5bf08232836d9 1-215
+src/shared/api.ts
+  s_c9f4a9039a87dd::t_92e5bfb01f2942 1-243
+test/worker/auth.test.ts
+  s_c9f4a9039a87dd::t_77f9da6a3399a1 2,34-43
+  s_c9f4a9039a87dd::t_d46d61deda5656 1,3-33,44-145
+src/worker/checkin.ts
+  s_c9f4a9039a87dd::t_9fe9a4012097ca 3
+  s_c9f4a9039a87dd::t_730239ca21f972 1-2,4-5,7-39,42-44,46,48-75,77-142
+  s_c9f4a9039a87dd::t_9e946579b046d3 6,40-41,45,47,76
+docs/gmail-apps-script.md
+  s_c9f4a9039a87dd::t_65edb108103f6a 1-79
+src/client/manual.css
+  s_c9f4a9039a87dd::t_93c3a4b706747c 176
+  s_c9f4a9039a87dd::t_4dfe3b54440f9c 91
+  s_c9f4a9039a87dd::t_3bc0a981839910 1-90,92-163,167-175,177-187
+  s_c9f4a9039a87dd::t_af881138f82cbd 164-166
+src/pages/admin.html
+  s_c9f4a9039a87dd::t_36ec599e1b9004 1-28
+src/client/manual/model.ts
+  s_c9f4a9039a87dd::t_011c9d41b2b5ea 1-270
+.github/workflows/deploy.yml
+  s_c9f4a9039a87dd::t_957cf5b7434420 1-112
+src/client/scan/camera.ts
+  s_c9f4a9039a87dd::t_40dad216376370 1-172
+src/client/admin.ts
+  s_c9f4a9039a87dd::t_1933c0ac197c1b 1-129
+test/unit/mapping.test.ts
+  s_c9f4a9039a87dd::t_bde0f97f659832 177-186
+  s_c9f4a9039a87dd::t_54f16cb140f8dd 1-176,187-199,201-263,265-303
+  s_c9f4a9039a87dd::t_3f2427644074d8 200,264
+src/client/admin/accounts.ts
+  s_c9f4a9039a87dd::t_d72c59ece1299d 3,172-176
+  s_c9f4a9039a87dd::t_0f66e2d13e2ac0 15
+  s_c9f4a9039a87dd::t_2be105a98606c2 53
+  s_c9f4a9039a87dd::t_2f3ae1987870b9 1-2,4-14,16-52,54-171,177-210
+tsconfig.json
+  s_c9f4a9039a87dd::t_e09cb916735df4 2,7,13,15
+  s_c9f4a9039a87dd::t_553ab92f63ea72 1,3-6,8-12,14,16
+.github/pull_request_template.md
+  s_c9f4a9039a87dd::t_ff6fc62a0824aa 1-7
+test/unit/manual-model.test.ts
+  s_c9f4a9039a87dd::t_78037511253f16 64-65
+  s_c9f4a9039a87dd::t_0bde2ceed58db0 1-61,66-194
+  s_c9f4a9039a87dd::t_805e63bc73704c 62-63
+.github/workflows/ci.yml
+  s_c9f4a9039a87dd::t_da263b4b46cbf4 1-39
+src/worker/admin/stats.ts
+  s_c9f4a9039a87dd::t_e2660bba4af674 1-114
+wrangler.jsonc
+  s_c9f4a9039a87dd::t_34691d436e331d 1-29
+src/worker/admin/data.ts
+  s_c9f4a9039a87dd::t_11e4f58f3b7b63 1-76
+src/client/pass/offline.ts
+  s_c9f4a9039a87dd::t_4d5944a2c7f8b6 1-9
+src/worker/db.ts
+  s_c9f4a9039a87dd::t_f6f659861c1edd 1-2,4-5,8-84
+  s_c9f4a9039a87dd::t_4faaf660c94652 3,6-7,85-98
+  s_c9f4a9039a87dd::t_5fcf976684036e 99-102
+src/client/lib.ts
+  s_c9f4a9039a87dd::t_1f429c75eeb232 1-221
+.github/dependabot.yml
+  s_c9f4a9039a87dd::t_e2208510223d04 1-45
+src/pages/static/favicon.svg
+  s_c9f4a9039a87dd::t_3685558e55f548 1
+src/worker/auth.ts
+  s_c9f4a9039a87dd::t_489a65c0de1c3a 94,97,141-142
+  s_c9f4a9039a87dd::t_5083209e36c016 1-93,95-96,98-140,143-150
+src/pages/pass.html
+  s_c9f4a9039a87dd::t_3685558e55f548 1-4,9-13,27-30
+  s_c9f4a9039a87dd::t_a241722eae0671 5-8,14-26
+package-lock.json
+  s_c9f4a9039a87dd::t_c3a1fc09328b7c 1-5129
+src/client/env.d.ts
+  s_c9f4a9039a87dd::t_17b3d0ca419db7 1-2
+src/worker/admin/index.ts
+  s_c9f4a9039a87dd::t_11404d53118bbd 1-18
+src/worker/index.ts
+  s_c9f4a9039a87dd::t_1a9a08899ca5b6 1-52
+test/worker/env.d.ts
+  s_c9f4a9039a87dd::t_0c9eb6cae59c6f 1-13
+test/worker/setup.ts
+  s_c9f4a9039a87dd::t_a931042565f391 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "79413f70f0d826f8847c7e52ecfdfb6d6b3203ca",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
