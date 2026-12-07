@@ -156,7 +156,10 @@ export interface CheckpointInput {
 export interface RegistrantSummary {
   id: number; name: string; email: string; regs: number;
   checkedIn: boolean; emailed: boolean;
+  checkins: CheckinTag[]; // what they checked in for, by day then time
 }
+/** One check-in in the registrants list: "Lunch on Day 1 at 12:41". */
+export interface CheckinTag { day: string /* day label, or the date */; kind: Kind; label: string; at: number }
 export interface RegistrantPage { page: number; pageSize: number; total: number; rows: RegistrantSummary[] }
 
 // GET /api/admin/registrants/:id -> RegistrantDetail

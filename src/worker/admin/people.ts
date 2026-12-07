@@ -2,7 +2,7 @@
 
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import type { DuplicateItem, HistoryItem, RegistrantDetail, RegistrantPage, RegistrantSummary } from '../../shared/api';
+import type { CheckinTag, DuplicateItem, HistoryItem, RegistrantDetail, RegistrantPage, RegistrantSummary } from '../../shared/api';
 import { KIND_BIT, idFromCode, isKind } from '../../shared/core';
 import { T, idParam, parseJson, str } from '../db';
 import { passUrl } from '../pass';
@@ -22,14 +22,38 @@ function likePattern(q: string): string {
   }
 }
 
-const toSummary = (r: Record<string, unknown>): RegistrantSummary => ({
+const toSummary = (r: Record<string, unknown>, checkins: CheckinTag[] = []): RegistrantSummary => ({
   id: r.id as number,
   name: r.name as string,
   email: r.email as string,
   regs: r.reg_mask as number,
   checkedIn: r.first_checkin_at !== null,
   emailed: r.emailed_at !== null,
+  checkins,
 });
+
+/** What each person on a page checked in for. One indexed read for at most a page of people. */
+async function checkinsFor(db: D1Database, rows: Record<string, unknown>[]): Promise<Map<number, CheckinTag[]>> {
+  const out = new Map<number, CheckinTag[]>();
+  const ids = rows.filter((r) => r.first_checkin_at !== null).map((r) => r.id as number);
+  if (!ids.length) return out;
+  const { results } = await db
+    .prepare(
+      `SELECT c.attendee_id AS a, d.label AS day, d.date, p.kind, p.label, ${T('c')} AS t
+       FROM checkins c JOIN checkpoints p ON p.id = c.checkpoint_id JOIN event_days d ON d.id = p.day_id
+       WHERE c.status = 'ok' AND c.attendee_id IN (SELECT value FROM json_each(?1))
+       ORDER BY d.date, p.start_at, p.id`,
+    )
+    .bind(JSON.stringify(ids))
+    .all<{ a: number; day: string; date: string; kind: string; label: string; t: number }>();
+  for (const r of results) {
+    if (!isKind(r.kind)) continue;
+    const list = out.get(r.a) ?? [];
+    list.push({ day: r.day?.trim() || r.date, kind: r.kind, label: r.label, at: r.t });
+    out.set(r.a, list);
+  }
+  return out;
+}
 
 const people = new Hono<AppEnv>();
 
@@ -70,8 +94,9 @@ people.get('/registrants', async (c) => {
     else if (page === 1) total = 0;
     else total = (await db.prepare(`SELECT COUNT(*) AS n FROM attendees a ${where}`).bind(like).first<{ n: number }>())?.n ?? 0;
   }
+  const checkins = await checkinsFor(db, rows);
   c.header('cache-control', 'no-store');
-  return c.json<RegistrantPage>({ page, pageSize: PAGE_SIZE, total, rows: rows.map(toSummary) });
+  return c.json<RegistrantPage>({ page, pageSize: PAGE_SIZE, total, rows: rows.map((r) => toSummary(r, checkins.get(r.id as number))) });
 });
 
 /** "Send again": clears emailed, so the mailer sheet picks them up on its next run (or the next CSV export has them). */

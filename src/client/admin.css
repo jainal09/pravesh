@@ -176,6 +176,13 @@ tr.is-past .w-name { color: var(--ink-2); }
 .people .p-name a { color: var(--ink); text-decoration: none; }
 .people tr:hover .p-name a { color: var(--accent); text-decoration: underline; }
 .people .p-email { color: var(--ink-2); }
+/* Checked in: one line per day with what they checked in for, e.g. "Day 1  Conference  Lunch" */
+.people .p-ck { min-width: 200px; }
+.ck { display: flex; flex-direction: column; gap: 5px; }
+.ck-day { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; }
+.ck-dl { font-size: var(--t-xs); font-weight: 700; line-height: 18px; white-space: nowrap; }
+.ck-ev { display: flex; flex-wrap: wrap; gap: 3px; }
+.ck .chip { cursor: default; }
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .pager-btns { display: flex; align-items: center; gap: 10px; }
 

@@ -1,7 +1,7 @@
 // Registrants: paginated list with search and event filter, and the per-person detail view.
 
 import { KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, regCode, toast, utcToIst, type Kind } from '../lib';
-import type { Checkpoint, CheckpointsResponse, Day, HistoryItem, RegistrantDetail, RegistrantPage } from '../../shared/api';
+import type { CheckinTag, Checkpoint, CheckpointsResponse, Day, HistoryItem, RegistrantDetail, RegistrantPage } from '../../shared/api';
 import {
   checkpoints,
   confirmDialog,
@@ -136,7 +136,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
                 h('td', { class: 'p-email' }, p.email),
                 h('td', null, kindChips(p.regs)),
                 h('td', null, p.emailed ? h('span', null, h('span', { 'aria-hidden': 'true', class: 'ok-mark' }, icon.check + ' '), 'Yes') : h('span', { class: 'muted' }, 'Not yet')),
-                h('td', null, p.checkedIn ? h('span', null, h('span', { 'aria-hidden': 'true', class: 'ok-mark' }, icon.check + ' '), 'Yes') : h('span', { class: 'muted' }, 'No')),
+                h('td', { class: 'p-ck' }, checkinTags(p.checkins)),
               ),
             ),
           ),
@@ -166,6 +166,25 @@ function list(root: HTMLElement, params: URLSearchParams) {
 }
 
 // ---------- Detail ----------
+
+/** "Day 1" followed by the events they checked in for that day, as tags in each event's colour. */
+function checkinTags(list: CheckinTag[]) {
+  if (!list.length) return h('span', { class: 'muted' }, 'Not yet');
+  const byDay = new Map<string, CheckinTag[]>();
+  for (const c of list) byDay.set(c.day, [...(byDay.get(c.day) ?? []), c]);
+  return h(
+    'span',
+    { class: 'ck' },
+    [...byDay].map(([day, cs]) =>
+      h(
+        'span',
+        { class: 'ck-day' },
+        h('span', { class: 'ck-dl' }, day),
+        h('span', { class: 'ck-ev' }, cs.map((c) => h('span', { class: `chip chip-sm chip-k k-${c.kind}`, title: `Checked in at ${fmtTime(c.at)}` }, c.label))),
+      ),
+    ),
+  );
+}
 
 const SOURCE = { scan: 'Scanner', manual: 'Manual laptop' } as const;
 

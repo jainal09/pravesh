@@ -1,6 +1,6 @@
 import { SELF } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Checkpoint, PassData, RegistrantDetail, ScanResponse, Stats } from '../../src/shared/api';
+import type { Checkpoint, PassData, RegistrantDetail, RegistrantPage, ScanResponse, Stats } from '../../src/shared/api';
 import {
   BASE, Client, adminClient, createDay, eventually, idOf, importRows, meta, openWindow, person, seedAccount, tokenOf, uid, yesterday,
 } from './helpers';
@@ -182,6 +182,17 @@ describe('history and undo', () => {
     expect(d.history.find((h) => h.result === 'not_eligible')).toMatchObject({ type: 'scan', label: 'Quiz' });
   });
 
+  it('the registrants list says what each person checked in for, by day', async () => {
+    const list = await admin.get<RegistrantPage>('/api/admin/registrants?q=person1@');
+    const p1 = list.rows[0];
+    expect(p1.checkedIn).toBe(true);
+    expect(p1.checkins.find((c) => c.kind === 'lunch')).toMatchObject({ label: 'Lunch', day: expect.any(String), at: expect.any(Number) });
+    expect(p1.checkins.every((c) => c.day.length > 0)).toBe(true);
+    // Person 3 is registered for nothing, so their only check-in is the open-to-everyone high tea.
+    const p3 = (await admin.get<RegistrantPage>('/api/admin/registrants?q=person3@')).rows[0];
+    expect(p3.checkins.map((c) => c.kind)).toEqual(['high_tea']);
+  });
+
   it('undo frees the window, fixes the counters and is audited', async () => {
     const people = Number(await meta('people_checked_in'));
     const stats = await admin.get<Stats>('/api/admin/stats');
@@ -220,6 +231,7 @@ describe('history and undo', () => {
     const s = await admin.get<Stats>('/api/admin/stats');
     expect(s.recent.length).toBeGreaterThan(0);
     expect(s.recent[0]).toMatchObject({ source: 'scan', by: 'gate' });
+    expect(s.recent.every((r) => typeof r.kind === 'string')).toBe(true);
     expect(s.recent.map((r) => r.time)).toEqual([...s.recent.map((r) => r.time)].sort((a, b) => b - a));
     const w = s.windows.find((x) => x.id === lunch.id)!;
     expect(w).toMatchObject({ kind: 'lunch', eligible: 3, everyone: false }); // people 1, 2 and 4
