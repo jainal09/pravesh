@@ -1,0 +1,21 @@
+README.md
+  s_c9f4a9039a87dd::t_66ff17ff188487 22,57-60
+  s_c9f4a9039a87dd::t_6ebc1c4ea8ce37 1,3-5,7,11-15,17-21,23-56,61-67,69-72,74-114,118-119,121-126,128-130,132,148-150,156-158,163,166,177
+  s_c9f4a9039a87dd::t_90d892f2b564a5 178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9a3a99b2758ac0a52812c1fd8bef0f5c87bdc5ef",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
