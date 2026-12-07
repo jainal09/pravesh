@@ -1,0 +1,78 @@
+src/client/pass.ts
+  s_c9f4a9039a87dd::t_c572358771a745 14-15,212-239,242
+  s_c9f4a9039a87dd::t_c6d040be0d8102 243
+src/client/login.ts
+  s_c9f4a9039a87dd::t_041963cf88a476 4,12
+src/pages/index.html
+  s_c9f4a9039a87dd::t_abaa24012d54dc 9,11-14,16,19-20,28,32-38,44,57-79
+src/client/admin/duplicates.ts
+  s_c9f4a9039a87dd::t_1fee5010132dc4 39
+scripts/build.mjs
+  s_c9f4a9039a87dd::t_a146070ff968a5 8,36-38,105-106,139-140
+src/client/admin/accounts.ts
+  s_c9f4a9039a87dd::t_1fee5010132dc4 72
+src/client/admin/email.ts
+  s_c9f4a9039a87dd::t_1fee5010132dc4 69
+src/pages/login.html
+  s_c9f4a9039a87dd::t_06d07dbb87d3bd 21-24
+  s_c9f4a9039a87dd::t_daf2cbbe2946ff 13,25
+  s_c9f4a9039a87dd::t_1a0a90ba1ca25d 9,32
+src/client/admin.ts
+  s_c9f4a9039a87dd::t_041963cf88a476 5,32
+src/pages/pass.html
+  s_c9f4a9039a87dd::t_1a0a90ba1ca25d 11,19
+src/pages/scan.html
+  s_c9f4a9039a87dd::t_1a0a90ba1ca25d 10,20
+src/client/base.css
+  s_c9f4a9039a87dd::t_931efa485c16dd 32-38,55-82,121,140,147-149,199,205-206,224,273-276,284,328-336
+src/client/lib.ts
+  s_c9f4a9039a87dd::t_3842c423b61211 207-236
+src/client/admin/import.ts
+  s_c9f4a9039a87dd::t_1fee5010132dc4 197,395,463
+src/client/manual.css
+  s_c9f4a9039a87dd::t_5a799fe4dd77a8 51,75,114,145
+src/pages/admin.html
+  s_c9f4a9039a87dd::t_1a0a90ba1ca25d 8,21
+src/pages/manual.html
+  s_c9f4a9039a87dd::t_1a0a90ba1ca25d 9,19
+src/client/admin/ui.ts
+  s_c9f4a9039a87dd::t_ada25a837c4f3d 20-25,28-37
+  s_c9f4a9039a87dd::t_b53f5d551f74c1 26-27
+src/client/admin.css
+  s_c9f4a9039a87dd::t_7f671087a4b89c 396
+  s_c9f4a9039a87dd::t_b53f5d551f74c1 386
+  s_c9f4a9039a87dd::t_ef0ccf1429ef4b 388
+  s_c9f4a9039a87dd::t_66cbe803bec833 27,56,84-87,104,106,126,131,143,159,179,234,277,286,297,333
+  s_c9f4a9039a87dd::t_867f3867a7eeb9 355-357
+  s_c9f4a9039a87dd::t_01b87c4cf1b5c9 110,310-312,360-385,387,389-395,397-402
+src/client/scan.ts
+  s_c9f4a9039a87dd::t_041963cf88a476 7,38
+src/client/admin/people.ts
+  s_c9f4a9039a87dd::t_1fee5010132dc4 121,324
+src/client/manual.ts
+  s_c9f4a9039a87dd::t_041963cf88a476 9,64
+src/client/pass.css
+  s_c9f4a9039a87dd::t_6f19c9ede7bb50 18-23,28-45,74,85,97-116,130,195-197,222
+src/client/admin/windows.ts
+  s_c9f4a9039a87dd::t_1fee5010132dc4 194
+src/client/scan.css
+  s_c9f4a9039a87dd::t_189e06f3f92a9b 53-57
+  s_c9f4a9039a87dd::t_fd05658c1d1084 50-52
+  s_c9f4a9039a87dd::t_5a799fe4dd77a8 46-49,247,266,279
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d4c236befcaf9f166a8f7732dadff77d7e336f1a",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "unknown"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
