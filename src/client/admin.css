@@ -65,7 +65,8 @@ body.booting .layout { visibility: hidden; }
   text-align: center;
 }
 main { min-width: 0; }
-.view { max-width: 1180px; padding: 26px 32px 64px; }
+/* Full width: tables use the whole screen; long text keeps its own line length (.lede, forms). */
+.view { padding: 26px 32px 64px; }
 .view > * + * { margin-top: 16px; }
 .stack > * + * { margin-top: 16px; }
 

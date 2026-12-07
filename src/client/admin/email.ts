@@ -175,7 +175,7 @@ function mailerStatus(m: MailerStatus, waiting: number) {
 }
 
 function fig(n: number, label: string) {
-  return h('div', { class: 'fig' }, h('div', { class: 'fig-l' }, label), h('div', { class: 'fig-n num' }, nf(n)));
+  return h('div', { class: 'fig' }, h('div', { class: 'fig-n digits' }, nf(n)), h('div', { class: 'fig-l' }, label));
 }
 
 function howTo() {
