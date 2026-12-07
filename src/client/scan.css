@@ -60,7 +60,9 @@ body.scan {
 .cp {
   flex: none;
   display: grid;
+  /* The name gets the whole width; "Change" sits on the second line with the times */
   grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'bul label label' 'bul meta change';
   column-gap: 14px;
   row-gap: 6px;
   align-items: center;
@@ -75,16 +77,18 @@ body.scan {
   cursor: pointer;
 }
 .cp:focus-visible { outline: 3px solid var(--on, #fff); outline-offset: -6px; }
-.cp .bul { grid-row: span 2; font-size: 32px; background: var(--on); color: var(--ev); }
+.cp .bul { grid-area: bul; font-size: 32px; background: var(--on); color: var(--ev); }
 .cp-label {
+  grid-area: label;
   min-width: 0;
-  font: 700 clamp(40px, 13vw, 56px) / 1 var(--sign);
+  font: 700 clamp(36px, 12vw, 56px) / 1 var(--sign);
   letter-spacing: -0.015em;
-  overflow-wrap: anywhere;
+  /* Break between words only; a word is split only if it cannot fit a line on its own */
+  overflow-wrap: break-word;
 }
-.cp-change { grid-column: 3; grid-row: 1; align-self: start; padding-top: 4px; font-size: var(--t-sm); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.cp-change { grid-area: change; align-self: center; font-size: var(--t-sm); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .cp-meta {
-  grid-column: 2 / 4;
+  grid-area: meta;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

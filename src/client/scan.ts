@@ -122,7 +122,8 @@ function renderHeader() {
   mount(
     meta,
     h('span', { class: `cp-state ${st.open ? 'is-open' : 'is-closed'}` }, st.text),
-    h('span', { class: 'num' }, `${windowText(sel)}, ${fmtDay(dayOf(sel, days))}`),
+    // The date only when it is not today, so the line stays short
+    h('span', { class: 'num' }, dayOf(sel, days) === todayIst(now()) ? windowText(sel) : `${windowText(sel)}, ${fmtDay(dayOf(sel, days))}`),
   );
 }
 
