@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#000000">
 <meta name="robots" content="noindex">
 <title>Scanner · Pravesh</title>
 <link rel="icon" href="{{FAVICON}}">
@@ -12,14 +12,15 @@
 <body class="scan">
 <header class="sbar">
   <a id="dash" class="back hidden" href="/admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Dashboard</a>
-  <span class="brand">{{LOGO}}<span id="ev">Pravesh</span></span>
-  <span class="sbar-role">Scanner</span>
+  <span class="brand" id="ev">Scanner</span>
   <span class="spacer"></span>
   <span id="conn" class="conn" title="Last request time">…</span>
   <span id="count" class="count num"></span>
 </header>
 <button id="cp" class="cp" type="button" aria-haspopup="dialog">
-  <span class="cp-top"><span id="cp-label" class="cp-label">Loading…</span><span class="cp-change">Change<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></span>
+  <i id="cp-bul" class="bul hidden" aria-hidden="true"></i>
+  <span id="cp-label" class="cp-label">Loading…</span>
+  <span class="cp-change">Change</span>
   <span id="cp-meta" class="cp-meta"></span>
 </button>
 <main id="stage" class="stage">

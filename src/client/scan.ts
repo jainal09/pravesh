@@ -3,7 +3,7 @@
 import './base.css';
 import './scan.css';
 import {
-  $, api, ApiError, deviceId, fmtDay, fmtTime, h, isMeal, KIND_LABEL, mount, resultLine, showResult, sound, toast,
+  $, api, ApiError, deviceId, fmtDay, fmtTime, h, isMeal, KIND_LABEL, KIND_LETTER, mount, resultLine, showResult, sound, toast,
   idFromCode, regCode, todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone,
 } from './lib';
 import type { Checkpoint, CheckpointsResponse, Day, Me, ScanRequest, ScanResponse } from '../shared/api';
@@ -92,7 +92,7 @@ function counter(add = 0) {
   } catch {
     /* storage blocked */
   }
-  $('#count').textContent = `${c.n} scan${c.n === 1 ? '' : 's'}`;
+  $('#count').textContent = `${c.n} scan${c.n === 1 ? '' : 's'} today`;
   $('#count').title = 'Scans on this phone today';
 }
 
@@ -106,17 +106,22 @@ function lastUsed(): number | undefined {
 function renderHeader() {
   const label = $('#cp-label');
   const meta = $('#cp-meta');
+  const bul = $('#cp-bul');
+  // The page takes the colour of the event being scanned: the counter sign and the start button.
+  document.body.className = sel ? `scan k-${sel.kind}` : 'scan';
+  bul.classList.toggle('hidden', !sel);
   if (!sel) {
     label.textContent = list.length ? 'Choose checkpoint' : 'No checkpoints';
     mount(meta, list.length ? 'Tap to choose what you are scanning for' : 'An admin can add time windows on the dashboard');
     return;
   }
   const st = windowState(sel, now());
+  bul.textContent = KIND_LETTER[sel.kind];
   label.textContent = sel.label;
   mount(
     meta,
-    h('span', { class: 'num' }, `${fmtDay(dayOf(sel, days))} · ${windowText(sel)}`),
-    h('span', { class: `cp-state ${st.open ? 'is-open' : 'is-closed'}` }, icon(st.open ? 'dot' : 'warn'), st.text),
+    h('span', { class: `cp-state ${st.open ? 'is-open' : 'is-closed'}` }, st.text),
+    h('span', { class: 'num' }, `${windowText(sel)}, ${fmtDay(dayOf(sel, days))}`),
   );
 }
 

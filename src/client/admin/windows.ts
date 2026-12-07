@@ -340,7 +340,7 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
   const tr: HTMLTableRowElement = h(
     'tr',
     null,
-    h('td', { class: 'nowrap' }, KIND_LABEL[c.kind]),
+    h('td', { class: 'nowrap' }, h('span', { class: `chip chip-k k-${c.kind}` }, KIND_LABEL[c.kind])),
     h('td', null, i.label, err),
     h('td', null, i.start),
     h('td', null, i.end),

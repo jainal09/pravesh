@@ -13,7 +13,7 @@ import pass from './pass';
 
 const NOT_FOUND_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:15vh 1.5rem;color:#1a1d24;text-align:center}h1{font-size:1.4rem}a{color:#1f4bb8}</style>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:15vh 1.5rem;color:#1a1d24;text-align:center}h1{font-size:1.4rem}a{color:#2a4977}</style>
 </head><body><h1>Page not found</h1><p><a href="/">Go to the start page</a></p></body></html>`;
 
 const app = new Hono<AppEnv>();

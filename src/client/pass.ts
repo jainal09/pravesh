@@ -2,7 +2,7 @@
 // no lib.ts, no base.css, only what is needed from shared/core.
 
 import qrcode from 'qrcode-generator';
-import { KIND_LABEL, fmtDay, fmtTime, isMeal, maskToKinds, regCode, resultLine, todayIst, utcToIst, type LastScan } from '../shared/core';
+import { KIND_LABEL, KIND_LETTER, fmtDay, fmtTime, maskToKinds, regCode, resultLine, todayIst, utcToIst, type LastScan } from '../shared/core';
 import type { PassData, PassStatus } from '../shared/api';
 import { OFFLINE_ATTR, PASS_CACHE, passKey } from './pass/offline';
 import './pass.css';
@@ -65,10 +65,10 @@ function qrSvg(text: string): { svg: string; size: number } {
   };
 }
 
-/** About 85% of the width (max 360 px), snapped to whole device pixels per module so edges stay sharp. */
+/** The width of the ticket (max 360 px), snapped to whole device pixels per module so edges stay sharp. */
 function fitQr(svg: SVGSVGElement, modules: number) {
   const dpr = window.devicePixelRatio || 1;
-  const want = Math.min(document.documentElement.clientWidth * 0.85, 360);
+  const want = Math.min((svg.parentElement as HTMLElement).clientWidth, 360);
   const px = (Math.max(1, Math.floor((want * dpr) / modules)) * modules) / dpr;
   svg.style.width = svg.style.height = px + 'px';
 }
@@ -101,7 +101,7 @@ function showLast(l: LastScan | null | undefined, fresh: boolean) {
   }
   const tone: Tone = l.r === 'ok' ? 'ok' : l.r === 'no_window' ? 'warn' : 'err';
   const main = resultLine(l.r, l.k, l.l, l.at, l.s, l.e);
-  const meta = (fresh ? 'Scanned at ' : 'Last scan · ') + when(l.t);
+  const meta = (fresh ? 'Scanned at ' : 'Last scan at ') + when(l.t);
   st.className = `st st-${tone}${fresh ? ' st-new' : ''}`;
   st.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[tone]}"/></svg>`;
   const box = document.createElement('div');
@@ -227,13 +227,17 @@ if (!data) {
     $('rcv').textContent = regCode(data.id);
     $('rc').hidden = false;
   }
-  const kinds = maskToKinds(data.regs);
-  const events = kinds.filter((k) => !isMeal(k)).map((k) => KIND_LABEL[k]).join(' · ');
-  const meals = kinds.filter(isMeal).map((k) => KIND_LABEL[k]).join(' · ');
-  $('rg').textContent = events;
-  $('rgr').hidden = !events;
-  $('ml').textContent = meals;
-  $('mlr').hidden = !meals;
+  // One band per event this person can check in for, in that event's sign colour.
+  const bands = $('bands');
+  for (const k of maskToKinds(data.regs)) {
+    const li = document.createElement('li');
+    li.className = 'k-' + k;
+    const bul = el('i', KIND_LETTER[k]);
+    bul.className = 'bul';
+    bul.setAttribute('aria-hidden', 'true');
+    li.append(bul, KIND_LABEL[k]);
+    bands.append(li);
+  }
 
   const qr = $('qr');
   const { svg, size } = qrSvg(data.passUrl);

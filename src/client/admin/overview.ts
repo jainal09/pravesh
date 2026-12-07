@@ -2,7 +2,7 @@
 
 import { KINDS, KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, todayIst, type Kind } from '../lib';
 import type { Day, RecentCheckin, Stats, Usage, WindowStat } from '../../shared/api';
-import { app, bar, checkpoints, failed, loading, nf, pageHead, pct, run, status, when, type View } from './ui';
+import { app, bar, bullet, checkpoints, failed, loading, nf, pageHead, pct, run, when, type View } from './ui';
 
 const POLL_MS = 60_000;
 const DAILY_LIMIT = 100_000;
@@ -66,7 +66,7 @@ function render(s: Stats, days: Map<number, Day>) {
 }
 
 function fig(n: number | string, label: string, sub?: Node | string | null) {
-  return h('div', { class: 'fig' }, h('div', { class: 'fig-l' }, label), h('div', { class: 'fig-n num' }, typeof n === 'number' ? nf(n) : n), sub ? h('div', { class: 'fig-sub' }, sub) : null);
+  return h('div', { class: 'fig' }, h('div', { class: 'fig-n digits' }, typeof n === 'number' ? nf(n) : n), h('div', { class: 'fig-l' }, label), sub ? h('div', { class: 'fig-sub' }, sub) : null);
 }
 
 function totals(s: Stats) {
@@ -95,10 +95,10 @@ function totals(s: Stats) {
       KINDS.map((k) =>
         h(
           'div',
-          { class: 'fig fig-sm' },
-          h('div', { class: 'fig-l' }, KIND_LABEL[k]),
-          h('div', { class: `fig-n num${s.total && !(s.registered?.[k] ?? 0) ? ' warn-text' : ''}` }, nf(s.registered?.[k] ?? 0)),
-          h('div', { class: 'fig-sub' }, s.total ? `${pct(s.registered?.[k] ?? 0, s.total)}%` : ''),
+          { class: `fig fig-sm k-${k}` },
+          h('div', { class: 'fig-l' }, bullet(k), KIND_LABEL[k]),
+          h('div', { class: `fig-n digits${s.total && !(s.registered?.[k] ?? 0) ? ' warn-text' : ''}` }, nf(s.registered?.[k] ?? 0)),
+          h('div', { class: 'fig-sub' }, s.total ? `${pct(s.registered?.[k] ?? 0, s.total)}% of everyone` : ''),
         ),
       ),
     ),
@@ -134,7 +134,7 @@ function notices(s: Stats, days: Map<number, Day>) {
           'div',
           { class: 'notice notice-warn', role: 'status' },
           [...groups.values()].map((g) =>
-            h('div', null, h('strong', null, `Nobody is registered for ${g.label} · ${g.days.join(', ')}.`), ` Check the ${KIND_LABEL[g.kind].toLowerCase()} column mapping on `, h('a', { href: '#/import' }, 'Import'), '.'),
+            h('div', null, h('strong', null, `Nobody is registered for ${g.label} on ${g.days.join(', ')}.`), ` Check the ${KIND_LABEL[g.kind].toLowerCase()} column mapping on `, h('a', { href: '#/import' }, 'Import'), '.'),
           ),
         ),
       );
@@ -161,7 +161,13 @@ function windowsTable(s: Stats, days: Map<number, Day>) {
       h(
         'tr',
         { class: 'day-row' },
-        h('th', { colspan: 5, scope: 'colgroup' }, isToday ? h('span', { class: 'today' }, 'Today') : null, d ? `${d.label} · ${fmtDay(w0.date)}` : fmtDay(w0.date)),
+        h(
+          'th',
+          { colspan: 5, scope: 'colgroup' },
+          h('span', { class: 'day-name' }, d ? d.label : fmtDay(w0.date)),
+          d ? h('span', { class: 'day-date' }, fmtDay(w0.date)) : null,
+          isToday ? h('span', { class: 'today' }, 'Today') : null,
+        ),
       ),
     );
     for (const w of ws) {
@@ -171,21 +177,22 @@ function windowsTable(s: Stats, days: Map<number, Day>) {
       rows.push(
         h(
           'tr',
-          { class: open ? 'is-open' : past ? 'is-past' : '' },
+          { class: `k-${w.kind}${open ? ' is-open' : past ? ' is-past' : ''}` },
           h(
             'td',
             null,
             h(
               'div',
               { class: 'w-label' },
+              bullet(w.kind),
               h('span', { class: 'w-name' }, w.label),
               h('span', { class: 'w-time-sub muted' }, `${fmtTime(w.start)}–${fmtTime(w.end)}`),
-              open ? status('accent', 'Open now', '●') : null,
+              open ? h('span', { class: 'open-tag' }, 'Open now') : null,
               w.everyone ? h('span', { class: 'chip chip-sm', title: 'Anyone with a valid pass can check in' }, 'Everyone') : null,
             ),
           ),
           h('td', { class: 'num muted w-time' }, `${fmtTime(w.start)}–${fmtTime(w.end)}`),
-          h('td', { class: 'num w-count' }, h('strong', null, nf(w.ok)), h('span', { class: w.eligible || w.everyone || !s.total ? 'muted' : 'warn-text' }, ` / ${nf(w.eligible)}`)),
+          h('td', { class: 'num w-count' }, h('strong', { class: 'digits' }, nf(w.ok)), h('span', { class: w.eligible || w.everyone || !s.total ? 'muted' : 'warn-text' }, ` of ${nf(w.eligible)}`)),
           h('td', { class: 'w-bar' }, bar(w.ok, w.eligible)),
           h('td', { class: 'num w-pct' }, w.eligible ? `${p}%` : '–'),
         ),
@@ -198,19 +205,19 @@ function windowsTable(s: Stats, days: Map<number, Day>) {
     h(
       'table',
       { class: 'wtable' },
-      h('thead', null, h('tr', null, h('th', null, 'Window'), h('th', { class: 'num' }, 'Time'), h('th', { class: 'num' }, 'In / eligible'), h('th', null, h('span', { class: 'sr-only' }, 'Progress')), h('th', { class: 'num' }, '%'))),
+      h('thead', null, h('tr', null, h('th', null, 'Window'), h('th', { class: 'num' }, 'Time'), h('th', { class: 'num' }, 'Checked in'), h('th', null, h('span', { class: 'sr-only' }, 'Progress')), h('th', { class: 'num' }, '%'))),
       h('tbody', null, rows),
     ),
   );
 }
 
-const via = (r: RecentCheckin) => `${r.source === 'manual' ? 'Manual' : 'Scanner'} · ${r.by}`;
+const via = (r: RecentCheckin) => `${r.source === 'manual' ? 'manual check-in' : 'scanner'} ${r.by}`;
 
 function recent(list: RecentCheckin[], now: number) {
   return h(
     'section',
     { class: 'panel' },
-    h('div', { class: 'panel-head' }, h('h2', null, 'Recent check-ins')),
+    h('div', { class: 'panel-head' }, h('h2', null, 'Just checked in')),
     list.length
       ? h(
           'div',
@@ -222,13 +229,14 @@ function recent(list: RecentCheckin[], now: number) {
               h(
                 'tr',
                 null,
-                h('td', { class: 'num muted', title: when(r.time, now) }, fmtTime(r.time)),
+                h('td', { class: 'r-bul' }, r.kind ? bullet(r.kind) : null),
                 h(
                   'td',
                   { class: 'r-name' },
                   h('a', { class: 'person-link', href: `#/people/${r.attendeeId}` }, r.name),
-                  h('div', { class: 'r-sub small muted' }, `${r.label} · ${via(r)}`),
+                  h('div', { class: 'r-sub small muted' }, `${r.label}, ${via(r)}`),
                 ),
+                h('td', { class: 'num muted r-time', title: when(r.time, now) }, fmtTime(r.time)),
               ),
             )),
           ),

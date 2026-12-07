@@ -1,6 +1,6 @@
 // Small helpers shared by the dashboard sections.
 
-import { ApiError, KINDS, KIND_LABEL, api, fmtDay, h, maskToKinds, toast, utcToIst, type Kind } from '../lib';
+import { ApiError, KINDS, KIND_LABEL, KIND_LETTER, api, fmtDay, h, maskToKinds, toast, utcToIst, type Kind } from '../lib';
 import type { CheckpointsResponse, Day, Me } from '../../shared/api';
 
 export type View = (root: HTMLElement, ctx: ViewCtx) => void | (() => void);
@@ -60,11 +60,14 @@ export function failed(e: unknown, retry: () => void) {
   );
 }
 
+/** An event's letter on a disc of its colour (needs a k-<kind> class on it or an ancestor). */
+export const bullet = (k: Kind) => h('i', { class: `bul k-${k}`, 'aria-hidden': 'true' }, KIND_LETTER[k]);
+
 /** Compact registration chips. */
 export function kindChips(mask: number) {
   const kinds = maskToKinds(mask);
   if (!kinds.length) return h('span', { class: 'muted' }, 'None');
-  return h('span', { class: 'chips' }, kinds.map((k) => h('span', { class: 'chip chip-sm' }, KIND_LABEL[k])));
+  return h('span', { class: 'chips' }, kinds.map((k) => h('span', { class: `chip chip-sm chip-k k-${k}` }, KIND_LABEL[k])));
 }
 
 export function kindOptions(selected?: string, all?: string) {

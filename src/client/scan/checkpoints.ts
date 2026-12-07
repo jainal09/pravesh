@@ -75,7 +75,7 @@ export function openPicker(o: PickerOpts): () => void {
           'button',
           {
             type: 'button',
-            class: `pk-item${sel ? ' is-sel' : ''}`,
+            class: `pk-item k-${c.kind}${sel ? ' is-sel' : ''}`,
             'aria-pressed': sel ? 'true' : 'false',
             onclick: () => {
               close();

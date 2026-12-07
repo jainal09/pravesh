@@ -19,6 +19,15 @@ export const KIND_LABEL: Record<Kind, string> = {
   high_tea: 'High tea',
 };
 
+/** The letter on an event's sign (the disc next to its name, like a line on a metro map). */
+export const KIND_LETTER: Record<Kind, string> = {
+  quiz: 'Q',
+  conference: 'C',
+  breakfast: 'B',
+  lunch: 'L',
+  high_tea: 'H',
+};
+
 export const isKind = (k: unknown): k is Kind => typeof k === 'string' && (KINDS as readonly string[]).includes(k);
 export const isMeal = (k: Kind) => k === 'breakfast' || k === 'lunch' || k === 'high_tea';
 

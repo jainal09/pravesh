@@ -3,29 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
 <title>Log in · Pravesh</title>
 <link rel="icon" href="{{FAVICON}}">
 <!--HEAD-->
 <style>
-  .login { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 14vh 16px 32px; }
-  .login-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font-size: var(--t-lg); font-weight: 700; color: var(--ink); text-decoration: none; }
-  .login-brand .logo { width: 32px; height: 32px; }
-  .login-card { width: 100%; max-width: 340px; padding: 22px 22px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-  .login-card h1 { font-size: var(--t-xl); margin-bottom: 4px; }
-  .login-card .sub { color: var(--muted); font-size: var(--t-sm); margin-bottom: 18px; }
-  .login-card input { min-height: 44px; }
-  .login-card .btn { width: 100%; min-height: 44px; margin-top: 4px; }
-  .login-error { color: var(--err); font-size: var(--t-sm); margin: 10px 0 0; min-height: 1.4em; }
-  .login-foot { margin-top: 16px; font-size: var(--t-sm); color: var(--muted); text-align: center; max-width: 340px; }
+  body { background: var(--paper); }
+  .login { max-width: 440px; margin: 0 auto; min-height: 100vh; background: var(--paper); }
+  .login .plate { justify-content: center; padding: 36px 20px 26px; --logo-h: 88px; --logo-max: 300px; }
+  .login-bar { padding: 18px 24px 16px; background: var(--accent); color: var(--accent-on); }
+  .login-bar h1 { font-size: 34px; }
+  .login-bar p { margin: 4px 0 0; font-size: 16px; opacity: 0.92; }
+  .login form { padding: 26px 24px 0; }
+  .login input { min-height: 48px; font-size: 17px; border-width: 2px; border-color: var(--ink); }
+  .login .btn { width: 100%; min-height: 50px; margin-top: 4px; font-size: 17px; }
+  .login-error { color: var(--err); font-size: var(--t-sm); font-weight: 600; margin: 10px 0 0; min-height: 1.4em; }
+  .login-foot { margin: 8px 24px 0; font-size: var(--t-sm); color: var(--ink-2); }
+  @media (min-width: 480px) { body { background: var(--ground); } .login { min-height: 0; margin-top: 6vh; border: 1px solid var(--rule); } .login-foot { padding-bottom: 24px; } }
 </style>
 </head>
 <body>
 <main class="login">
-  <a class="login-brand" href="/">{{LOGO}}<span>Pravesh</span></a>
-  <div class="login-card">
-    <h1>Log in</h1>
-    <p class="sub">For organizers and volunteers.</p>
-    <form id="login" novalidate>
+  <div class="plate"><img src="{{ORG_LOGO}}" alt="Bhaikaka University" width="192" height="88"></div>
+  <div class="login-bar">
+    <h1>QUIZCON check-in</h1>
+    <p>For organisers and volunteers</p>
+  </div>
+  <form id="login" novalidate>
       <div class="field">
         <label for="username">Username</label>
         <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
@@ -36,9 +40,8 @@
       </div>
       <button id="submit" class="btn btn-primary" type="submit">Log in</button>
       <p id="error" class="login-error" role="alert" aria-live="assertive"></p>
-    </form>
-  </div>
-  <p class="login-foot">No account? Ask an organizer to create one for you.</p>
+  </form>
+  <p class="login-foot">No account? Ask an organiser to make one for you.</p>
 </main>
 <!--SCRIPT-->
 </body>

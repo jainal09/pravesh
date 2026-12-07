@@ -117,7 +117,7 @@ export interface WindowStat {
   ok: number; // checked in
 }
 export interface RecentCheckin {
-  id: string; attendeeId: number; name: string; checkpointId: number; label: string;
+  id: string; attendeeId: number; name: string; checkpointId: number; kind: Kind; label: string;
   time: number; source: 'scan' | 'manual'; by: string; // admin username, or device id
 }
 export interface Usage { day: string /* UTC date */; req: number; pass: number; poll: number; scan: number; sync: number }

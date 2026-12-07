@@ -1,110 +1,164 @@
-/* Attendee pass. Standalone: the few tokens it needs are copied from base.css. */
+/* Attendee pass: a printed ticket. Standalone (the pass page has a 30 KB budget), so the few
+   tokens it needs are copied from base.css. */
 
 :root {
-  --ink: #15202b;
-  --muted: #67727f;
-  --line: #dde1e6;
-  --accent: #1f4bb8;
-  --ok: #0e7a3c;
-  --ok-tint: #e6f4ec;
-  --err: #c02622;
-  --err-tint: #fbeaea;
-  --warn: #a95f00;
-  --warn-tint: #fdf1de;
-  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
+  --paper: #ffffff;
+  --ground: #f0f0ee;
+  --ink: #000000;
+  --ink-2: #4a4a4a;
+  --rule: #d6d6d3;
+  --accent: #2a4977;
+  --accent-on: #ffffff;
+  --ok: #0f7b3d;
+  --ok-tint: #e2f2e8;
+  --err: #c62828;
+  --err-tint: #fbe7e7;
+  --warn: #9a5b00;
+  --warn-tint: #fdf0db;
+  --sign: 'DIN Alternate', 'Bahnschrift', 'Roboto', system-ui, sans-serif;
+  --text: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
   color-scheme: light;
 }
+.k-quiz { --ev: #1b5fc9; --on: #fff; }
+.k-conference { --ev: #8a1f63; --on: #fff; }
+.k-breakfast { --ev: #f2b200; --on: #000; }
+.k-lunch { --ev: #ec6a11; --on: #000; }
+.k-high_tea { --ev: #6b3a1e; --on: #fff; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
-  font: 15px / 1.45 var(--font);
+  font: 16px / 1.4 var(--text);
   color: var(--ink);
-  background: #fff;
+  background: var(--ground);
   -webkit-font-smoothing: antialiased;
 }
 [hidden] { display: none !important; }
 
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 48px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--line);
-  font-weight: 750;
-  letter-spacing: 0.04em;
-}
-.logo { width: 22px; height: 22px; flex: none; }
-.tag { margin-left: auto; font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
+main { max-width: 440px; margin: 0 auto; padding: 12px 12px 24px; }
 
 .off {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0;
-  padding: 8px 16px;
+  max-width: 416px;
+  margin: 12px auto 0;
+  padding: 8px 12px;
+  border-left: 4px solid var(--warn);
   background: var(--warn-tint);
-  color: #6b3d00;
+  color: #5c3700;
   font-size: 14px;
   font-weight: 600;
-  border-bottom: 1px solid #f0d3a6;
 }
-
-/* status icons */
 .off path, .st path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .off svg { width: 18px; height: 18px; flex: none; }
 
-main { max-width: 440px; margin: 0 auto; padding: 18px 16px 28px; }
+/* ---------- The ticket: a sheet of paper on the grey ground ---------- */
+.ticket { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); }
 
-h1 {
-  margin: 0 0 8px;
-  font-size: clamp(26px, 7.6vw, 34px);
-  line-height: 1.12;
-  font-weight: 750;
-  letter-spacing: -0.015em;
-  overflow-wrap: anywhere;
+/* The organiser's logo, on white, any shape */
+.plate { display: flex; align-items: center; padding: 14px 20px 12px; }
+.plate img { display: block; height: 60px; width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
+
+.pbar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px 10px;
+  background: var(--accent);
+  color: var(--accent-on);
+}
+.sign, h1, .code b, .bands li { font-family: var(--sign); font-weight: 700; letter-spacing: -0.01em; }
+.pbar .sign { font-size: 21px; line-height: 1.1; overflow-wrap: anywhere; }
+.pbar span { flex: none; font-size: 15px; font-weight: 600; }
+
+.who { padding: 20px 20px 0; }
+h1 { margin: 0; font-size: clamp(32px, 11vw, 44px); line-height: 1.05; overflow-wrap: anywhere; }
+.college { margin: 6px 0 0; font-size: 18px; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* The tear line between the person and the stub, with a notch cut into each edge */
+.perf {
+  position: relative;
+  height: 24px;
+  margin-top: 16px;
+  background: radial-gradient(circle, #bdbdb8 1.7px, transparent 2.2px) center / 11px 24px repeat-x;
+}
+.perf::before, .perf::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--ground);
+}
+.perf::before { left: -13px; }
+.perf::after { right: -13px; }
+
+.qr { display: flex; justify-content: center; padding: 6px 20px 0; }
+.qr svg { display: block; max-width: 100%; height: auto; }
+
+.code { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 6px 20px 18px; padding-top: 10px; border-top: 2px solid var(--ink); }
+.code span { font-size: 15px; color: var(--ink-2); }
+.code b { font-size: 40px; line-height: 1.1; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
+
+/* One solid band per event this person can enter, like the access stripes on a conference badge */
+.bands { margin: 0; padding: 0; list-style: none; }
+.bands li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 20px;
+  background: var(--ev);
+  color: var(--on);
+  font-size: 24px;
+}
+.bul {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--on);
+  color: var(--ev);
+  font: 700 17px/1 var(--sign);
+  font-style: normal;
 }
 
-.college { margin: -4px 0 10px; font-size: 17px; font-weight: 600; line-height: 1.3; color: var(--ink-2, #3a4654); overflow-wrap: anywhere; }
-
-.regs { margin: 0; font-size: 15px; }
-.regs div { display: flex; gap: 10px; }
-.regs dt { flex: none; width: 112px; color: var(--muted); }
-.regs dd { margin: 0; font-weight: 600; }
-
-.qr { display: flex; justify-content: center; margin: 18px 0 16px; }
-.rc { margin: -4px 0 16px; text-align: center; font-size: 13px; font-weight: 600; color: var(--muted); }
-.rc b { display: block; margin-top: 2px; font-size: 30px; line-height: 1.1; font-weight: 750; letter-spacing: 0.14em; color: var(--ink); font-variant-numeric: tabular-nums; }
-.qr svg { display: block; width: min(85vw, 360px); height: auto; outline: 1px solid var(--line); }
-
+/* ---------- Last scan ---------- */
 .st {
   display: flex;
   align-items: center;
   gap: 12px;
   min-height: 56px;
+  margin-top: 14px;
   padding: 12px 14px;
-  border: 1px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: 6px;
-  color: var(--muted);
-  font-size: 14px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 15px;
 }
 .st svg { width: 26px; height: 26px; flex: none; }
 .st b { display: block; font-size: 16px; line-height: 1.3; }
 .st span { display: block; font-size: 13px; opacity: 0.85; }
 
-.st-ok { color: var(--ok); background: var(--ok-tint); border-color: #b9dfc8; }
-.st-err { color: var(--err); background: var(--err-tint); border-color: #f0c2c0; }
-.st-warn { color: #6b3d00; background: var(--warn-tint); border-color: #f0d3a6; }
+.st-ok { color: var(--ok); background: var(--ok-tint); border-color: var(--ok); }
+.st-err { color: var(--err); background: var(--err-tint); border-color: var(--err); }
+.st-warn { color: #5c3700; background: var(--warn-tint); border-color: var(--warn); }
 
 /* A result that just arrived: solid, large, readable at arm's length. */
-.st-new { color: #fff; border-color: transparent; padding: 16px; animation: in 0.2s ease-out; }
+.st-new { color: #fff; padding: 16px; animation: in 0.2s ease-out; }
 .st-new.st-ok { background: var(--ok); }
 .st-new.st-err { background: var(--err); }
 .st-new.st-warn { background: var(--warn); }
 .st-new svg { width: 36px; height: 36px; }
-.st-new b { font-size: 20px; line-height: 1.25; }
+.st-new b { font: 700 22px / 1.2 var(--sign); }
 .st-new span { font-size: 14px; opacity: 0.92; }
 @keyframes in { from { opacity: 0.3; } to { opacity: 1; } }
 
@@ -114,16 +168,16 @@ h1 {
   min-height: 48px;
   margin-top: 10px;
   padding: 0 16px;
-  border: 1px solid var(--accent);
+  border: 0;
   border-radius: 6px;
-  background: #fff;
-  color: var(--accent);
-  font: 600 16px / 1 var(--font);
+  background: var(--accent);
+  color: var(--accent-on);
+  font: 600 16px / 1 var(--text);
   cursor: pointer;
 }
-.rf:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rf:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-.foot { margin: 16px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
+.foot { margin: 14px 4px 0; font-size: 14px; color: var(--ink-2); }
 
 @media (prefers-reduced-motion: reduce) {
   .st-new { animation: none; }

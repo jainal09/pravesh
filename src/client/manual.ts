@@ -5,7 +5,7 @@ import './base.css';
 import './manual.css';
 import type { Checkpoint, ManualItem, Me } from '../shared/api';
 import {
-  ApiError, activeCheckpoint, api, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime,
+  ApiError, KIND_LETTER, activeCheckpoint, api, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime,
   regCode, resultLine, showResult, sound, todayIst, toast, utcToIst, uuid, type ResultView,
 } from './lib';
 import { loadAll, openDb, putMeta, serial, write } from './manual/db';
@@ -283,7 +283,7 @@ function renderCp() {
       list.length ? null : h('option', { value: '0' }, 'No checkpoints'),
       [...groups.values()].map((cs) =>
         h('optgroup', { label: dayText(cs[0]) },
-          cs.map((c) => h('option', { value: String(c.id) }, `${c.label} · ${fmtTime(c.start)}–${fmtTime(c.end)}`)))),
+          cs.map((c) => h('option', { value: String(c.id) }, `${c.label}, ${fmtTime(c.start)}–${fmtTime(c.end)}`)))),
     );
   }
   els.cpSel.value = String(cpId);
@@ -313,14 +313,14 @@ function renderCp() {
   const key = [cp.id, cp.label, cp.start, cp.end, dayText(cp), state.textContent, n.ok, n.eligible, cp.everyone, other?.id].join('|');
   if (key === cpKey) return; // unchanged: keep the DOM (and any button under the mouse) as it is
   cpKey = key;
-  els.cp.className = `cp ${open ? 'cp-open' : 'cp-closed'}`;
+  els.cp.className = `cp k-${cp.kind} ${open ? 'cp-open' : 'cp-closed'}`;
   mount(
     els.cpBody,
     h('div', { class: 'cp-kicker' }, 'Checking in for'),
-    h('div', { class: 'cp-line' }, h('div', { class: 'cp-label' }, cp.label), state),
+    h('div', { class: 'cp-line' }, h('i', { class: 'bul', 'aria-hidden': 'true' }, KIND_LETTER[cp.kind]), h('div', { class: 'cp-label' }, cp.label), state),
     h('div', { class: 'cp-meta' }, h('span', null, dayText(cp)), h('span', { class: 'num' }, `${fmtTime(cp.start)}–${fmtTime(cp.end)}`)),
     h('div', { class: 'cp-count num' },
-      `${num(n.ok)} checked in · `, cp.everyone ? `everyone eligible (${num(n.eligible)})` : `${num(n.eligible)} registered`),
+      `${num(n.ok)} checked in, `, cp.everyone ? `everyone eligible (${num(n.eligible)})` : `${num(n.eligible)} registered`),
     other && other.id !== cp.id
       ? h('div', { class: 'cp-switch' }, ic('alert'), h('span', null, `${other.label} is open now.`),
           h('button', { class: 'btn btn-sm', type: 'button', onclick: () => choose(other.id) }, `Switch to ${other.label}`))
