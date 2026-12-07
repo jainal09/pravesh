@@ -43,6 +43,18 @@ body.scan {
 .conn-slow::before { background: #f5b13d; }
 .conn-bad::before, .conn-off::before { background: #ff5a52; }
 .conn-off { color: #ff8a84; }
+/* The lightbulb (dark mode switch), quiet on the black */
+.sbar .theme-btn { width: 30px; min-height: 30px; border-color: rgba(255, 255, 255, 0.6); background: transparent; color: #fff; }
+.sbar .theme-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.sbar .theme-btn:focus-visible { outline-color: #fff; }
+@media (max-width: 380px) {
+  .sbar { gap: 12px; }
+}
+/* Small phones: the connection shows as its coloured dot only */
+@media (max-width: 350px) {
+  .sbar { gap: 10px; padding: 0 12px; }
+  .conn { font-size: 0; gap: 0; }
+}
 
 /* ---------- The counter sign ---------- */
 .cp {
@@ -232,7 +244,7 @@ body.scan {
   font-size: var(--t-xl);
 }
 .pk-day h3 span { font: 600 var(--t-sm) var(--text); color: var(--ink-2); }
-.pk-day h3 .pk-today { margin-left: auto; padding: 1px 8px; border-radius: 4px; background: var(--ink); color: #fff; font-size: var(--t-xs); }
+.pk-day h3 .pk-today { margin-left: auto; padding: 1px 8px; border-radius: 4px; background: var(--ink); color: var(--paper); font-size: var(--t-xs); }
 .pk-item {
   display: flex;
   align-items: center;
@@ -251,7 +263,7 @@ body.scan {
 /* Each window has its event's colour down the left edge */
 .pk-item::before { content: ''; flex: none; align-self: stretch; width: 8px; margin: -10px 4px -10px 0; background: var(--ev); }
 .pk-item:active { background: var(--ground); }
-.pk-item:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.pk-item:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: -3px; }
 .pk-item.is-sel { background: var(--ground); }
 .pk-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pk-label { font: 700 var(--t-xl) / 1.15 var(--sign); }
@@ -264,5 +276,5 @@ body.scan {
 
 .code-form { padding: 18px 16px; }
 .code-form input { min-height: 56px; border-width: 2px; border-color: var(--ink); font: 700 26px / 1.2 var(--sign); letter-spacing: 0.08em; }
-.code-err { min-height: 1.4em; margin: 6px 0; color: var(--err); font-size: var(--t-sm); font-weight: 600; }
+.code-err { min-height: 1.4em; margin: 6px 0; color: var(--err-ink); font-size: var(--t-sm); font-weight: 600; }
 .code-form .row .btn { flex: 1; }

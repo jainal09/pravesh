@@ -17,6 +17,24 @@ export const app = {
   setEventName(_s: string) {},
 };
 
+// ---------- Tables on phones ----------
+// Tables marked .stack-sm show each row as a small card on narrow screens (admin.css). Each cell
+// gets its column name as data-label, which the card shows in front of the value.
+
+function labelCells(root: ParentNode) {
+  for (const t of root.querySelectorAll<HTMLTableElement>('table.stack-sm')) {
+    // A column whose name is only for screen readers (the actions column) gets no label on the card.
+    const heads = [...t.querySelectorAll('thead th')].map((th) => (th.querySelector('.sr-only') ? '' : th.textContent?.trim() ?? ''));
+    for (const tr of t.querySelectorAll('tbody tr, tfoot tr')) {
+      [...tr.children].forEach((td, i) => {
+        if (!td.hasAttribute('data-label')) td.setAttribute('data-label', heads[i] ?? '');
+      });
+    }
+  }
+}
+const viewRoot = document.getElementById('main');
+if (viewRoot) new MutationObserver(() => labelCells(viewRoot)).observe(viewRoot, { childList: true, subtree: true });
+
 // ---------- Formatting ----------
 
 export const nf = (n: number) => n.toLocaleString('en-IN');

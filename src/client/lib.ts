@@ -204,6 +204,36 @@ export function toast(msg: string, tone: Tone | 'info' = 'info', ms = 3000) {
   setTimeout(() => el.remove(), ms);
 }
 
+// ---------- Dark mode ----------
+// Light by default. The lightbulb button switches to dark and back; the choice is kept per device.
+// The page's <head> applies a saved "dark" before first paint, so this only keeps things in step.
+
+/** Wire up the lightbulb button (#theme in the page): sets data-theme on <html> and remembers it. */
+export function themeSwitch(btn: HTMLElement) {
+  const root = document.documentElement;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  const light = meta?.content;
+  const show = () => {
+    const dark = root.dataset.theme === 'dark';
+    btn.setAttribute('aria-pressed', String(dark));
+    btn.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    // The phone's browser bar follows the page
+    if (meta && light) meta.content = dark ? getComputedStyle(document.body).backgroundColor : light;
+  };
+  btn.addEventListener('click', () => {
+    const dark = root.dataset.theme !== 'dark';
+    if (dark) root.dataset.theme = 'dark';
+    else delete root.dataset.theme;
+    try {
+      localStorage.setItem('pv_theme', dark ? 'dark' : 'light');
+    } catch {
+      /* storage blocked: still switches this page */
+    }
+    show();
+  });
+  show();
+}
+
 // ---------- Formatting ----------
 
 /** "just now", "2 min ago", "1 h ago". */

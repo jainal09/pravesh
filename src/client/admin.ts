@@ -2,7 +2,7 @@
 
 import './base.css';
 import './admin.css';
-import { $, api, h, mount } from './lib';
+import { $, api, h, mount, themeSwitch } from './lib';
 import type { Me } from '../shared/api';
 import { app, errMsg, failed, loading, type View, type ViewCtx } from './admin/ui';
 import { overview } from './admin/overview';
@@ -29,6 +29,7 @@ const SECTIONS: { key: string; label: string; view: View | Loader; lazy?: boolea
 
 const main = $('#main');
 const nav = $('#nav');
+themeSwitch($('#theme'));
 let cleanup: (() => void) | void;
 let seq = 0;
 

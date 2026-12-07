@@ -1,7 +1,7 @@
 // Login: username + password, then go back to where the user was heading.
 
 import './base.css';
-import { $, ApiError, api } from './lib';
+import { $, ApiError, api, themeSwitch } from './lib';
 import type { Me } from '../shared/api';
 
 const form = $<HTMLFormElement>('#login');
@@ -9,6 +9,7 @@ const user = $<HTMLInputElement>('#username');
 const pass = $<HTMLInputElement>('#password');
 const btn = $<HTMLButtonElement>('#submit');
 const err = $('#error');
+themeSwitch($('#theme'));
 
 /** Only same-site paths, never "//evil.example". */
 function target(me: Me): string {

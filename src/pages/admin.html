@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard · Pravesh</title>
 <link rel="icon" href="{{FAVICON}}">
+<script>try{if(localStorage.pv_theme==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
 <!--HEAD-->
 </head>
 <body class="admin booting">
@@ -17,6 +18,7 @@
   </nav>
   <span class="spacer"></span>
   <span class="me" id="me"></span>
+  <button class="btn btn-sm theme-btn" id="theme" type="button" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">{{BULB}}</button>
   <button class="btn btn-sm" id="logout" type="button">Log out</button>
 </header>
 <div class="layout">

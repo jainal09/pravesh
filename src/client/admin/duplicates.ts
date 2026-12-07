@@ -36,7 +36,7 @@ export const duplicates: View = (root) => {
         { class: 'table-wrap' },
         h(
           'table',
-          { class: 'dupes' },
+          { class: 'dupes stack-sm' },
           h('thead', null, h('tr', null, h('th', null, 'Person'), h('th', null, 'Window'), h('th', null, 'Counted check-in'), h('th', null, 'This check-in'), h('th', null, 'Status'))),
           h(
             'tbody',

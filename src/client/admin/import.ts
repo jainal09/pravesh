@@ -194,7 +194,7 @@ export const importView = ((root: HTMLElement) => {
         { class: 'table-wrap' },
         h(
           'table',
-          { class: 'mapping' },
+          { class: 'mapping stack-sm' },
           h('thead', null, h('tr', null, h('th', null, 'Field'), h('th', null, 'Column in your file'), h('th', null, 'How to read it'), h('th', null, 'Result'))),
           h('tbody', null, rows.slice(0, 4), h('tr', { class: 'map-sep' }, h('td', { colspan: 4 }, 'Registrations: who may check in where')), rows.slice(4)),
         ),
@@ -392,7 +392,7 @@ export const importView = ((root: HTMLElement) => {
       h(
         'div',
         { class: 'table-wrap' },
-        h('table', null, h('thead', null, h('tr', null, h('th', { class: 'num' }, 'Row'), h('th', null, 'Name'), h('th', null, 'Email'), h('th', null, 'Problem'))), h('tbody', null, rows)),
+        h('table', { class: 'stack-sm' }, h('thead', null, h('tr', null, h('th', { class: 'num' }, 'Row'), h('th', null, 'Name'), h('th', null, 'Email'), h('th', null, 'Problem'))), h('tbody', null, rows)),
       ),
       more ? h('p', { class: 'small muted' }, `And ${nf(more)} more.`) : null,
     );
@@ -460,7 +460,7 @@ export const importView = ((root: HTMLElement) => {
               { class: 'table-wrap' },
               h(
                 'table',
-                null,
+                { class: 'stack-sm' },
                 h('thead', null, h('tr', null, h('th', null, 'When'), h('th', null, 'File'), h('th', null, 'By'), h('th', { class: 'num' }, 'Rows'), h('th', { class: 'num' }, 'New'), h('th', { class: 'num' }, 'Skipped'), h('th', { class: 'num' }, 'Invalid'))),
                 h(
                   'tbody',

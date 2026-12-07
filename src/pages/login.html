@@ -6,10 +6,11 @@
 <meta name="theme-color" content="#ffffff">
 <title>Log in · Pravesh</title>
 <link rel="icon" href="{{FAVICON}}">
+<script>try{if(localStorage.pv_theme==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
 <!--HEAD-->
 <style>
   body { background: var(--paper); }
-  .login { max-width: 440px; margin: 0 auto; min-height: 100vh; background: var(--paper); }
+  .login { position: relative; max-width: 440px; margin: 0 auto; min-height: 100vh; background: var(--paper); }
   .login .plate { justify-content: center; padding: 36px 20px 26px; --logo-h: 88px; --logo-max: 300px; }
   .login-bar { padding: 18px 24px 16px; background: var(--accent); color: var(--accent-on); }
   .login-bar h1 { font-size: 34px; }
@@ -17,13 +18,18 @@
   .login form { padding: 26px 24px 0; }
   .login input { min-height: 48px; font-size: 17px; border-width: 2px; border-color: var(--ink); }
   .login .btn { width: 100%; min-height: 50px; margin-top: 4px; font-size: 17px; }
-  .login-error { color: var(--err); font-size: var(--t-sm); font-weight: 600; margin: 10px 0 0; min-height: 1.4em; }
+  /* The lightbulb sits on the logo plate, which is white in both themes */
+  .login .theme-btn { position: absolute; top: 12px; right: 12px; width: 32px; min-height: 32px; margin: 0; border-color: #d6d6d3; background: #fff; color: #000; }
+  .login .theme-btn:hover { background: #f0f0ee; }
+  .login .theme-btn:focus-visible { outline-color: #2a4977; }
+  .login-error { color: var(--err-ink); font-size: var(--t-sm); font-weight: 600; margin: 10px 0 0; min-height: 1.4em; }
   .login-foot { margin: 8px 24px 0; font-size: var(--t-sm); color: var(--ink-2); }
   @media (min-width: 480px) { body { background: var(--ground); } .login { min-height: 0; margin-top: 6vh; border: 1px solid var(--rule); } .login-foot { padding-bottom: 24px; } }
 </style>
 </head>
 <body>
 <main class="login">
+  <button class="btn btn-sm theme-btn" id="theme" type="button" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">{{BULB}}</button>
   <div class="plate"><img src="{{ORG_LOGO}}" alt="Bhaikaka University" width="192" height="88"></div>
   <div class="login-bar">
     <h1>QUIZCON check-in</h1>

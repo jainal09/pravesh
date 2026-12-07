@@ -6,7 +6,7 @@ import './manual.css';
 import type { Checkpoint, ManualItem, Me } from '../shared/api';
 import {
   ApiError, KIND_LETTER, activeCheckpoint, api, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime,
-  regCode, resultLine, showResult, sound, todayIst, toast, utcToIst, uuid, type ResultView,
+  regCode, resultLine, showResult, sound, themeSwitch, todayIst, toast, utcToIst, uuid, type ResultView,
 } from './lib';
 import { loadAll, openDb, putMeta, serial, write } from './manual/db';
 import {
@@ -61,6 +61,7 @@ const banners = byId('banners');
 const main = byId('main');
 const eventEl = byId('event');
 const dashEl = byId('dash');
+themeSwitch(byId('theme'));
 
 // Built once when the data is ready.
 let els: {

@@ -4,7 +4,7 @@ import './base.css';
 import './scan.css';
 import {
   $, api, ApiError, deviceId, fmtDay, fmtTime, h, isMeal, KIND_LABEL, KIND_LETTER, mount, resultLine, showResult, sound, toast,
-  idFromCode, regCode, todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone,
+  idFromCode, regCode, themeSwitch, todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone,
 } from './lib';
 import type { Checkpoint, CheckpointsResponse, Day, Me, ScanRequest, ScanResponse } from '../shared/api';
 import { Camera, CameraError, hasNativeQr, loadJsqr, type CameraProblem } from './scan/camera';
@@ -35,6 +35,7 @@ const stage = $('#stage');
 const panel = $('#panel');
 const camera = new Camera($<HTMLVideoElement>('#video'));
 const dev = deviceId('scan');
+themeSwitch($('#theme'));
 
 let days: Day[] = [];
 let list: Checkpoint[] = [];

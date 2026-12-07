@@ -5,7 +5,7 @@
 //   src/client/sw.ts                                  ->  public/sw.js
 //   src/pages/static/*                                ->  public/*
 //
-// Template placeholders: <!--HEAD--> (styles), <!--SCRIPT--> (script), {{FAVICON}}, {{LOGO}}, {{ORG_LOGO}}.
+// Template placeholders: <!--HEAD--> (styles), <!--SCRIPT--> (script), {{FAVICON}}, {{LOGO}}, {{ORG_LOGO}}, {{BULB}}.
 // The pass template also keeps <!--DATA--> for the Worker to fill in.
 //
 // PV_OUT=/some/dir writes public/ and generated/ under that directory instead (for parallel checks).
@@ -33,6 +33,9 @@ const logoInline = logoSvg.replace('<svg ', '<svg class="logo" aria-hidden="true
 // The organiser's logo (the university's): a file for the regular pages, inlined into the pass so
 // the pass stays one request and is in the saved offline copy.
 const orgLogoData = 'data:image/webp;base64,' + readFileSync(join(pagesDir, 'static/org-logo.webp')).toString('base64');
+// The lightbulb of the dark mode switch on every page; its glass (.bulb-glass) is filled in while dark mode is on.
+const bulbSvg =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="bulb-glass" d="M9.5 15.5c0-1.4-.5-2.3-1.4-3.3a5.5 5.5 0 1 1 7.8 0c-.9 1-1.4 1.9-1.4 3.3z"/><path d="M9.5 18.5h5M10.5 21.5h3"/></svg>';
 
 const gz = (s) => gzipSync(typeof s === 'string' ? Buffer.from(s) : s, { level: 9 }).length;
 const kb = (n) => (n / 1024).toFixed(1) + ' KB';
@@ -99,7 +102,8 @@ for (const name of pages.filter((p) => p !== 'pass')) {
     .replace('<!--SCRIPT-->', script)
     .replaceAll('{{FAVICON}}', '/favicon.svg')
     .replaceAll('{{ORG_LOGO}}', '/org-logo.webp')
-    .replaceAll('{{LOGO}}', logoInline);
+    .replaceAll('{{LOGO}}', logoInline)
+    .replaceAll('{{BULB}}', bulbSvg);
   writeFileSync(join(pub, `${name}.html`), html);
   const bytes = gz(html) + (o ? o.all.reduce((n, f) => n + gz(readFileSync(resolve(f))), 0) : 0);
   report.push([name, bytes, BUDGET[name]]);
@@ -132,7 +136,8 @@ for (const name of pages.filter((p) => p !== 'pass')) {
     .replace('<!--SCRIPT-->', js ? `<script>${js.replace(/<\/script/gi, '<\\/script')}</script>` : '')
     .replaceAll('{{FAVICON}}', faviconData)
     .replaceAll('{{ORG_LOGO}}', orgLogoData)
-    .replaceAll('{{LOGO}}', logoInline);
+    .replaceAll('{{LOGO}}', logoInline)
+    .replaceAll('{{BULB}}', bulbSvg);
   if (!html.includes('<!--DATA-->')) throw new Error('src/pages/pass.html must contain <!--DATA-->');
   writeFileSync(
     join(genDir, 'pass-html.ts'),

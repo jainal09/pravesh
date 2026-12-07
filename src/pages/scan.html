@@ -7,6 +7,7 @@
 <meta name="robots" content="noindex">
 <title>Scanner · Pravesh</title>
 <link rel="icon" href="{{FAVICON}}">
+<script>try{if(localStorage.pv_theme==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
 <!--HEAD-->
 </head>
 <body class="scan">
@@ -16,6 +17,7 @@
   <span class="spacer"></span>
   <span id="conn" class="conn" title="Last request time">…</span>
   <span id="count" class="count num"></span>
+  <button class="btn btn-sm theme-btn" id="theme" type="button" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">{{BULB}}</button>
 </header>
 <button id="cp" class="cp" type="button" aria-haspopup="dialog">
   <i id="cp-bul" class="bul hidden" aria-hidden="true"></i>

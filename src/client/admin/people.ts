@@ -118,7 +118,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
         { class: 'table-wrap' },
         h(
           'table',
-          { class: 'people' },
+          { class: 'people stack-sm' },
           h('thead', null, h('tr', null, h('th', null, 'Name'), h('th', null, 'Email'), h('th', null, 'Registered for'), h('th', null, 'Emailed'), h('th', null, 'Checked in'))),
           h(
             'tbody',
@@ -321,7 +321,7 @@ function historyPanel(d: RegistrantDetail, days: Map<string, Day>, reload: () =>
       { class: 'table-wrap' },
       h(
         'table',
-        { class: 'history' },
+        { class: 'history stack-sm' },
         h('thead', null, h('tr', null, h('th', null, 'Time (IST)'), h('th', null, 'Window'), h('th', null, 'Result'), h('th', null, 'Via'), h('th', null, h('span', { class: 'sr-only' }, 'Actions')))),
         h(
           'tbody',

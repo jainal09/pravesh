@@ -66,7 +66,7 @@ export const email: View = (root) => {
         { class: 'table-wrap' },
         h(
           'table',
-          null,
+          { class: 'stack-sm' },
           h('thead', null, h('tr', null, h('th', { class: 'num' }, 'Batch'), h('th', null, 'Created'), h('th', null, 'Scope'), h('th', { class: 'num' }, 'People'), h('th', null, 'By'), h('th', null, 'Status'), h('th', null, h('span', { class: 'sr-only' }, 'Actions')))),
           h(
             'tbody',

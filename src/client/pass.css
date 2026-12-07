@@ -15,9 +15,33 @@
   --err-tint: #fbe7e7;
   --warn: #9a5b00;
   --warn-tint: #fdf0db;
+  /* Result text on the tints (lighter in dark mode, where the solid colours stay) */
+  --ok-ink: var(--ok);
+  --err-ink: var(--err);
+  --warn-ink: #5c3700;
+  --accent-ink: var(--accent);
+  --perf: #bdbdb8;
   --sign: 'DIN Alternate', 'Bahnschrift', 'Roboto', system-ui, sans-serif;
   --text: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
   color-scheme: light;
+}
+/* Dark mode (the lightbulb in the bar; the <head> applies it before first paint). As base.css.
+   The QR code and the logo plate stay black on white. */
+:root[data-theme='dark'] {
+  --paper: #242423;
+  --ground: #1a1a19;
+  --ink: #f2f2ef;
+  --ink-2: #c4c4bf;
+  --rule: #3a3a38;
+  --ok-tint: #18301f;
+  --ok-ink: #6fcf97;
+  --err-tint: #3b1f1e;
+  --err-ink: #ff8a80;
+  --warn-tint: #382a14;
+  --warn-ink: #f0b860;
+  --accent-ink: #9db8e3;
+  --perf: #5c5c58;
+  color-scheme: dark;
 }
 .k-quiz { --ev: #1b5fc9; --on: #fff; }
 .k-conference { --ev: #8a1f63; --on: #fff; }
@@ -47,7 +71,7 @@ main { max-width: 440px; margin: 0 auto; padding: 12px 12px 24px; }
   padding: 8px 12px;
   border-left: 4px solid var(--warn);
   background: var(--warn-tint);
-  color: #5c3700;
+  color: var(--warn-ink);
   font-size: 14px;
   font-weight: 600;
 }
@@ -58,7 +82,7 @@ main { max-width: 440px; margin: 0 auto; padding: 12px 12px 24px; }
 .ticket { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); }
 
 /* The organiser's logo, on white, any shape */
-.plate { display: flex; align-items: center; padding: 14px 20px 12px; }
+.plate { display: flex; align-items: center; padding: 14px 20px 12px; background: #fff; }
 .plate img { display: block; height: 60px; width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
 
 .pbar {
@@ -70,6 +94,26 @@ main { max-width: 440px; margin: 0 auto; padding: 12px 12px 24px; }
   background: var(--accent);
   color: var(--accent-on);
 }
+.pbar .sign { margin-right: auto; }
+/* The lightbulb: switches dark mode on and off */
+.theme-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  align-self: center;
+  width: 30px;
+  height: 30px;
+  margin: -4px 0;
+  padding: 0;
+  border: 1.5px solid var(--accent-on);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent-on);
+  cursor: pointer;
+}
+.theme-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.theme-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+[data-theme='dark'] .bulb-glass { fill: currentColor; }
 .sign, h1, .code b, .bands li { font-family: var(--sign); font-weight: 700; letter-spacing: -0.01em; }
 .pbar .sign { font-size: 21px; line-height: 1.1; overflow-wrap: anywhere; }
 .pbar span { flex: none; font-size: 15px; font-weight: 600; }
@@ -83,7 +127,7 @@ h1 { margin: 0; font-size: clamp(32px, 11vw, 44px); line-height: 1.05; overflow-
   position: relative;
   height: 24px;
   margin-top: 16px;
-  background: radial-gradient(circle, #bdbdb8 1.7px, transparent 2.2px) center / 11px 24px repeat-x;
+  background: radial-gradient(circle, var(--perf) 1.7px, transparent 2.2px) center / 11px 24px repeat-x;
 }
 .perf::before, .perf::after {
   content: '';
@@ -148,9 +192,9 @@ h1 { margin: 0; font-size: clamp(32px, 11vw, 44px); line-height: 1.05; overflow-
 .st b { display: block; font-size: 16px; line-height: 1.3; }
 .st span { display: block; font-size: 13px; opacity: 0.85; }
 
-.st-ok { color: var(--ok); background: var(--ok-tint); border-color: var(--ok); }
-.st-err { color: var(--err); background: var(--err-tint); border-color: var(--err); }
-.st-warn { color: #5c3700; background: var(--warn-tint); border-color: var(--warn); }
+.st-ok { color: var(--ok-ink); background: var(--ok-tint); border-color: var(--ok); }
+.st-err { color: var(--err-ink); background: var(--err-tint); border-color: var(--err); }
+.st-warn { color: var(--warn-ink); background: var(--warn-tint); border-color: var(--warn); }
 
 /* A result that just arrived: solid, large, readable at arm's length. */
 .st-new { color: #fff; padding: 16px; animation: in 0.2s ease-out; }
@@ -175,7 +219,7 @@ h1 { margin: 0; font-size: clamp(32px, 11vw, 44px); line-height: 1.05; overflow-
   font: 600 16px / 1 var(--text);
   cursor: pointer;
 }
-.rf:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.rf:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
 
 .foot { margin: 14px 4px 0; font-size: 14px; color: var(--ink-2); }
 

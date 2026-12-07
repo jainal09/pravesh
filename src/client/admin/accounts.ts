@@ -69,7 +69,7 @@ export const accounts: View = (root) => {
         { class: 'table-wrap' },
         h(
           'table',
-          { class: 'accounts' },
+          { class: 'accounts stack-sm' },
           h('thead', null, h('tr', null, h('th', null, 'Username'), h('th', null, 'Role'), h('th', null, 'Status'), h('th', { class: 'num' }, 'Sessions'), h('th', null, 'Created'), h('th', null, h('span', { class: 'sr-only' }, 'Actions')))),
           h(
             'tbody',

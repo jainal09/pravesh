@@ -11,7 +11,8 @@ const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const swc = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
 
 // First visit has no service worker yet: keep an untouched copy of this document to save for offline use.
-const snapshot = swc && !swc.controller ? '<!doctype html>' + document.documentElement.outerHTML : '';
+// Without the theme: the saved copy's own <head> script applies whatever is chosen when it is opened.
+const snapshot = swc && !swc.controller ? '<!doctype html>' + document.documentElement.outerHTML.replace(' data-theme="dark"', '') : '';
 
 type Saved = Omit<PassData, 'v' | 'last'>;
 
@@ -208,7 +209,37 @@ function registerOffline() {
     });
 }
 
+// ---------- Dark mode ----------
+// The lightbulb in the bar, as themeSwitch() in lib.ts (not imported: budget). The <head> applies a
+// saved "dark" before first paint.
+
+function themeSwitch(btn: HTMLElement) {
+  const root = document.documentElement;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  const light = meta?.content;
+  const show = () => {
+    const dark = root.dataset.theme === 'dark';
+    btn.setAttribute('aria-pressed', String(dark));
+    btn.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    if (meta && light) meta.content = dark ? getComputedStyle(document.body).backgroundColor : light;
+  };
+  btn.addEventListener('click', () => {
+    const dark = root.dataset.theme !== 'dark';
+    if (dark) root.dataset.theme = 'dark';
+    else delete root.dataset.theme;
+    try {
+      localStorage.setItem('pv_theme', dark ? 'dark' : 'light');
+    } catch {
+      /* storage blocked: still switches this page */
+    }
+    show();
+  });
+  show();
+}
+
 // ---------- Boot ----------
+
+themeSwitch($('theme'));
 
 const data = loadData();
 if (!data) {

@@ -191,7 +191,7 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
       { class: 'table-wrap' },
       h(
         'table',
-        { class: 'wedit' },
+        { class: 'wedit stack-sm' },
         h('colgroup', null, ['c-kind', 'c-label', 'c-time', 'c-time', 'c-every', 'c-elig', 'c-act'].map((c) => h('col', { class: c }))),
         h(
           'thead',
