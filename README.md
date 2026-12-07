@@ -48,9 +48,11 @@ Each registrant gets a link to their own pass, sent from the organiser's Google 
 ## The scanner
 
 <p>
-<img src="docs/images/scanner.png" width="260" alt="The scanner showing the High tea counter sign in brown, open now">
-&nbsp;&nbsp;
-<img src="docs/images/scan-ok.png" width="260" alt="A full-screen green result: Enjoy your meal, Parth Desai">
+<img src="docs/images/scanner.png" width="250" alt="The scanner at the High tea counter, reading the QR on an attendee's pass">
+&nbsp;
+<img src="docs/images/scan-ok.png" width="250" alt="Full-screen green: Enjoy your meal, Parth Desai, High tea">
+&nbsp;
+<img src="docs/images/scan-err.png" width="250" alt="Full-screen red: Already had high tea, Nikhil Modi, at 15:31 by gate-2">
 </p>
 
 Volunteers log in on their own phone and pick a counter. The top of the screen becomes the sign
