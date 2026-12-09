@@ -239,7 +239,7 @@ tr.is-past .w-name { color: var(--ink-2); }
 .wedit td { vertical-align: middle; padding-top: 6px; padding-bottom: 6px; }
 .wedit input[type='text'], .wedit input[type='time'], .wedit select { min-height: 34px; padding: 5px 8px; font-size: var(--t-sm); }
 .wedit .in-label { width: 100%; }
-.wedit .in-tag { width: 100%; margin-top: 4px; font-style: italic; }
+.wedit .in-tag { display: block; width: 100%; margin-top: 4px; min-height: 34px; padding: 5px 8px; font-family: inherit; font-size: var(--t-sm); font-style: italic; line-height: 1.45; resize: none; overflow: hidden; }
 .wedit .in-time { width: 76px; font-variant-numeric: tabular-nums; }
 .wedit select { width: 110px; }
 .wedit tr.is-dirty td { background: var(--warn-tint); }

@@ -303,7 +303,7 @@ function openDelete(day: Day, count: number) {
 
 interface RowInputs {
   label: HTMLInputElement;
-  tag: HTMLInputElement;
+  tag: HTMLTextAreaElement;
   start: HTMLInputElement;
   end: HTMLInputElement;
   who: HTMLSelectElement;
@@ -330,15 +330,34 @@ function normTime(v: string): string | null {
   return hh < 24 && mm < 60 ? `${String(hh).padStart(2, '0')}:${m[2]}` : null;
 }
 
+/** Grow a tag line box to show all of its text. */
+function fitTag(el: HTMLTextAreaElement) {
+  if (!el.isConnected) return;
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight + 2}px`;
+}
+
+/** The tag line: a box that grows with its text, so the whole line can be read and edited. */
+function tagBox(tagline: string): HTMLTextAreaElement {
+  const el = h('textarea', {
+    rows: 1, 'aria-label': 'Tag line', class: 'in-tag', maxlength: 300, spellcheck: 'true',
+    placeholder: 'Tag line on the pass (optional)',
+  });
+  el.value = tagline;
+  el.addEventListener('input', () => fitTag(el));
+  // Sized once it is on the page.
+  requestAnimationFrame(() => fitTag(el));
+  return el;
+}
+// The column width follows the window, and with it the number of lines.
+addEventListener('resize', () => document.querySelectorAll<HTMLTextAreaElement>('textarea.in-tag').forEach(fitTag));
+
 function inputs(label: string, start: string, end: string, kind: Kind, who: Who, tagline = ''): RowInputs {
   const sel = h('select', { 'aria-label': 'Who can check in', class: 'in-who' });
   whoOptions(sel, kind, who);
   return {
     label: h('input', { type: 'text', value: label, 'aria-label': 'Label', autocomplete: 'off', class: 'in-label' }),
-    tag: h('input', {
-      type: 'text', value: tagline, 'aria-label': 'Tag line', autocomplete: 'off', class: 'in-tag', maxlength: 300,
-      placeholder: 'Tag line on the pass after a scan (optional)',
-    }),
+    tag: tagBox(tagline),
     start: timeInput(start, 'Start time (HH:MM)'),
     end: timeInput(end, 'End time (HH:MM)'),
     who: sel,
@@ -407,6 +426,7 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
     i.end.value = cur.end;
     i.who.value = cur.who;
     i.tag.value = cur.tag;
+    fitTag(i.tag);
     err.textContent = '';
     refresh();
   };
@@ -416,8 +436,12 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
   };
   for (const el of [i.label, i.tag, i.start, i.end]) {
     el.addEventListener('input', refresh);
-    el.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' && dirty()) doSave();
+    el.addEventListener('keydown', (e) => {
+      const ev = e as KeyboardEvent;
+      if (ev.key !== 'Enter' || ev.shiftKey) return;
+      // A tag line is one paragraph: Enter saves instead of starting a new line.
+      if (el === i.tag) ev.preventDefault();
+      if (dirty()) doSave();
     });
   }
   i.who.addEventListener('change', refresh);
