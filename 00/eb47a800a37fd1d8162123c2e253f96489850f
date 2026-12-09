@@ -1,0 +1,67 @@
+src/client/admin/mapping.ts
+  s_c9f4a9039a87dd::t_19abea39ca5829 394-396,407-409
+  s_c9f4a9039a87dd::t_989d8e82a83ee4 597-601,604,616-617,622,624-627
+  s_c9f4a9039a87dd::t_7988f2b756b820 1-3,7,26-27,30,36-37,42-47,50-91,106,124,126,155
+  s_c9f4a9039a87dd::t_c8f3d50e74730b 245-249,275-276,301-302,333,335-341,343-349,353-363,374,376-379,386-393,397-406,410-413,415-440,442-445,449-450,459-466,469-474,477-479,482-490,493-579,581,583,586-587,589,591,596,602-603,605-615,618-621,623
+  s_c9f4a9039a87dd::t_9efce5283a0b93 6
+src/client/admin.css
+  s_c9f4a9039a87dd::t_a0f3210dff90b1 255-256
+  s_c9f4a9039a87dd::t_989d8e82a83ee4 258
+test/worker/reupload.test.ts
+  s_c9f4a9039a87dd::t_5f9adcdac6bb5c 3,26-31,130,133,136-138
+  s_c9f4a9039a87dd::t_e4b3a59073238b 108-109,119
+  s_c9f4a9039a87dd::t_d5ecf9eda552cb 1-2,4-25,32-107,110-118,120-129,131-132,134-135,139-140
+README.md
+  s_c9f4a9039a87dd::t_4cd74e29eb29ff 88-89,120-127
+test/unit/mapping.test.ts
+  s_c9f4a9039a87dd::t_681980338c2bbe 9,339,342-351
+  s_c9f4a9039a87dd::t_72eb094b6c0fda 7,21-22,205-212,216-218,230-231,235-279,291,294-295,304-307,312-315,318-335,337-338,340-341,352-434,452,465-486
+src/shared/api.ts
+  s_c9f4a9039a87dd::t_cd82baf6e106b8 201-202,204,206-207,213,219,226-228,230-234,253-258
+src/client/admin/email.ts
+  s_c9f4a9039a87dd::t_b1b2f5a9346b6f 48-56
+test/worker/import.test.ts
+  s_c9f4a9039a87dd::t_d5ecf9eda552cb 3,41-46,54,59,61
+src/client/admin/import.ts
+  s_c9f4a9039a87dd::t_bb533f285c080f 1,3,5-6,11,22,29-31,45-47,59-60,69-73,75,126-127,130-131,137-138,145-155,167-168,216,234-236,245,248,250-251,253,267-270,273,281,290,295-296,298-300,303,305,307,320-321,324,328,330,333-334,337-339,351-352,356,371-372,375-376,383,390,394-397,399-403,405,407-451,455-456,458-460,466,470,473,477,479-485,490-492,496-497,499,501,506-508,524-533,546,548,601-621
+  s_c9f4a9039a87dd::t_989d8e82a83ee4 13,398,404
+  s_c9f4a9039a87dd::t_dc67ed6c5a1496 622-623
+src/worker/mailer.ts
+  s_c9f4a9039a87dd::t_00ef0d9d465197 46-51,65
+src/worker/manual.ts
+  s_c9f4a9039a87dd::t_d46cce7a714704 30,34-35
+src/client/admin/people.ts
+  s_c9f4a9039a87dd::t_b1b2f5a9346b6f 136,138-144,388-390
+migrations/0003_people.sql
+  s_c9f4a9039a87dd::t_727b19217a55ab 1-12,14-17
+  s_c9f4a9039a87dd::t_e4b3a59073238b 13
+src/shared/core.ts
+  s_c9f4a9039a87dd::t_ff6ea70654e58c 198-211
+  s_c9f4a9039a87dd::t_a0bc0e1d97dec0 151-197,212-219
+src/worker/admin/mail.ts
+  s_c9f4a9039a87dd::t_00ef0d9d465197 27-30,40-41
+  s_c9f4a9039a87dd::t_d46cce7a714704 57
+src/worker/admin/upload.ts
+  s_c9f4a9039a87dd::t_aa11d3ad4eeaf5 165,205-207,210,215
+  s_c9f4a9039a87dd::t_ff6ea70654e58c 8,38
+  s_c9f4a9039a87dd::t_e4b3a59073238b 126-127
+  s_c9f4a9039a87dd::t_5fc6230467b658 1-3,7,9,14-18,25,34,42,46,48-49,51-63,73-80,115-118,122-125,128-129,132-138,141-164,166-188
+src/client/admin/overview.ts
+  s_c9f4a9039a87dd::t_6bb790ee179f37 116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "00eb47a800a37fd1d8162123c2e253f96489850f",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
