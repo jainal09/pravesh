@@ -19,6 +19,7 @@ type Loader = () => Promise<View>;
 const SECTIONS: { key: string; label: string; view: View | Loader; lazy?: boolean }[] = [
   { key: 'overview', label: 'Overview', view: overview },
   { key: 'people', label: 'Registrants', view: people },
+  { key: 'teams', label: 'Teams', view: () => import('./admin/teams').then((m) => m.teams), lazy: true },
   { key: 'add', label: 'Add person', view: () => import('./admin/addperson').then((m) => m.addPerson), lazy: true },
   { key: 'windows', label: 'Windows', view: windows },
   // Import pulls in the mapping code; SheetJS itself loads only when a file is picked.

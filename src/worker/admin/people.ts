@@ -3,7 +3,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import type {
-  AddedPerson, CheckinTag, ColumnMapping, DuplicateItem, HistoryItem, PersonMatch, RegistrantDetail, RegistrantFacets, RegistrantPage,
+  AddedPerson, CheckinTag, ColumnMapping, Team, DuplicateItem, HistoryItem, PersonMatch, RegistrantDetail, RegistrantFacets, RegistrantPage,
   RegistrantStatus, RegistrantSummary,
 } from '../../shared/api';
 import { KINDS, KIND_BIT, KIND_LABEL, clipRaw, fixEmail, idFromCode, isKind, nameKey, personKey, phoneKey, regCode } from '../../shared/core';
@@ -172,6 +172,33 @@ people.post('/registrants/:id/resend', async (c) => {
   return c.json({ ok: true });
 });
 
+/**
+ * Quiz teams and who of each has checked in at one window (?at=, usually the quiz registration).
+ * Cancelled people and test passes are left out.
+ */
+people.get('/teams', async (c) => {
+  const at = Number(c.req.query('at'));
+  const { results } = await c.env.DB.prepare(
+    `SELECT a.id, a.name, a.institution, a.team, a.raw_json,
+       (SELECT ${T('k')} FROM checkins k WHERE k.attendee_id = a.id AND k.checkpoint_id = ?1 AND k.status = 'ok') AS at
+     FROM attendees a WHERE a.team IS NOT NULL AND a.is_test = 0 AND a.cancelled_at IS NULL ORDER BY a.id`,
+  ).bind(Number.isSafeInteger(at) && at > 0 ? at : 0).all<{ id: number; name: string; institution: string | null; team: string; raw_json: string | null; at: number | null }>();
+  const teams = new Map<string, Team>();
+  for (const r of results) {
+    let t = teams.get(r.team);
+    if (!t) {
+      // The sheet's quiz category, if it has a column for it (Quiz Category: Junior Quiz).
+      const raw = parseJson<Record<string, string>>(r.raw_json, {});
+      const cat = Object.entries(raw).find(([k, v]) => /categor/i.test(k) && v);
+      t = { team: r.team, college: r.institution, category: cat ? cat[1] : null, members: [] };
+      teams.set(r.team, t);
+    }
+    t.members.push({ id: r.id, name: r.name, at: r.at });
+  }
+  c.header('cache-control', 'no-store');
+  return c.json({ teams: [...teams.values()].sort((x, y) => x.team.localeCompare(y.team, 'en', { numeric: true })) });
+});
+
 /** The list as shown on the Registrants page, with the same filters, every page at once. */
 people.get('/registrants.csv', async (c) => {
   const f = listFilter(c.req.url);
@@ -274,7 +301,7 @@ people.get('/registrants/:id', async (c) => {
     db.prepare(
       `SELECT a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.token, a.raw_json, a.emailed_at, a.emailed_via, a.created_at,
               a.upload_id, u.filename, u.created_at AS upload_at, a.added_by, ab.username AS added_by_name,
-              a.cancelled_at, a.cancel_note, cb.username AS cancelled_by_name
+              a.cancelled_at, a.cancel_note, cb.username AS cancelled_by_name, a.team
        FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id LEFT JOIN admins ab ON ab.id = a.added_by
        LEFT JOIN admins cb ON cb.id = a.cancelled_by WHERE a.id = ?1`,
     ).bind(id),
@@ -341,6 +368,7 @@ people.get('/registrants/:id', async (c) => {
       ? { id: a.upload_id as number, filename: a.filename as string, createdAt: a.upload_at as number }
       : null,
     byHand: a.added_by !== null ? { by: (a.added_by_name as string | null) ?? null } : null,
+    team: (a.team as string | null) ?? null,
     cancelled: a.cancelled_at !== null
       ? { at: a.cancelled_at as number, by: (a.cancelled_by_name as string | null) ?? null, note: (a.cancel_note as string | null) ?? null }
       : null,

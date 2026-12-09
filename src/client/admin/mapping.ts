@@ -6,7 +6,7 @@ import type * as XLSX from 'xlsx';
 import { EMAIL_RE, KINDS, KIND_BIT, KIND_LABEL, clipRaw, fixEmail, fold, isKind, isMeal, nameKey, phoneKey, type Kind } from '../../shared/core';
 import type { ColumnMapping, FieldKey, FieldMap, ImportRow, PersonRow, UploadReport } from '../../shared/api';
 
-export const FIELD_KEYS: FieldKey[] = ['name', 'email', 'phone', 'institution', ...KINDS];
+export const FIELD_KEYS: FieldKey[] = ['name', 'email', 'phone', 'institution', 'team', ...KINDS];
 export const TEXT_FIELDS = ['name', 'email', 'phone', 'institution'] as const;
 export type TextField = (typeof TEXT_FIELDS)[number];
 
@@ -15,6 +15,7 @@ export const FIELD_LABEL: Record<FieldKey, string> = {
   email: 'Email',
   phone: 'Phone',
   institution: 'Institution',
+  team: 'Team',
   ...KIND_LABEL,
 };
 
@@ -296,6 +297,11 @@ export function guessMapping(sheet: Sheet): ColumnMapping {
   take('name', best(free(), scoreName, 0));
   take('phone', best(free(), scorePhone, 0));
   take('institution', best(free(), scoreInstitution, 0));
+  const team = best(free(), (c) => (/\bteam\b/.test(c.header) && !/\b(captain|leader|lead)\b/.test(c.header) ? 5 : 0), 0);
+  if (team) {
+    used.add(team.i);
+    m.fields.team = { column: sheet.headers[team.i], mode: 'text' };
+  }
   for (const k of KINDS) {
     const { i, mode, match } = guessKind(k, free());
     if (i < 0) m.fields[k] = { column: null, mode: isMeal(k) ? 'all' : mode }; // meals come with the registration
@@ -348,6 +354,7 @@ export interface Checked {
   noEmail: NoEmail[]; // people imported without a usable email
   shared: SharedEmail[]; // emails used by more than one person
   unclear: Partial<Record<Kind, number>>; // yes/no cells that were not understood
+  uneven?: number; // teams made from rows in groups that are not full
 }
 
 const looksLikeEmail = (s: string) => s.includes('@') && fixEmail(s).email !== '';
@@ -371,11 +378,15 @@ export function checkRows(sheet: Sheet, m: ColumnMapping): Checked {
   const iEmail = idx('email');
   const iPhone = idx('phone');
   const iInst = idx('institution');
+  const iTeam = m.fields.team?.mode === 'groups' ? -1 : idx('team');
   const regCols = KINDS.map((k) => [k, idx(k), m.fields[k]] as const).filter(([, i, f]) => i >= 0 || f?.mode === 'all');
 
   const out: Checked = { total: sheet.rows.length, valid: [], invalid: [], repeats: [], fixed: [], noEmail: [], shared: [], unclear: {} };
 
-  interface Row { r: SheetRow; order: number; name: string; nk: string; typed: string; email: string; fixed: boolean; phone: string; pk: string; inst: string; regs: number }
+  interface Row {
+    r: SheetRow; order: number; name: string; nk: string; typed: string; email: string; fixed: boolean; phone: string; pk: string; inst: string;
+    team: string; regs: number;
+  }
   const rows: Row[] = sheet.rows.map((r, order) => {
     let regs = 0;
     for (const [k, i, f] of regCols) {
@@ -388,7 +399,10 @@ export function checkRows(sheet: Sheet, m: ColumnMapping): Checked {
     const typed = at(r, iEmail);
     const { email, fixed } = fixEmail(typed);
     const phone = at(r, iPhone).slice(0, 50).trim();
-    return { r, order, name, nk: nameKey(name), typed, email, fixed, phone, pk: phoneKey(phone), inst: at(r, iInst).slice(0, 200).trim(), regs };
+    return {
+      r, order, name, nk: nameKey(name), typed, email, fixed, phone, pk: phoneKey(phone), inst: at(r, iInst).slice(0, 200).trim(),
+      team: at(r, iTeam).slice(0, 100).trim(), regs,
+    };
   });
 
   // repeatsIn: the sheet a repeat was first reported from. A sheet that copies another (one per
@@ -402,6 +416,7 @@ export function checkRows(sheet: Sheet, m: ColumnMapping): Checked {
     p.row.regs |= x.regs;
     if (!p.row.phone && x.phone) p.row.phone = x.phone;
     if (!p.row.institution && x.inst) p.row.institution = x.inst;
+    if (!p.row.team && x.team) p.row.team = x.team;
     const first = p.seen.get(x.r.sheet);
     if (first === undefined) p.seen.set(x.r.sheet, x.r.line);
     else if ((p.repeatsIn ??= x.r.sheet) === x.r.sheet) {
@@ -416,6 +431,7 @@ export function checkRows(sheet: Sheet, m: ColumnMapping): Checked {
     const row: CheckedRow = { line: x.r.line, sheet: x.r.sheet, nk: x.nk, pk: x.pk, email: x.email, name: x.name, regs: x.regs, raw: clipRaw(raw) };
     if (x.phone) row.phone = x.phone;
     if (x.inst) row.institution = x.inst;
+    if (x.team) row.team = x.team;
     const p: Person = { row, order: x.order, seen: new Map([[x.r.sheet, x.r.line]]) };
     people.set(key, p);
     if (x.email) byEmail.set(x.email, [...(byEmail.get(x.email) ?? []), p]);
@@ -441,9 +457,59 @@ export function checkRows(sheet: Sheet, m: ColumnMapping): Checked {
   }
 
   out.valid = [...people.values()].sort((a, b) => a.order - b.order).map((p) => p.row);
+  const tm = m.fields.team;
+  if (tm?.mode === 'groups') out.uneven = groupTeams(out.valid, sheet, tm.size ?? 3);
   for (const [email, list] of byEmail) if (list.length > 1) out.shared.push({ email, names: list.map((p) => p.row.name) });
   out.repeats.sort((a, b) => sheet.parts.findIndex((s) => s.name === a.sheet) - sheet.parts.findIndex((s) => s.name === b.sheet) || a.line - b.line);
   return out;
+}
+
+/**
+ * Teams from row order: the quiz participants, in sheet order, every `size` of them one team. A
+ * sheet lists each team's members one after another, so the groups also break where the college or
+ * a category column (Quiz Category) changes. Returns how many teams came out smaller than `size`.
+ */
+export function groupTeams(people: CheckedRow[], sheet: Pick<Sheet, 'headers'>, size: number): number {
+  const cats = sheet.headers.filter((h) => /categor/i.test(h));
+  const key = (r: CheckedRow) => [r.institution ?? '', ...cats.map((c) => r.raw[c] ?? '')].join('\u0001');
+  let n = 0;
+  let uneven = 0;
+  let run = '';
+  let inTeam = 0;
+  for (const r of people) {
+    if (!(r.regs & KIND_BIT.quiz)) continue;
+    const k = key(r);
+    if (k !== run || inTeam === size) {
+      if (inTeam && inTeam < size) uneven++;
+      run = k;
+      inTeam = 0;
+      n++;
+    }
+    inTeam++;
+    r.team = `Team ${n}`;
+  }
+  if (inTeam && inTeam < size) uneven++;
+  return uneven;
+}
+
+/** Whether the quiz rows read as teams of `size` (every group full, at least two teams). */
+export function looksLikeTeams(sheet: Sheet, m: ColumnMapping, size = 3): boolean {
+  const trial: ColumnMapping = { fields: { ...m.fields, team: { column: null, mode: 'groups', size } } };
+  const c = checkRows(sheet, trial);
+  const teams = new Set(c.valid.map((r) => r.team).filter(Boolean));
+  return teams.size >= 2 && c.uneven === 0;
+}
+
+/** The teams in a set of rows, in order: label, college and members. */
+export function teamList(rows: CheckedRow[]): { team: string; college: string; members: string[] }[] {
+  const out = new Map<string, { team: string; college: string; members: string[] }>();
+  for (const r of rows) {
+    if (!r.team) continue;
+    const t = out.get(r.team) ?? { team: r.team, college: r.institution ?? '', members: [] };
+    t.members.push(r.name);
+    out.set(r.team, t);
+  }
+  return [...out.values()];
 }
 
 /** Strip the matching fields before sending. */
@@ -462,8 +528,9 @@ export interface Existing {
   id: number; email: string; name: string; phone: string; institution: string; regs: number;
   raw: Record<string, string>; nk: string; pk: string;
   byHand: boolean; // added on the dashboard: not expected in the sheet
+  team: string;
 }
-export type ChangeKind = 'name' | 'email' | 'phone' | 'institution' | 'regs' | 'details';
+export type ChangeKind = 'name' | 'email' | 'phone' | 'institution' | 'team' | 'regs' | 'details';
 export interface Change { id: number; row: CheckedRow; before: Existing; what: ChangeKind[] }
 
 export interface Plan {
@@ -472,6 +539,7 @@ export interface Plan {
   same: number; // already imported and unchanged
   fresh: CheckedRow[]; // to add
   changes: Change[]; // to update
+  sameRows: CheckedRow[]; // already imported and unchanged
   missing: Existing[]; // imported earlier but not in this file (kept)
   invalid: InvalidRow[];
   repeats: RepeatRow[];
@@ -480,7 +548,7 @@ export interface Plan {
   shared: SharedEmail[];
 }
 
-export function toExisting([id, email, name, phone, institution, regs, raw, byHand]: PersonRow): Existing {
+export function toExisting([id, email, name, phone, institution, regs, raw, byHand, team]: PersonRow): Existing {
   let obj: Record<string, string> = {};
   try {
     const v = JSON.parse(raw) as unknown;
@@ -488,7 +556,7 @@ export function toExisting([id, email, name, phone, institution, regs, raw, byHa
   } catch {
     /* keep {} */
   }
-  return { id, email, name, phone, institution, regs, raw: obj, nk: nameKey(name), pk: phoneKey(phone), byHand: !!byHand };
+  return { id, email, name, phone, institution, regs, raw: obj, nk: nameKey(name), pk: phoneKey(phone), byHand: !!byHand, team: team ?? '' };
 }
 
 function sameRaw(a: Record<string, string>, b: Record<string, string>): boolean {
@@ -547,6 +615,7 @@ export function plan(c: Checked, existing: PersonRow[]): Plan {
 
   const fresh: CheckedRow[] = [];
   const changes: Change[] = [];
+  const sameRows: CheckedRow[] = [];
   let same = 0;
   for (const r of c.valid) {
     const e = found.get(r);
@@ -559,10 +628,14 @@ export function plan(c: Checked, existing: PersonRow[]): Plan {
     if (r.email !== e.email) what.push('email');
     if ((r.phone ?? '') !== e.phone) what.push('phone');
     if ((r.institution ?? '') !== e.institution) what.push('institution');
+    if ((r.team ?? '') !== e.team) what.push('team');
     if (r.regs !== e.regs) what.push('regs');
     if (!sameRaw(r.raw, e.raw)) what.push('details');
     if (what.length) changes.push({ id: e.id, row: r, before: e, what });
-    else same++;
+    else {
+      same++;
+      sameRows.push(r);
+    }
   }
   return {
     total: c.total,
@@ -570,6 +643,7 @@ export function plan(c: Checked, existing: PersonRow[]): Plan {
     same,
     fresh,
     changes,
+    sameRows,
     // People added by hand are not expected in the sheet; if the sheet has them now, they match above.
     missing: ex.filter((e) => !taken.has(e.id) && !e.byHand),
     invalid: c.invalid,
@@ -609,6 +683,7 @@ export function describeChange(ch: Change, mapped: ReadonlySet<string> = new Set
       case 'email': return `Email: ${arrow(b.email, r.email)}`;
       case 'phone': return `Phone: ${arrow(b.phone, r.phone ?? '')}`;
       case 'institution': return `College: ${arrow(b.institution, r.institution ?? '')}`;
+      case 'team': return `Team: ${arrow(b.team, r.team ?? '')}`;
       case 'regs': {
         const add = KINDS.filter((k) => r.regs & KIND_BIT[k] && !(b.regs & KIND_BIT[k])).map((k) => `+ ${KIND_LABEL[k]}`);
         const del = KINDS.filter((k) => b.regs & KIND_BIT[k] && !(r.regs & KIND_BIT[k])).map((k) => `− ${KIND_LABEL[k]}`);
@@ -633,6 +708,8 @@ export const mappedColumns = (m: ColumnMapping): Set<string> =>
  * can show it again. Lists longer than `cap` are cut (and `cut` is set).
  */
 export function toReport(p: Plan, s: Sheet, m: ColumnMapping, cap = 500): UploadReport {
+  const at = new Map(s.rows.map((x, i) => [`${x.sheet}\u0001${x.line}`, i]));
+  const order = (r: CheckedRow) => at.get(`${r.sheet}\u0001${r.line}`) ?? 0;
   const where = (sheet: string, line: number) => (s.parts.length > 1 ? `${sheet}, row ${line}` : `Row ${line}`);
   const cols = mappedColumns(m);
   let cut = false;
@@ -661,6 +738,8 @@ export function toReport(p: Plan, s: Sheet, m: ColumnMapping, cap = 500): Upload
     changes: clip(p.changes.map((ch) => ({ id: ch.id, name: ch.row.name, lines: describeChange(ch, cols) }))),
     missing: clip(p.missing.map((e) => ({ id: e.id, name: e.name, email: e.email }))),
   };
+  const teams = teamList([...p.fresh, ...p.changes.map((ch) => ch.row), ...p.sameRows].sort((a, b) => order(a) - order(b)));
+  if (teams.length) report.teams = clip(teams);
   if (cut) report.cut = true;
   return report;
 }

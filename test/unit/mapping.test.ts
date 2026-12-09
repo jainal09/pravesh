@@ -6,7 +6,9 @@ import {
   containsItem,
   describeChange,
   emptyMapping,
+  looksLikeTeams,
   mappedColumns,
+  teamList,
   toReport,
   guessMapping,
   kindCounts,
@@ -510,5 +512,57 @@ describe('people added by hand', () => {
     expect(p.fresh).toEqual([]);
     expect(p.changes.map((ch) => ch.id)).toEqual([7]);
     expect(p.missing).toEqual([]);
+  });
+});
+
+describe('quiz teams', () => {
+  const head = ['Registration Type', 'Quiz Category', 'Participant Name', 'College Name', 'Email Address'];
+  const q = (name: string, college: string, cat: string) => ['Quiz + Conference', cat, name, college, `${name.split(' ')[0].toLowerCase()}@x.in`];
+  const sheet = toSheet([
+    head,
+    ['Only Conference', '', 'Solo Person', 'North', 'solo@x.in'],
+    q('Asha One', 'North', 'Junior Quiz'), q('Bina Two', 'North', 'Junior Quiz'), q('Chetan Three', 'North', 'Junior Quiz'),
+    q('Dev Four', 'North', 'Senior Quiz'), q('Esha Five', 'North', 'Senior Quiz'), q('Farah Six', 'North', 'Senior Quiz'),
+  ]);
+
+  it('sees teams of 3 in sheet order and numbers them', () => {
+    const m = guessMapping(sheet);
+    expect(m.fields.team).toEqual({ column: null, mode: 'text' });
+    expect(looksLikeTeams(sheet, m)).toBe(true);
+    m.fields.team = { column: null, mode: 'groups', size: 3 };
+    const c = checkRows(sheet, m);
+    expect(c.uneven).toBe(0);
+    expect(c.valid.map((r) => r.team ?? '')).toEqual(['', 'Team 1', 'Team 1', 'Team 1', 'Team 2', 'Team 2', 'Team 2']);
+    expect(teamList(c.valid)).toEqual([
+      { team: 'Team 1', college: 'North', members: ['Asha One', 'Bina Two', 'Chetan Three'] },
+      { team: 'Team 2', college: 'North', members: ['Dev Four', 'Esha Five', 'Farah Six'] },
+    ]);
+  });
+
+  it('breaks a team where the category changes, and says when a team is not full', () => {
+    const s = toSheet([head, q('Asha One', 'North', 'Junior Quiz'), q('Bina Two', 'North', 'Junior Quiz'), q('Dev Four', 'North', 'Senior Quiz')]);
+    const m = guessMapping(s);
+    expect(looksLikeTeams(s, m)).toBe(false);
+    m.fields.team = { column: null, mode: 'groups', size: 3 };
+    const c = checkRows(s, m);
+    expect(c.valid.map((r) => r.team)).toEqual(['Team 1', 'Team 1', 'Team 2']);
+    expect(c.uneven).toBe(2);
+  });
+
+  it('uses a Team column when the sheet has one', () => {
+    const s = toSheet([['Name', 'Email', 'Team Name', 'Events'], ['A A', 'a@x.in', 'Neurons', 'Quiz'], ['B B', 'b@x.in', 'Neurons', 'Quiz']]);
+    const m = guessMapping(s);
+    expect(m.fields.team).toEqual({ column: 'Team Name', mode: 'text' });
+    expect(checkRows(s, m).valid.map((r) => r.team)).toEqual(['Neurons', 'Neurons']);
+  });
+
+  it('a team change shows as an update', () => {
+    const m = guessMapping(sheet);
+    m.fields.team = { column: null, mode: 'groups', size: 3 };
+    const c = checkRows(sheet, m);
+    const before: PersonRow[] = c.valid.map((r, i) => [i + 1, r.email, r.name, r.phone ?? '', r.institution ?? '', r.regs, JSON.stringify(r.raw), 0, '']);
+    const p = plan(c, before);
+    expect(p.changes).toHaveLength(6);
+    expect(describeChange(p.changes[0])).toEqual(['Team: none → Team 1']);
   });
 });
