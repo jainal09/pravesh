@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from './env';
 import type { PassData, PassStatus } from '../shared/api';
-import type { LastScan } from '../shared/core';
+import { KIND_BIT, isKind, isMeal, type Kind, type LastScan } from '../shared/core';
 import { PASS_HTML } from './generated/pass-html';
 import { parseJson } from './db';
 
@@ -23,15 +23,50 @@ export const passUrl = (requestUrl: string, token: string) => `${new URL(request
 
 const pass = new Hono<AppEnv>();
 
+interface MealWindow { date: string; kind: string; for_kind: string | null; everyone_eligible: number }
+
+/**
+ * For each meal this person has on some days only, those dates ([] = on no day). A meal window can
+ * be for quiz participants only (meals on the quiz day). Meals they have on every day are left out.
+ */
+export function mealDates(regs: number, windows: MealWindow[]): PassData['meals'] {
+  const all = new Map<Kind, Set<string>>();
+  const mine = new Map<Kind, Set<string>>();
+  for (const w of windows) {
+    if (!isKind(w.kind) || !isMeal(w.kind) || !(regs & KIND_BIT[w.kind])) continue;
+    const k = w.kind;
+    if (!all.has(k)) all.set(k, new Set());
+    if (!mine.has(k)) mine.set(k, new Set());
+    all.get(k)!.add(w.date);
+    const need = isKind(w.for_kind) ? w.for_kind : k;
+    if (w.everyone_eligible || regs & KIND_BIT[need]) mine.get(k)!.add(w.date);
+  }
+  const out: NonNullable<PassData['meals']> = {};
+  for (const [k, days] of all) {
+    const ok = mine.get(k)!;
+    if (ok.size < days.size) out[k] = [...ok].sort();
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** GET /p/:token: the whole pass page in one response, data inlined. */
 pass.get('/p/:token', async (c) => {
   const token = c.req.param('token');
-  const row = TOKEN_RE.test(token)
-    ? await c.env.DB.prepare(
-        `SELECT id, name, institution, reg_mask, scan_v, last_scan, (SELECT value FROM meta WHERE key = 'event_name') AS event_name
-         FROM attendees WHERE token = ?1`,
-      ).bind(token).first<{ id: number; name: string; institution: string | null; reg_mask: number; scan_v: number; last_scan: string | null; event_name: string | null }>()
-    : null;
+  if (!TOKEN_RE.test(token)) return new Response(NOT_FOUND_HTML, { status: 404, headers: passHeaders });
+  const db = c.env.DB;
+  const [att, meals] = await db.batch([
+    db.prepare(
+      `SELECT id, name, institution, reg_mask, scan_v, last_scan, (SELECT value FROM meta WHERE key = 'event_name') AS event_name
+       FROM attendees WHERE token = ?1`,
+    ).bind(token),
+    db.prepare(
+      `SELECT d.date, c.kind, c.for_kind, c.everyone_eligible FROM checkpoints c JOIN event_days d ON d.id = c.day_id
+       WHERE c.kind IN ('breakfast', 'lunch', 'high_tea')`,
+    ),
+  ]);
+  const row = att.results[0] as
+    | { id: number; name: string; institution: string | null; reg_mask: number; scan_v: number; last_scan: string | null; event_name: string | null }
+    | undefined;
   if (!row) return new Response(NOT_FOUND_HTML, { status: 404, headers: passHeaders });
 
   const data: PassData = {
@@ -40,6 +75,7 @@ pass.get('/p/:token', async (c) => {
     name: row.name,
     institution: row.institution?.trim() || null,
     regs: row.reg_mask,
+    meals: mealDates(row.reg_mask, meals.results as unknown as MealWindow[]),
     eventName: row.event_name ?? '',
     passUrl: passUrl(c.req.url, token),
     v: row.scan_v,

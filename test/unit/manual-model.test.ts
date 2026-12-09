@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttendeeRow, Checkpoint, ManualItem, ManualSyncResponse } from '../../src/shared/api';
-import { KIND_BIT, idFromCode, regCode } from '../../src/shared/core';
+import { KIND_BIT, idFromCode, regCode, resultLine } from '../../src/shared/core';
 import {
   addLocal, applyPlan, emptyState, evaluate, fillState, planPull, search, statusFor, toPerson, type Rec, type State,
 } from '../../src/client/manual/model';
@@ -15,9 +15,9 @@ const people: AttendeeRow[] = [
   [12, 'Ananya Iyer', 'ananya@example.com', '', '', 0],
 ];
 
-const lunch: Checkpoint = { id: 10, dayId: 1, kind: 'lunch', label: 'Lunch', start: T - 3600_000, end: T + 3600_000, everyone: false };
-const tea: Checkpoint = { id: 11, dayId: 2, kind: 'high_tea', label: 'High tea', start: T - 3600_000, end: T + 3600_000, everyone: false };
-const quiz: Checkpoint = { id: 12, dayId: 1, kind: 'quiz', label: 'Quiz', start: T + 3600_000, end: T + 7200_000, everyone: true };
+const lunch: Checkpoint = { id: 10, dayId: 1, kind: 'lunch', label: 'Lunch', start: T - 3600_000, end: T + 3600_000, everyone: false, forKind: null };
+const tea: Checkpoint = { id: 11, dayId: 2, kind: 'high_tea', label: 'High tea', start: T - 3600_000, end: T + 3600_000, everyone: false, forKind: null };
+const quiz: Checkpoint = { id: 12, dayId: 1, kind: 'quiz', label: 'Quiz', start: T + 3600_000, end: T + 7200_000, everyone: true, forKind: null };
 
 function state(recs: Rec[] = [], outbox: ManualItem[] = []): State {
   return fillState(emptyState(), {
@@ -88,6 +88,17 @@ describe('local checks', () => {
     expect(dup.prev?.t).toBe(T - 600_000);
     // window wins over the duplicate
     expect(evaluate(st, p(4), lunch, T + 7200_000).result).toBe('no_window');
+  });
+
+  it('a meal window for quiz participants only lets in people registered for the quiz', () => {
+    const st = state();
+    const quizDayLunch: Checkpoint = { ...lunch, id: 13, forKind: 'quiz' };
+    const p = (id: number) => st.people.get(id)!;
+    expect(evaluate(st, p(1), quizDayLunch, T).result).toBe('ok'); // quiz + lunch
+    expect(evaluate(st, p(4), quizDayLunch, T).result).toBe('not_eligible'); // lunch only
+    expect(statusFor(st, p(4), quizDayLunch)).toEqual({ k: 'no' });
+    expect(resultLine('not_eligible', 'lunch', 'Lunch', undefined, undefined, undefined, 'quiz')).toBe('Lunch today is for quiz participants');
+    expect(resultLine('not_eligible', 'lunch', 'Lunch')).toBe('Not registered for lunch');
   });
 
   it('honours everyone-eligible and day-specific eligibility', () => {

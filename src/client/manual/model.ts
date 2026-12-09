@@ -156,7 +156,7 @@ export function okIndex(st: State): Map<string, Rec> {
 
 export function isEligible(st: State, p: Person, cp: Checkpoint): boolean {
   if (cp.everyone) return true;
-  const bit = KIND_BIT[cp.kind];
+  const bit = KIND_BIT[cp.forKind ?? cp.kind];
   return (p.mask & bit) !== 0 || st.eligDay.has(eligKey(p.id, bit, cp.dayId)) || st.eligDay.has(eligKey(p.id, bit, 0));
 }
 

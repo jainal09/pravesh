@@ -26,7 +26,9 @@ function loadData(): PassData | null {
   const key = 'pv_pass_' + (d?.token || location.pathname.split('/')[2] || '');
   try {
     if (d?.token) {
-      const s: Saved = { token: d.token, id: d.id, name: d.name, institution: d.institution ?? null, regs: d.regs, eventName: d.eventName, passUrl: d.passUrl };
+      const s: Saved = {
+        token: d.token, id: d.id, name: d.name, institution: d.institution ?? null, regs: d.regs, meals: d.meals, eventName: d.eventName, passUrl: d.passUrl,
+      };
       localStorage.setItem(key, JSON.stringify(s));
     } else {
       const s = JSON.parse(localStorage.getItem(key) || 'null') as Saved | null;
@@ -101,7 +103,7 @@ function showLast(l: LastScan | null | undefined, fresh: boolean) {
     return;
   }
   const tone: Tone = l.r === 'ok' ? 'ok' : l.r === 'no_window' ? 'warn' : 'err';
-  const main = resultLine(l.r, l.k, l.l, l.at, l.s, l.e);
+  const main = resultLine(l.r, l.k, l.l, l.at, l.s, l.e, l.f);
   const meta = (fresh ? 'Scanned at ' : 'Last scan at ') + when(l.t);
   st.className = `st st-${tone}${fresh ? ' st-new' : ''}`;
   st.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[tone]}"/></svg>`;
@@ -261,12 +263,16 @@ if (!data) {
   // One band per event this person can check in for, in that event's sign colour.
   const bands = $('bands');
   for (const k of maskToKinds(data.regs)) {
+    // Meals on some days only (not on the quiz day for conference-only registrations), or on none.
+    const days = data.meals?.[k];
+    if (days && !days.length) continue;
     const li = document.createElement('li');
     li.className = 'k-' + k;
     const bul = el('i', KIND_LETTER[k]);
     bul.className = 'bul';
     bul.setAttribute('aria-hidden', 'true');
     li.append(bul, KIND_LABEL[k]);
+    if (days) li.append(el('small', `${days.map(fmtDay).join(', ')} only`));
     bands.append(li);
   }
 

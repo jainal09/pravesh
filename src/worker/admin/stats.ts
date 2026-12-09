@@ -51,7 +51,7 @@ stats.get('/stats', async (c) => {
   const [meta, cps, recent, flagged, usage] = await db.batch([
     db.prepare(`SELECT key, value FROM meta WHERE key IN (${META_KEYS.map((k) => `'${k}'`).join(', ')})`),
     db.prepare(
-      `SELECT c.id, c.day_id, d.date, c.kind, c.label, c.start_at, c.end_at, c.everyone_eligible, c.ok_count
+      `SELECT c.id, c.day_id, d.date, c.kind, c.label, c.start_at, c.end_at, c.everyone_eligible, c.for_kind, c.ok_count
        FROM checkpoints c JOIN event_days d ON d.id = c.day_id ORDER BY c.start_at, c.id`,
     ),
     db.prepare(RECENT_SQL),
@@ -67,7 +67,8 @@ stats.get('/stats', async (c) => {
     const kind = r.kind as string;
     if (!isKind(kind)) continue;
     const everyone = !!r.everyone_eligible;
-    const perDay = elig[kind] ?? {};
+    const forKind = isKind(r.for_kind) && r.for_kind !== kind ? r.for_kind : null;
+    const perDay = elig[forKind ?? kind] ?? {};
     windows.push({
       id: r.id as number,
       dayId: r.day_id as number,
@@ -77,6 +78,7 @@ stats.get('/stats', async (c) => {
       start: r.start_at as number,
       end: r.end_at as number,
       everyone,
+      forKind,
       eligible: everyone ? total : (Number(perDay['0']) || 0) + (Number(perDay[String(r.day_id)]) || 0),
       ok: r.ok_count as number,
     });

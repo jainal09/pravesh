@@ -161,6 +161,8 @@ h1 { margin: 0; font-size: clamp(32px, 11vw, 44px); line-height: 1.05; overflow-
   color: var(--on);
   font-size: 24px;
 }
+/* "Sat 13 Dec only": meals on some days only */
+.bands li small { margin-left: auto; font: 400 15px/1.2 var(--sign); opacity: 0.92; }
 .bul {
   display: inline-grid;
   place-items: center;

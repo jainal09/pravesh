@@ -1,6 +1,6 @@
 // Windows: event days and their check-in windows (checkpoints), edited inline.
 
-import { KINDS, KIND_LABEL, api, fmtDay, fmtTime, h, mount, toast, todayIst, type Kind } from '../lib';
+import { KINDS, KIND_LABEL, admits, api, fmtDay, fmtTime, h, isMeal, mount, toast, todayIst, type Kind } from '../lib';
 import type { Checkpoint, CheckpointInput, CheckpointsResponse, Day, Stats, WindowStat } from '../../shared/api';
 import {
   checkpoints,
@@ -26,7 +26,23 @@ const DEFAULT_TIMES: Record<Kind, [string, string]> = {
   high_tea: ['16:00', '17:30'],
 };
 
-const EVERYONE_HELP = 'Let anyone with a valid pass in, ignoring the sheet.';
+/** Who a window lets in: '' = people registered for its own event, 'all' = anyone with a pass, or another event's registrants. */
+type Who = '' | 'all' | Kind;
+const WHO_HELP = 'Who can check in at this window.';
+const whoOf = (c: Pick<Checkpoint, 'everyone' | 'forKind'>): Who => (c.everyone ? 'all' : c.forKind ?? '');
+const whoBody = (w: Who) => ({ everyone: w === 'all', forKind: w && w !== 'all' ? w : null });
+const regFor = (k: Kind) => `Registered for ${isMeal(k) ? '' : 'the '}${KIND_LABEL[k].toLowerCase()}`;
+
+/** The choices for a window of `kind`: its own registrants, everyone, or those of the quiz or the conference. */
+function whoOptions(sel: HTMLSelectElement, kind: Kind, who: Who) {
+  const others = KINDS.filter((k) => k !== kind && !isMeal(k));
+  mount(
+    sel,
+    h('option', { value: '', selected: who === '' }, regFor(kind)),
+    others.map((k) => h('option', { value: k, selected: who === k }, regFor(k))),
+    h('option', { value: 'all', selected: who === 'all' }, 'Everyone with a pass'),
+  );
+}
 
 export const windows: View = (root) => {
   const body = h('div', { class: 'stack' }, loading());
@@ -183,7 +199,7 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
       ? h(
           'div',
           { class: 'notice notice-warn day-notice' },
-          zero.map((c) => h('div', null, h('strong', null, `Nobody is registered for ${c.label} · ${day.label}.`), ` Check the ${KIND_LABEL[c.kind].toLowerCase()} column mapping on `, h('a', { href: '#/import' }, 'Import'), '.')),
+          zero.map((c) => h('div', null, h('strong', null, `Nobody is registered for ${c.label} · ${day.label}.`), ` Check the ${KIND_LABEL[admits(c)].toLowerCase()} column mapping on `, h('a', { href: '#/import' }, 'Import'), '.')),
         )
       : null,
     h(
@@ -203,7 +219,7 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
             h('th', null, 'Label'),
             h('th', null, 'Start'),
             h('th', null, 'End'),
-            h('th', { title: EVERYONE_HELP }, 'Everyone'),
+            h('th', { title: WHO_HELP }, 'Who can check in'),
             h('th', { class: 'num' }, 'Eligible'),
             h('th', null, h('span', { class: 'sr-only' }, 'Actions')),
           ),
@@ -212,7 +228,12 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
         h('tfoot', null, addRow(day, cps, reload)),
       ),
     ),
-    h('p', { class: 'small muted table-note' }, h('strong', null, 'Everyone: '), EVERYONE_HELP, ' Leave it off unless a window is open to all.'),
+    h(
+      'p',
+      { class: 'small muted table-note' },
+      h('strong', null, 'Who can check in: '),
+      'usually the people registered for that event in the sheet. Pick “Registered for the quiz” for a meal only quiz participants get, such as meals on the quiz day. “Everyone with a pass” ignores the sheet.',
+    ),
   );
 }
 
@@ -234,7 +255,7 @@ interface RowInputs {
   label: HTMLInputElement;
   start: HTMLInputElement;
   end: HTMLInputElement;
-  every: HTMLInputElement;
+  who: HTMLSelectElement;
 }
 
 /** 24-hour HH:MM text box. Accepts "9:00", "930" or "0930" and tidies them on blur. */
@@ -258,12 +279,14 @@ function normTime(v: string): string | null {
   return hh < 24 && mm < 60 ? `${String(hh).padStart(2, '0')}:${m[2]}` : null;
 }
 
-function inputs(label: string, start: string, end: string, everyone: boolean): RowInputs {
+function inputs(label: string, start: string, end: string, kind: Kind, who: Who): RowInputs {
+  const sel = h('select', { 'aria-label': 'Who can check in', class: 'in-who' });
+  whoOptions(sel, kind, who);
   return {
     label: h('input', { type: 'text', value: label, 'aria-label': 'Label', autocomplete: 'off', class: 'in-label' }),
     start: timeInput(start, 'Start time (HH:MM)'),
     end: timeInput(end, 'End time (HH:MM)'),
-    every: h('input', { type: 'checkbox', checked: everyone, 'aria-label': 'Everyone eligible', title: EVERYONE_HELP }),
+    who: sel,
   };
 }
 
@@ -279,14 +302,14 @@ function validate(i: RowInputs): string | null {
 }
 
 function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: () => Promise<void>) {
-  let cur = { label: c.label, start: fmtTime(c.start), end: fmtTime(c.end), everyone: c.everyone };
-  const i = inputs(cur.label, cur.start, cur.end, cur.everyone);
+  let cur = { label: c.label, start: fmtTime(c.start), end: fmtTime(c.end), who: whoOf(c) };
+  const i = inputs(cur.label, cur.start, cur.end, c.kind, cur.who);
   const save = h('button', { class: 'btn btn-sm btn-primary hidden', type: 'button' }, 'Save');
   const cancel = h('button', { class: 'btn btn-sm btn-ghost hidden', type: 'button' }, 'Cancel');
   const del = h('button', { class: 'btn btn-sm btn-ghost btn-danger', type: 'button', 'aria-label': `Delete ${c.label}` }, 'Delete');
   const err = h('div', { class: 'form-error small', role: 'alert' });
 
-  const dirty = () => i.label.value !== cur.label || i.start.value !== cur.start || i.end.value !== cur.end || i.every.checked !== cur.everyone;
+  const dirty = () => i.label.value !== cur.label || i.start.value !== cur.start || i.end.value !== cur.end || i.who.value !== cur.who;
   const refresh = () => {
     const d = dirty();
     save.classList.toggle('hidden', !d);
@@ -300,16 +323,20 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
       err.textContent = bad;
       return;
     }
-    const body: CheckpointInput = { dayId: day.id, kind: c.kind, label: i.label.value.trim(), startTime: i.start.value, endTime: i.end.value, everyone: i.every.checked };
+    const body: CheckpointInput = {
+      dayId: day.id, kind: c.kind, label: i.label.value.trim(), startTime: i.start.value, endTime: i.end.value, ...whoBody(i.who.value as Who),
+    };
     void run(
       save,
       async () => {
         const r = await api<Checkpoint>(`/api/admin/checkpoints/${c.id}`, { method: 'PUT', body });
-        cur = { label: r.label, start: fmtTime(r.start), end: fmtTime(r.end), everyone: r.everyone };
+        cur = { label: r.label, start: fmtTime(r.start), end: fmtTime(r.end), who: whoOf(r) };
         i.label.value = cur.label;
         i.start.value = cur.start;
         i.end.value = cur.end;
-        i.every.checked = cur.everyone;
+        i.who.value = cur.who;
+        // The eligible count depends on who the window lets in.
+        if (r.everyone !== c.everyone || r.forKind !== c.forKind) void reload();
         dropCheckpointCache();
         toast('Saved. Applies to the next scan.', 'ok');
       },
@@ -321,7 +348,7 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
     i.label.value = cur.label;
     i.start.value = cur.start;
     i.end.value = cur.end;
-    i.every.checked = cur.everyone;
+    i.who.value = cur.who;
     err.textContent = '';
     refresh();
   };
@@ -335,7 +362,7 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
       if (ev.key === 'Enter' && dirty()) doSave();
     });
   }
-  i.every.addEventListener('change', refresh);
+  i.who.addEventListener('change', refresh);
 
   const tr: HTMLTableRowElement = h(
     'tr',
@@ -344,7 +371,7 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
     h('td', null, i.label, err),
     h('td', null, i.start),
     h('td', null, i.end),
-    h('td', { class: 'center' }, i.every),
+    h('td', null, i.who),
     h('td', { class: st && st.eligible === 0 && !c.everyone ? 'num warn-text' : 'num muted' }, st ? (st.eligible === 0 && !c.everyone ? '! 0' : nf(st.eligible)) : '–'),
     h('td', { class: 'row-actions' }, save, cancel, del),
   );
@@ -368,7 +395,7 @@ function addRow(day: Day, cps: Checkpoint[], reload: () => Promise<void>) {
   const have = new Set(cps.map((c) => c.kind));
   const first = KINDS.find((k) => !have.has(k)) ?? 'lunch';
   const kind = h('select', { 'aria-label': 'Kind' }, kindOptions(first));
-  const i = inputs(KIND_LABEL[first], ...DEFAULT_TIMES[first], false);
+  const i = inputs(KIND_LABEL[first], ...DEFAULT_TIMES[first], first, '');
   i.label.placeholder = 'Label';
   let labelTouched = false;
   i.label.addEventListener('input', () => (labelTouched = true));
@@ -376,6 +403,8 @@ function addRow(day: Day, cps: Checkpoint[], reload: () => Promise<void>) {
     const k = kind.value as Kind;
     if (!labelTouched) i.label.value = KIND_LABEL[k];
     [i.start.value, i.end.value] = DEFAULT_TIMES[k];
+    const who = i.who.value as Who;
+    whoOptions(i.who, k, who === k ? '' : who);
   });
   const add = h('button', { class: 'btn btn-sm', type: 'button' }, 'Add window');
   const err = h('div', { class: 'form-error small', role: 'alert' });
@@ -385,7 +414,9 @@ function addRow(day: Day, cps: Checkpoint[], reload: () => Promise<void>) {
       err.textContent = bad;
       return;
     }
-    const body: CheckpointInput = { dayId: day.id, kind: kind.value as Kind, label: i.label.value.trim(), startTime: i.start.value, endTime: i.end.value, everyone: i.every.checked };
+    const body: CheckpointInput = {
+      dayId: day.id, kind: kind.value as Kind, label: i.label.value.trim(), startTime: i.start.value, endTime: i.end.value, ...whoBody(i.who.value as Who),
+    };
     void run(
       add,
       async () => {
@@ -403,7 +434,7 @@ function addRow(day: Day, cps: Checkpoint[], reload: () => Promise<void>) {
     h('td', null, i.label, err),
     h('td', null, i.start),
     h('td', null, i.end),
-    h('td', { class: 'center' }, i.every),
+    h('td', null, i.who),
     h('td', null),
     h('td', { class: 'row-actions' }, add),
   );

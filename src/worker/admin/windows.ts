@@ -9,7 +9,7 @@ import { HttpError } from '../util';
 
 const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const CP_COLS = 'id, day_id, kind, label, start_at, end_at, everyone_eligible';
+const CP_COLS = 'id, day_id, kind, label, start_at, end_at, everyone_eligible, for_kind';
 
 /** Default windows for a new day (IST). Eligibility for every window comes from the registration sheet. */
 const TEMPLATE: { kind: Kind; start: string; end: string }[] = [
@@ -97,7 +97,7 @@ windows.post('/days/:id/template', async (c) => {
   return c.json({ checkpoints });
 });
 
-interface ParsedInput { dayId: number; kind: Kind; label: string; startTime: string; endTime: string; everyone: boolean }
+interface ParsedInput { dayId: number; kind: Kind; label: string; startTime: string; endTime: string; everyone: boolean; forKind: Kind | null }
 
 function parseInput(b: Record<string, unknown>): ParsedInput {
   const dayId = Number(b.dayId);
@@ -107,7 +107,9 @@ function parseInput(b: Record<string, unknown>): ParsedInput {
   const endTime = str(b.endTime, 5);
   if (!HHMM_RE.test(startTime) || !HHMM_RE.test(endTime)) throw new HttpError(400, 'Times must look like 12:30.');
   if (endTime <= startTime) throw new HttpError(400, 'The window must end after it starts.');
-  return { dayId, kind: b.kind, label: str(b.label, 60) || KIND_LABEL[b.kind], startTime, endTime, everyone: b.everyone === true };
+  const everyone = b.everyone === true;
+  const forKind = !everyone && isKind(b.forKind) && b.forKind !== b.kind ? b.forKind : null;
+  return { dayId, kind: b.kind, label: str(b.label, 60) || KIND_LABEL[b.kind], startTime, endTime, everyone, forKind };
 }
 
 async function dayDate(db: D1Database, dayId: number): Promise<string> {
@@ -121,9 +123,9 @@ windows.post('/checkpoints', async (c) => {
   const p = parseInput(await readJson(c.req));
   const date = await dayDate(db, p.dayId);
   const row = await db.prepare(
-    `INSERT INTO checkpoints (day_id, kind, label, start_at, end_at, everyone_eligible, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING ${CP_COLS}`,
-  ).bind(p.dayId, p.kind, p.label, istToUtc(date, p.startTime), istToUtc(date, p.endTime), p.everyone ? 1 : 0, Date.now())
+    `INSERT INTO checkpoints (day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING ${CP_COLS}`,
+  ).bind(p.dayId, p.kind, p.label, istToUtc(date, p.startTime), istToUtc(date, p.endTime), p.everyone ? 1 : 0, p.forKind, Date.now())
     .first<CheckpointDbRow>();
   return c.json<Checkpoint>(toCheckpoint(row!));
 });
@@ -135,9 +137,10 @@ windows.put('/checkpoints/:id', async (c) => {
   const date = await dayDate(db, p.dayId);
   // Scans read the window fresh every time, so this applies to the very next scan.
   const row = await db.prepare(
-    `UPDATE checkpoints SET day_id = ?2, kind = ?3, label = ?4, start_at = ?5, end_at = ?6, everyone_eligible = ?7, updated_at = ?8
+    `UPDATE checkpoints SET day_id = ?2, kind = ?3, label = ?4, start_at = ?5, end_at = ?6, everyone_eligible = ?7, for_kind = ?8,
+       updated_at = ?9
      WHERE id = ?1 RETURNING ${CP_COLS}`,
-  ).bind(id, p.dayId, p.kind, p.label, istToUtc(date, p.startTime), istToUtc(date, p.endTime), p.everyone ? 1 : 0, Date.now())
+  ).bind(id, p.dayId, p.kind, p.label, istToUtc(date, p.startTime), istToUtc(date, p.endTime), p.everyone ? 1 : 0, p.forKind, Date.now())
     .first<CheckpointDbRow>();
   if (!row) throw new HttpError(404, 'Window not found.');
   return c.json<Checkpoint>(toCheckpoint(row));

@@ -19,6 +19,7 @@ interface CheckpointRow {
   start_at: number;
   end_at: number;
   everyone_eligible: number;
+  for_kind: string | null;
 }
 
 /** Statements that record a winning check-in and keep the counters in step. */
@@ -74,7 +75,7 @@ export async function scan(c: Context<AppEnv>) {
     const [sess, att, cp, prior, existing, elig] = await db.batch([
       db.prepare(SESSION_SQL).bind(sid, now),
       db.prepare(`SELECT id, name FROM attendees WHERE ${who}`).bind(key),
-      db.prepare('SELECT id, kind, label, day_id, start_at, end_at, everyone_eligible FROM checkpoints WHERE id = ?1').bind(checkpointId),
+      db.prepare('SELECT id, kind, label, day_id, start_at, end_at, everyone_eligible, for_kind FROM checkpoints WHERE id = ?1').bind(checkpointId),
       db.prepare('SELECT attendee_id, checkpoint_id, server_time FROM checkins WHERE id = ?1').bind(scanId),
       db.prepare(
         `SELECT ${T('c')} AS server_time, c.source, c.device_id, a.username FROM checkins c LEFT JOIN admins a ON a.id = c.admin_id
@@ -83,7 +84,7 @@ export async function scan(c: Context<AppEnv>) {
       db.prepare(
         `SELECT 1 AS e FROM eligibility
          WHERE attendee_id = (SELECT id FROM attendees WHERE ${who})
-           AND kind = (SELECT kind FROM checkpoints WHERE id = ?2)
+           AND kind = (SELECT COALESCE(for_kind, kind) FROM checkpoints WHERE id = ?2)
            AND day IN (0, (SELECT day_id FROM checkpoints WHERE id = ?2)) LIMIT 1`,
       ).bind(key, checkpointId),
     ]);
@@ -110,6 +111,8 @@ export async function scan(c: Context<AppEnv>) {
 
     const last: LastScan = { r: result, k: point.kind, l: point.label, t: now };
     if (result === 'no_window') Object.assign(last, { s: point.start_at, e: point.end_at });
+    const forKind = result === 'not_eligible' && isKind(point.for_kind) && point.for_kind !== point.kind ? point.for_kind : undefined;
+    if (forKind) last.f = forKind;
     if (dup) last.at = dup.server_time;
 
     if (result !== 'ok') {
@@ -126,6 +129,7 @@ export async function scan(c: Context<AppEnv>) {
       const by = dup ? (dup.source === 'manual' ? `${dup.username ?? 'desk'} (manual)` : dup.username ?? dup.device_id ?? '') : undefined;
       return c.json<ScanResponse>({
         ...base, result, name: person.name, at: dup?.server_time, by,
+        forKind,
         start: result === 'no_window' ? point.start_at : undefined,
         end: result === 'no_window' ? point.end_at : undefined,
       });

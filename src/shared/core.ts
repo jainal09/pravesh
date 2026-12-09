@@ -78,6 +78,7 @@ export interface LastScan {
   at?: number; // duplicate: time of the original check-in
   s?: number; // no_window: window start
   e?: number; // no_window: window end
+  f?: Kind; // not_eligible: the window is for people registered for this event instead
 }
 
 export interface CheckpointLite {
@@ -90,8 +91,14 @@ export interface CheckpointLite {
 
 const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-/** One short human sentence for a result, used by the scanner, manual mode and the pass page. */
-export function resultLine(r: ResultCode, kind: Kind, label: string, at?: number, s?: number, e?: number): string {
+/** Who a window lets in: people registered for `forKind` when set (meals on the quiz day), else for its own kind. */
+export const admits = (c: { kind: Kind; forKind?: Kind | null }): Kind => c.forKind ?? c.kind;
+
+/**
+ * One short human sentence for a result, used by the scanner, manual mode and the pass page.
+ * forKind: the window is for people registered for that event instead ("Lunch today is for quiz participants").
+ */
+export function resultLine(r: ResultCode, kind: Kind, label: string, at?: number, s?: number, e?: number, forKind?: Kind | null): string {
   const meal = isMeal(kind);
   switch (r) {
     case 'ok':
@@ -101,6 +108,7 @@ export function resultLine(r: ResultCode, kind: Kind, label: string, at?: number
         ? `Already had ${lc(KIND_LABEL[kind])}${at ? ` at ${fmtTime(at)}` : ''}`
         : `Already checked in to ${lc(label)}${at ? ` at ${fmtTime(at)}` : ''}`;
     case 'not_eligible':
+      if (forKind && forKind !== kind) return `${label} today is for ${lc(KIND_LABEL[forKind])} participants`;
       return meal ? `Not registered for ${lc(KIND_LABEL[kind])}` : `Not registered for the ${lc(KIND_LABEL[kind])}`;
     case 'no_window':
       return s && e ? `${label} is open ${fmtTime(s)}–${fmtTime(e)}` : `${label} is closed now`;

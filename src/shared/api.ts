@@ -26,6 +26,7 @@ export interface Checkpoint {
   start: number;
   end: number;
   everyone: boolean; // everyone eligible, ignoring per-person registration
+  forKind: Kind | null; // else people registered for this event instead of `kind` (meals on the quiz day)
 }
 export interface CheckpointsResponse { now: number; days: Day[]; checkpoints: Checkpoint[] }
 
@@ -51,6 +52,7 @@ export interface ScanResponse {
   by?: string; // duplicate: admin username or device of the original check-in
   start?: number; // no_window: window start
   end?: number; // no_window: window end
+  forKind?: Kind; // not_eligible: the window is for people registered for this event
   serverTime: number;
   replay?: boolean; // true when this scanId was already recorded
 }
@@ -66,6 +68,7 @@ export interface PassData {
   name: string;
   institution: string | null; // college, as imported
   regs: number; // registration bitmask (KIND_BIT)
+  meals?: Partial<Record<Kind, string[]>>; // meals this person has on some days only: those dates (YYYY-MM-DD), [] = none
   eventName: string;
   passUrl: string; // what the QR encodes
   v: number;
@@ -112,7 +115,7 @@ export interface ManualSyncResponse extends ManualPull {
 // GET /api/admin/stats -> Stats
 export interface WindowStat {
   id: number; dayId: number; date: string; kind: Kind; label: string;
-  start: number; end: number; everyone: boolean;
+  start: number; end: number; everyone: boolean; forKind: Kind | null;
   eligible: number; // registered (or everyone) for this window
   ok: number; // checked in
 }
@@ -148,6 +151,7 @@ export interface CheckpointInput {
   dayId: number; kind: Kind; label: string;
   startTime: string; endTime: string; // "HH:MM" IST on that day
   everyone: boolean;
+  forKind?: Kind | null; // let in people registered for this event instead of `kind`
 }
 
 // Registrants

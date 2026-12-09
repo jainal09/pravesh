@@ -214,10 +214,11 @@ tr.is-past .w-name { color: var(--ink-2); }
 .inline-form .field-btn { min-width: 0; }
 .inline-form .form-error, .inline-form .form-hint { flex-basis: 100%; margin: 0; }
 .day-notice { margin: 12px 16px 0; }
-.wedit { min-width: 820px; table-layout: fixed; }
+.wedit { min-width: 980px; table-layout: fixed; }
 .wedit .c-kind { width: 130px; }
 .wedit .c-time { width: 96px; }
-.wedit .c-every { width: 92px; }
+.wedit .c-every { width: 245px; }
+.wedit .in-who { width: 100%; }
 .wedit .c-elig { width: 84px; }
 .wedit .c-act { width: 200px; }
 .wedit td { vertical-align: middle; padding-top: 6px; padding-bottom: 6px; }

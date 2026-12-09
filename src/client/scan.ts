@@ -435,7 +435,7 @@ function view(r: ScanResponse, code?: number): ResultView {
       };
     }
     case 'not_eligible':
-      return { tone: 'error', title: resultLine('not_eligible', r.kind, r.label), name: r.name, detail: r.label, ms: 2500 };
+      return { tone: 'error', title: resultLine('not_eligible', r.kind, r.label, undefined, undefined, undefined, r.forKind), name: r.name, detail: r.label, ms: 2500 };
     case 'no_window':
       return { tone: 'warn', title: 'Not open now', name: r.name, detail: noWindowLine(r), ms: 2500 };
     default:
