@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Checkpoint } from '../../src/shared/api';
-import { defaultCheckpoint } from '../../src/client/scan/checkpoints';
+import { startingCheckpoint as defaultCheckpoint } from '../../src/shared/core';
 
 const H = 3600_000;
 const T = Date.UTC(2026, 11, 18, 2, 15); // 07:45 IST
