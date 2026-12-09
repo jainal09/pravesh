@@ -423,3 +423,12 @@ tr.is-past .w-name { color: var(--ink-2); }
   .sidenav { top: 0; }
 }
 .pick-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; font-weight: 500; font-size: var(--t-md); color: var(--ink); margin: 0; }
+
+/* ---------- Add a person ---------- */
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; }
+.form-grid .field { margin: 0; }
+.added-pass { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.added-pass .qr-box { width: 220px; margin: 0; }
+.added-pass > .stack-tight { flex: 1 1 280px; }
+.chip-hand { background: var(--ground); color: var(--ink); border: 1px dashed var(--ink-2); font-weight: 600; vertical-align: middle; }
+h1 .chip-hand { font-size: 13px; position: relative; top: -4px; }

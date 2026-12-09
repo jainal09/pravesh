@@ -50,7 +50,7 @@ stats.get('/stats', async (c) => {
   const db = c.env.DB;
   const now = Date.now();
   const day = utcDay(now);
-  const [meta, cps, recent, flagged, usage] = await db.batch([
+  const [meta, cps, recent, flagged, usage, byHand] = await db.batch([
     db.prepare(`SELECT key, value FROM meta WHERE key IN (${META_KEYS.map((k) => `'${k}'`).join(', ')})`),
     db.prepare(
       `SELECT c.id, c.day_id, d.date, c.kind, c.label, c.start_at, c.end_at, c.everyone_eligible, c.for_kind, c.ok_count
@@ -59,6 +59,8 @@ stats.get('/stats', async (c) => {
     db.prepare(RECENT_SQL),
     db.prepare("SELECT COUNT(*) AS n FROM checkins WHERE status = 'duplicate_flagged' AND reviewed_at IS NULL"),
     db.prepare('SELECT key, n FROM usage WHERE day = ?1').bind(day),
+    // Few rows, on a partial index.
+    db.prepare('SELECT COUNT(*) AS n FROM attendees WHERE added_by IS NOT NULL AND is_test = 0'),
   ]);
   const m = Object.fromEntries((meta.results as { key: string; value: string }[]).map((r) => [r.key, r.value]));
   const total = Number(m.attendees_total) || 0;
@@ -98,6 +100,7 @@ stats.get('/stats', async (c) => {
     total,
     emailed: Number(m.attendees_emailed) || 0,
     checkedInPeople: Number(m.people_checked_in) || 0,
+    byHand: (byHand.results[0] as { n: number } | undefined)?.n ?? 0,
     flagged: (flagged.results[0] as { n: number } | undefined)?.n ?? 0,
     registered: kindCounts(m.reg_counts),
     windows,

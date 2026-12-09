@@ -3,15 +3,19 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import type {
-  CheckinTag, ColumnMapping, DuplicateItem, HistoryItem, RegistrantDetail, RegistrantFacets, RegistrantPage, RegistrantStatus, RegistrantSummary,
+  AddedPerson, CheckinTag, ColumnMapping, DuplicateItem, HistoryItem, PersonMatch, RegistrantDetail, RegistrantFacets, RegistrantPage,
+  RegistrantStatus, RegistrantSummary,
 } from '../../shared/api';
-import { KIND_BIT, idFromCode, isKind } from '../../shared/core';
-import { T, idParam, parseJson, str } from '../db';
+import { KINDS, KIND_BIT, clipRaw, fixEmail, idFromCode, isKind, nameKey, personKey, phoneKey, regCode } from '../../shared/core';
+import { T, idParam, parseJson, readJson, str } from '../db';
 import { passUrl } from '../pass';
 import { REAL } from '../checkin';
-import { HttpError, clampInt } from '../util';
+import { HttpError, clampInt, newToken } from '../util';
+import { countStatements } from './upload';
 
 const PAGE_SIZE = 50;
+const ALL_BITS = KINDS.reduce((m, k) => m | KIND_BIT[k], 0);
+const KIND_TABLE = `(VALUES ${KINDS.map((k) => `('${k}', ${KIND_BIT[k]})`).join(', ')})`;
 const MAX_VALUES = 40; // a sheet column with more different values is not a category
 const CHECKIN_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const enc = new TextEncoder();
@@ -31,6 +35,7 @@ const toSummary = (r: Record<string, unknown>, checkins: CheckinTag[] = []): Reg
   name: r.name as string,
   email: r.email as string,
   institution: (r.institution as string | null) ?? null,
+  byHand: r.added_by !== null && r.added_by !== undefined,
   regs: r.reg_mask as number,
   checkedIn: r.first_checkin_at !== null,
   emailed: r.emailed_at !== null,
@@ -78,7 +83,8 @@ people.get('/registrants', async (c) => {
   const status = c.req.query('status') ?? '';
   const page = clampInt(c.req.query('page'), 1, 100_000, 1);
   const offset = (page - 1) * PAGE_SIZE;
-  const cols = 'a.id, a.name, a.email, a.institution, a.reg_mask, a.first_checkin_at, a.emailed_at';
+  const cols = 'a.id, a.name, a.email, a.institution, a.reg_mask, a.first_checkin_at, a.emailed_at, a.added_by';
+  const source = c.req.query('source');
   // Page clause; `n` is the number of the LIMIT parameter.
   const order = (n: number) => `ORDER BY a.name COLLATE NOCASE, a.id LIMIT ?${n} OFFSET ?${n + 1}`;
   const byEvent = isKind(event) ? `(a.reg_mask & ${KIND_BIT[event]}) != 0` : '';
@@ -90,7 +96,7 @@ people.get('/registrants', async (c) => {
 
   let rows: Record<string, unknown>[];
   let total: number;
-  if (!q && !college && !(status in STATUS_SQL) && !sheetFilters.length) {
+  if (!q && !college && !(status in STATUS_SQL) && !sheetFilters.length && source !== 'sheet' && source !== 'hand') {
     // Walks the name index for one page; the total comes from the counters.
     const [meta, res] = await db.batch([
       db.prepare("SELECT key, value FROM meta WHERE key IN ('attendees_total', 'reg_counts')"),
@@ -118,6 +124,8 @@ people.get('/registrants', async (c) => {
     if (byEvent) where.push(byEvent);
     if (college) where.push(`a.institution = ${param(college)}`);
     if (status in STATUS_SQL) where.push(STATUS_SQL[status as RegistrantStatus]);
+    if (source === 'hand') where.push('a.added_by IS NOT NULL');
+    if (source === 'sheet') where.push('a.added_by IS NULL');
     for (const [col, val] of sheetFilters) {
       where.push(`EXISTS (SELECT 1 FROM json_each(a.raw_json) j WHERE j.key = ${param(col)} AND j.value = ${param(val)})`);
     }
@@ -192,8 +200,8 @@ people.get('/registrants/:id', async (c) => {
   const [att, elig, chk, scans] = await db.batch([
     db.prepare(
       `SELECT a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.token, a.raw_json, a.emailed_at, a.emailed_via, a.created_at,
-              a.upload_id, u.filename, u.created_at AS upload_at
-       FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id WHERE a.id = ?1`,
+              a.upload_id, u.filename, u.created_at AS upload_at, a.added_by, ab.username AS added_by_name
+       FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id LEFT JOIN admins ab ON ab.id = a.added_by WHERE a.id = ?1`,
     ).bind(id),
     db.prepare('SELECT kind, day FROM eligibility WHERE attendee_id = ?1').bind(id),
     db.prepare(
@@ -257,8 +265,66 @@ people.get('/registrants/:id', async (c) => {
     upload: a.upload_id && a.filename !== null
       ? { id: a.upload_id as number, filename: a.filename as string, createdAt: a.upload_at as number }
       : null,
+    byHand: a.added_by !== null ? { by: (a.added_by_name as string | null) ?? null } : null,
     history,
   });
+});
+
+/**
+ * Add one person by hand: someone registering at the counter, or missing from the sheet. They get a
+ * pass straight away and are marked as added by hand. Someone with the same name and email cannot be
+ * added twice; a look-alike (same email, phone or name) needs confirm: true.
+ */
+people.post('/registrants', async (c) => {
+  const b = await readJson(c.req);
+  const name = str(b.name, 200).replace(/\s+/g, ' ');
+  if (!nameKey(name)) throw new HttpError(400, 'Give their name.');
+  const typed = str(b.email, 254);
+  const email = fixEmail(typed).email;
+  if (typed && !email) throw new HttpError(400, 'That email address does not look right. Leave it empty if they have none.');
+  const phone = str(b.phone, 50) || null;
+  const institution = str(b.institution, 200) || null;
+  const regs = typeof b.regs === 'number' && Number.isFinite(b.regs) ? Math.trunc(b.regs) & ALL_BITS : 0;
+  if (!regs) throw new HttpError(400, 'Pick at least one event.');
+  const key = personKey(email, name, phone);
+  const db = c.env.DB;
+
+  const { results: everyone } = await db
+    .prepare('SELECT id, name, email, phone, institution, match_key FROM attendees WHERE is_test = 0')
+    .all<{ id: number; name: string; email: string; phone: string | null; institution: string | null; match_key: string }>();
+  const nk = nameKey(name);
+  const pk = phoneKey(phone);
+  const matches: PersonMatch[] = [];
+  for (const p of everyone) {
+    const why =
+      p.match_key === key ? 'same name and email'
+      : email && p.email === email ? 'same email'
+      : pk && phoneKey(p.phone) === pk ? 'same phone'
+      : nameKey(p.name) === nk ? 'same name'
+      : '';
+    if (why) matches.push({ id: p.id, name: p.name, email: p.email, institution: p.institution, phone: p.phone, why });
+  }
+  const same = matches.find((m) => m.why === 'same name and email');
+  if (same) return c.json({ error: `${same.name} is already registered, code ${regCode(same.id)}.`, matches: [same] }, 409);
+  if (matches.length && b.confirm !== true) {
+    return c.json({ error: 'Someone like this is already registered. Check it is not the same person.', matches: matches.slice(0, 10) }, 409);
+  }
+
+  const token = newToken();
+  const now = Date.now();
+  const [ins] = await db.batch([
+    db.prepare(
+      `INSERT INTO attendees (match_key, email, name, phone, institution, token, reg_mask, raw_json, added_by, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING id`,
+    ).bind(key, email, name, phone, institution, token, regs, JSON.stringify(clipRaw(b.raw)), c.get('user').id, now),
+    db.prepare(
+      `INSERT INTO eligibility (attendee_id, kind, day)
+       SELECT a.id, k.column1, 0 FROM attendees a, ${KIND_TABLE} k WHERE a.token = ?1 AND (a.reg_mask & k.column2) != 0`,
+    ).bind(token),
+    ...countStatements(db),
+  ]);
+  const id = (ins.results[0] as { id: number }).id;
+  return c.json({ person: { id, name, email, passUrl: passUrl(c.req.url, token) } satisfies AddedPerson });
 });
 
 people.post('/checkins/:id/undo', async (c) => {

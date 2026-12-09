@@ -32,6 +32,9 @@ export const people: View = (root, ctx) => (ctx.id ? detail(root, ctx.id) : list
 /** The registrants list of one college. */
 export const collegeHash = (college: string) => `#/people?${new URLSearchParams({ college })}`;
 
+/** Marks someone added on the dashboard rather than from the sheet. */
+export const byHandChip = () => h('span', { class: 'chip chip-sm chip-hand', title: 'Added by hand on the dashboard, not from the registration sheet' }, 'Added by hand');
+
 const STATUS: Record<RegistrantStatus, string> = {
   in: 'Checked in',
   out: 'Not checked in yet',
@@ -44,6 +47,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
   let event = params.get('event') ?? '';
   let college = params.get('college') ?? '';
   let status = params.get('status') ?? '';
+  let source = params.get('source') ?? '';
   // Sheet columns: f.Batch=IV BPT
   const sheet = new Map([...params].filter(([k, v]) => k.startsWith('f.') && v).map(([k, v]) => [k.slice(2), v]));
   let page = Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1);
@@ -101,16 +105,17 @@ function list(root: HTMLElement, params: URLSearchParams) {
     return sel;
   };
   const statusSel = pick('Status', 'Any status', status, (Object.keys(STATUS) as RegistrantStatus[]).map((k) => ({ value: k, text: STATUS[k] })), (v) => (status = v));
+  const sourceSel = pick('Added', 'From the sheet or by hand', source, [{ value: 'sheet', text: 'From the sheet' }, { value: 'hand', text: 'Added by hand' }], (v) => (source = v));
   const facetBox = h('span', { class: 'toolbar-facets' });
-  const anyFilter = () => !!(q || event || college || status || sheet.size);
+  const anyFilter = () => !!(q || event || college || status || source || sheet.size);
   const clear = h('a', { href: '#/people', class: `small${anyFilter() ? '' : ' hidden'}` }, 'Clear filters');
   const count = h('span', { class: 'muted small', 'aria-live': 'polite' });
   const box = h('div', { class: 'panel' }, loading());
   const pager = h('div', { class: 'pager' });
   mount(
     root,
-    pageHead('Registrants', count),
-    h('div', { class: 'toolbar' }, h('div', { class: 'toolbar-search' }, search), filter, facetBox, statusSel, clear),
+    pageHead('Registrants', count, h('a', { class: 'btn btn-sm', href: '#/add' }, 'Add person')),
+    h('div', { class: 'toolbar' }, h('div', { class: 'toolbar-search' }, search), filter, facetBox, statusSel, sourceSel, clear),
     box,
     pager,
   );
@@ -133,6 +138,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
     if (event) qs.set('event', event);
     if (college) qs.set('college', college);
     if (status) qs.set('status', status);
+    if (source) qs.set('source', source);
     for (const [k, v] of sheet) qs.set(`f.${k}`, v);
     if (withPage || page > 1) qs.set('page', String(page));
     return qs.toString();
@@ -169,7 +175,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
           'p',
           { class: 'panel-body muted' },
           filtered
-            ? `Nobody matches${q ? ` “${q}”` : ''}${event ? ` for ${KIND_LABEL[event as Kind] ?? event}` : ''}${college || status || sheet.size ? ' with these filters' : ''}.`
+            ? `Nobody matches${q ? ` “${q}”` : ''}${event ? ` for ${KIND_LABEL[event as Kind] ?? event}` : ''}${college || status || source || sheet.size ? ' with these filters' : ''}.`
             : ['No registrations yet. ', h('a', { href: '#/import' }, 'Import the Excel export'), '.'],
         ),
       );
@@ -201,7 +207,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
                     if (!(ev.target as Element).closest('a')) location.hash = `#/people/${p.id}`;
                   },
                 },
-                h('td', { class: 'p-name' }, h('a', { href: `#/people/${p.id}` }, p.name)),
+                h('td', { class: 'p-name' }, h('a', { href: `#/people/${p.id}` }, p.name), p.byHand ? [' ', byHandChip()] : null),
                 h('td', { class: 'p-email' }, p.email || h('span', { class: 'warn-text' }, 'No email')),
                 h(
                   'td',
@@ -312,7 +318,7 @@ function detail(root: HTMLElement, id: string) {
       h(
         'div',
         { class: 'person-head' },
-        h('div', null, h('h1', null, d.name), h('p', { class: 'muted' }, sub, sub && collegeLink ? ' · ' : '', collegeLink)),
+        h('div', null, h('h1', null, d.name, d.byHand ? [' ', byHandChip()] : null), h('p', { class: 'muted' }, sub, sub && collegeLink ? ' · ' : '', collegeLink)),
         h(
           'div',
           { class: 'page-tools' },
@@ -335,7 +341,9 @@ function detail(root: HTMLElement, id: string) {
             fact('Pass link', h('code', { class: 'break' }, d.passUrl)),
             fact('Registered for', kindChips(d.regs)),
             fact('Emailed', emailedFact(d, () => void load())),
-            fact('Imported', [stamp(d.createdAt), d.upload ? h('span', { class: 'muted' }, ` from ${d.upload.filename}`) : null]),
+            d.byHand
+              ? fact('Added', [byHandChip(), ' ', stamp(d.createdAt), d.byHand.by ? h('span', { class: 'muted' }, `, by ${d.byHand.by}`) : null])
+              : fact('Imported', [stamp(d.createdAt), d.upload ? h('span', { class: 'muted' }, ` from ${d.upload.filename}`) : null]),
             fact('Check-ins', okCount ? `${okCount}` : h('span', { class: 'muted' }, 'None yet')),
           ),
         ),

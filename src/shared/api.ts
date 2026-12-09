@@ -132,6 +132,7 @@ export interface Stats {
   total: number; // registrations
   emailed: number;
   checkedInPeople: number; // people with at least one check-in
+  byHand: number; // of total, added by hand on the dashboard
   flagged: number; // unreviewed duplicate_flagged check-ins
   registered: Record<Kind, number>; // registrations per event, from the Excel import
   windows: WindowStat[]; // sorted by start
@@ -160,9 +161,11 @@ export interface CheckpointInput {
 // GET /api/admin/registrants?q=&event=<kind>&college=&status=<RegistrantStatus>&f.<column>=<value>&page=<1..>
 //     -> RegistrantPage   (50 per page, sorted by name). All filters combine.
 //     q matches name or email, or a registration code ("0123", "#123"). f.<column> matches a sheet column exactly.
+//     source=sheet|hand: from the registration sheet, or added by hand on the dashboard.
 // GET /api/admin/registrants/facets -> RegistrantFacets
 export interface RegistrantSummary {
   id: number; name: string; email: string; institution: string | null; regs: number;
+  byHand: boolean; // added on the dashboard, not from the sheet
   checkedIn: boolean; emailed: boolean;
   checkins: CheckinTag[]; // what they checked in for, by day then time
 }
@@ -175,6 +178,17 @@ export interface RegistrantFacets {
   categories: { column: string; values: { value: string; n: number }[] }[]; // e.g. Batch, Quiz Category
 }
 export type RegistrantStatus = 'in' | 'out' | 'no_email' | 'not_emailed';
+// POST /api/admin/registrants  NewPerson -> { person: AddedPerson }
+//      409 { error, matches } when someone like this is already registered; send confirm: true to add anyway
+//      (not possible when the same name and email are already there).
+export interface NewPerson {
+  name: string; email?: string; phone?: string; institution?: string;
+  regs: number;
+  raw?: Record<string, string>; // the person as a sheet row (sheet column -> value), for filters and the detail page
+  confirm?: boolean;
+}
+export interface AddedPerson { id: number; name: string; email: string; passUrl: string }
+export interface PersonMatch { id: number; name: string; email: string; institution: string | null; phone: string | null; why: string }
 
 // GET /api/admin/registrants/:id -> RegistrantDetail
 export interface HistoryItem {
@@ -199,6 +213,7 @@ export interface RegistrantDetail {
   emailedAt: number | null; createdAt: number;
   emailedVia: 'mailer' | 'csv' | null; // the mailer sheet, or a CSV mail merge batch
   upload: { id: number; filename: string; createdAt: number } | null;
+  byHand: { by: string | null } | null; // added on the dashboard (by that admin), not from the sheet
   history: HistoryItem[]; // newest first
 }
 // POST /api/admin/registrants/:id/resend -> { ok }   clears "emailed" so the mailer (or the next CSV export) sends it again
@@ -255,8 +270,8 @@ export interface ImportRow {
   raw: Record<string, string>; // the whole row, header -> cell text
 }
 export interface UpdateRow extends ImportRow { id: number }
-/** [id, email, name, phone, institution, regs, raw_json] */
-export type PersonRow = [number, string, string, string, string, number, string];
+/** [id, email, name, phone, institution, regs, raw_json, added by hand (1) or from the sheet (0)] */
+export type PersonRow = [number, string, string, string, string, number, string, number?];
 export interface UploadLog {
   id: number; filename: string;
   total: number; // people in the file

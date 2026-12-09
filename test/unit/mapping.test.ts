@@ -498,3 +498,17 @@ describe('matching people', () => {
     expect(phoneKey(null)).toBe('');
   });
 });
+
+describe('people added by hand', () => {
+  it('are matched when the sheet has them, and never listed as missing from it', () => {
+    const s = toSheet([['Email', 'Name', 'Phone'], ['walkin@x.in', 'Walk In', '9000000077']]);
+    const c = checkRows(s, guessMapping(s));
+    const p = plan(c, [
+      [7, 'walkin@x.in', 'Walk In', '9000000077', '', 28, '{}', 1],
+      [8, 'other@x.in', 'Added At Desk', '', '', 28, '{}', 1],
+    ]);
+    expect(p.fresh).toEqual([]);
+    expect(p.changes.map((ch) => ch.id)).toEqual([7]);
+    expect(p.missing).toEqual([]);
+  });
+});

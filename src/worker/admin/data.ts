@@ -12,15 +12,18 @@ const data = new Hono<AppEnv>();
 
 data.get('/export/registrations.csv', async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.token, a.emailed_at, a.first_checkin_at, a.created_at, u.filename
-     FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id WHERE a.is_test = 0 ORDER BY a.name COLLATE NOCASE, a.id`,
+    `SELECT a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.token, a.emailed_at, a.first_checkin_at, a.created_at, u.filename,
+            a.added_by, ab.username AS added_by_name
+     FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id LEFT JOIN admins ab ON ab.id = a.added_by
+     WHERE a.is_test = 0 ORDER BY a.name COLLATE NOCASE, a.id`,
   ).all<Record<string, unknown>>();
-  const header = ['id', 'name', 'email', 'phone', 'institution', ...KINDS, 'pass_url', 'emailed_at', 'first_checkin_at', 'imported_at', 'upload_file'];
+  const header = ['id', 'name', 'email', 'phone', 'institution', ...KINDS, 'pass_url', 'emailed_at', 'first_checkin_at', 'imported_at', 'upload_file', 'added', 'added_by'];
   const rows = results.map((r) => [
     r.id, r.name, r.email, r.phone, r.institution,
     ...KINDS.map((k) => ((r.reg_mask as number) & KIND_BIT[k] ? 'yes' : '')),
     passUrl(c.req.url, r.token as string),
     isoIst(r.emailed_at as number | null), isoIst(r.first_checkin_at as number | null), isoIst(r.created_at as number), r.filename,
+    r.added_by !== null ? 'by hand' : 'sheet', r.added_by_name ?? '',
   ]);
   return csvResponse('pravesh-registrations.csv', toCsv(header, rows));
 });

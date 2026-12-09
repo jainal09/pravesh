@@ -79,7 +79,7 @@ function totals(s: Stats, days: Map<number, Day>) {
     h(
       'div',
       { class: 'figures' },
-      fig(s.total, 'Registered'),
+      fig(s.total, 'Registered', s.byHand ? h('a', { href: '#/people?source=hand' }, `${nf(s.byHand)} added by hand`) : null),
       fig(s.emailed, 'Emailed', notEmailed > 0 ? h('a', { href: '#/email' }, `${nf(notEmailed)} not yet`) : s.total ? 'Everyone' : null),
       fig(s.checkedInPeople, 'Checked in at least once', s.total ? `${pct(s.checkedInPeople, s.total)}% of registered` : null),
       fig(never, 'Never checked in'),

@@ -461,6 +461,7 @@ export function kindCounts(rows: { regs: number }[]): Record<Kind, number> {
 export interface Existing {
   id: number; email: string; name: string; phone: string; institution: string; regs: number;
   raw: Record<string, string>; nk: string; pk: string;
+  byHand: boolean; // added on the dashboard: not expected in the sheet
 }
 export type ChangeKind = 'name' | 'email' | 'phone' | 'institution' | 'regs' | 'details';
 export interface Change { id: number; row: CheckedRow; before: Existing; what: ChangeKind[] }
@@ -479,7 +480,7 @@ export interface Plan {
   shared: SharedEmail[];
 }
 
-export function toExisting([id, email, name, phone, institution, regs, raw]: PersonRow): Existing {
+export function toExisting([id, email, name, phone, institution, regs, raw, byHand]: PersonRow): Existing {
   let obj: Record<string, string> = {};
   try {
     const v = JSON.parse(raw) as unknown;
@@ -487,7 +488,7 @@ export function toExisting([id, email, name, phone, institution, regs, raw]: Per
   } catch {
     /* keep {} */
   }
-  return { id, email, name, phone, institution, regs, raw: obj, nk: nameKey(name), pk: phoneKey(phone) };
+  return { id, email, name, phone, institution, regs, raw: obj, nk: nameKey(name), pk: phoneKey(phone), byHand: !!byHand };
 }
 
 function sameRaw(a: Record<string, string>, b: Record<string, string>): boolean {
@@ -569,7 +570,8 @@ export function plan(c: Checked, existing: PersonRow[]): Plan {
     same,
     fresh,
     changes,
-    missing: ex.filter((e) => !taken.has(e.id)),
+    // People added by hand are not expected in the sheet; if the sheet has them now, they match above.
+    missing: ex.filter((e) => !taken.has(e.id) && !e.byHand),
     invalid: c.invalid,
     repeats: c.repeats,
     fixed: c.fixed,

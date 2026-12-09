@@ -75,7 +75,7 @@ upload.get('/upload/mapping', async (c) => {
 /** Everyone already imported, so the browser can tell new people from changed and unchanged ones. */
 upload.get('/upload/people', async (c) => {
   const people = await c.env.DB.prepare(
-    `SELECT id, email, name, COALESCE(phone, ''), COALESCE(institution, ''), reg_mask, COALESCE(raw_json, '{}')
+    `SELECT id, email, name, COALESCE(phone, ''), COALESCE(institution, ''), reg_mask, COALESCE(raw_json, '{}'), added_by IS NOT NULL
      FROM attendees WHERE is_test = 0 ORDER BY id`,
   ).raw<PersonRow>();
   c.header('cache-control', 'no-store');

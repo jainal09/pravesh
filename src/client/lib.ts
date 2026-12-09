@@ -41,7 +41,8 @@ export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode
 // ---------- API ----------
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  /** body: the whole JSON error response, for routes that send more than { error }. */
+  constructor(public status: number, message: string, public body?: Record<string, unknown>) {
     super(message);
   }
 }
@@ -78,7 +79,7 @@ export async function api<T>(path: string, opts: ApiOpts = {}): Promise<T> {
     throw new ApiError(401, 'Please log in again.');
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? `Request failed (${res.status}).`);
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? `Request failed (${res.status}).`, data as Record<string, unknown>);
   return data as T;
 }
 
