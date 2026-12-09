@@ -1,0 +1,21 @@
+src/client/pass.ts
+  s_c9f4a9039a87dd::t_9c688bcacee260 98-99,108-109,120-128,136-141,205,334-336
+src/client/pass.css
+  s_c9f4a9039a87dd::t_d34dbc2f8e4c9d 239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "99b6ab2ed81ff1a28e77b3772c4ca762c539b84a",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
