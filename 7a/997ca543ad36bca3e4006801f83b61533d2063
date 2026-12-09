@@ -1,0 +1,59 @@
+src/worker/db.ts
+  s_c9f4a9039a87dd::t_f6cf9243c4fdac 30,40,54
+test/unit/manual-model.test.ts
+  s_c9f4a9039a87dd::t_30cbec1cbd1729 93-99,102-103
+  s_c9f4a9039a87dd::t_71f3316782b3ba 3,100-101
+  s_c9f4a9039a87dd::t_bff0d384292393 18-20
+src/client/admin/windows.ts
+  s_c9f4a9039a87dd::t_544983bcac5e90 3,29-45,202,222,231-236,258,282-284,289,305-306,312,326-328,333,337-339,351,365,374,398,406-407,417-419,437
+src/client/admin.css
+  s_c9f4a9039a87dd::t_544983bcac5e90 221
+  s_c9f4a9039a87dd::t_f4f33ebfe83a3b 217,220
+src/client/scan.ts
+  s_c9f4a9039a87dd::t_f6cf9243c4fdac 438
+src/client/pass.css
+  s_c9f4a9039a87dd::t_0134d96997ba2c 164-165
+src/client/manual/model.ts
+  s_c9f4a9039a87dd::t_f6cf9243c4fdac 159
+test/worker/quizday.test.ts
+  s_c9f4a9039a87dd::t_900705bb5039b7 55,65-79
+  s_c9f4a9039a87dd::t_fd3b9f32fbb95c 1-54,56-64,80-81
+src/worker/pass.ts
+  s_c9f4a9039a87dd::t_900705bb5039b7 4,29-30,32-34,37-42,44-49
+  s_c9f4a9039a87dd::t_411b966633052c 26-28,31,35-36,43,50-51,55-69,78
+src/client/manual.ts
+  s_c9f4a9039a87dd::t_f6cf9243c4fdac 513
+src/shared/core.ts
+  s_c9f4a9039a87dd::t_f6cf9243c4fdac 81,94-101,111
+src/worker/admin/stats.ts
+  s_c9f4a9039a87dd::t_f6cf9243c4fdac 54,70-71,81
+src/shared/api.ts
+  s_c9f4a9039a87dd::t_f6cf9243c4fdac 29,55,118,154
+  s_c9f4a9039a87dd::t_900705bb5039b7 71
+src/worker/admin/windows.ts
+  s_c9f4a9039a87dd::t_f6cf9243c4fdac 12,100,110-112,126-128,140-141,143
+src/client/pass.ts
+  s_c9f4a9039a87dd::t_411b966633052c 29-31
+  s_c9f4a9039a87dd::t_900705bb5039b7 266-268,275
+  s_c9f4a9039a87dd::t_f6cf9243c4fdac 106
+migrations/0004_window_for.sql
+  s_c9f4a9039a87dd::t_f6cf9243c4fdac 1-5
+src/worker/checkin.ts
+  s_c9f4a9039a87dd::t_f6cf9243c4fdac 22,78,87,114-115,132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7a997ca543ad36bca3e4006801f83b61533d2063",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
