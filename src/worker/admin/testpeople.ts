@@ -117,9 +117,15 @@ testPeople.delete('/test-people/:id', async (c) => {
 testPeople.put('/practice', async (c) => {
   const b = await readJson(c.req);
   const at = typeof b.at === 'number' && Number.isFinite(b.at) && b.at > 0 ? Math.trunc(b.at) : null;
-  await c.env.DB.prepare(
-    "INSERT INTO meta (key, value) VALUES ('practice_at', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-  ).bind(String(at ?? 0)).run();
+  const db = c.env.DB;
+  await db.batch([
+    db.prepare(
+      "INSERT INTO meta (key, value) VALUES ('practice_at', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    ).bind(String(at ?? 0)),
+    // Offline laptops fetch the test passes again on their next sync, so they surely know which
+    // people the practice clock is for (a laptop that downloaded before may not have been told).
+    db.prepare('UPDATE attendees SET updated_at = ?1 WHERE is_test = 1').bind(Date.now()),
+  ]);
   return c.json({ at });
 });
 

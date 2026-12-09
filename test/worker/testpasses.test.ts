@@ -118,6 +118,15 @@ describe('the practice clock', () => {
     const desk = await admin.get<ManualSyncResponse>('/api/manual/bootstrap');
     expect(desk.practiceAt).toBe(at);
     expect(desk.attendees.find((a) => a[0] === quizP.id)?.[6]).toBe(2);
+    // A laptop that already has everyone gets the test passes again when the clock changes.
+    await env.DB.prepare('UPDATE attendees SET updated_at = 0').run();
+    const since = Date.now();
+    await new Promise((r) => setTimeout(r, 10));
+    await admin.put('/api/admin/practice', { at: at + 60_000 });
+    const sync = await admin.post<ManualSyncResponse>('/api/manual/sync', { since, lastAttendeeId: 99999, items: [] });
+    expect(sync.attendees.map((a) => [a[0], a[6]])).toEqual([[quizP.id, 2]]);
+    expect(sync.practiceAt).toBe(at + 60_000);
+    await admin.put('/api/admin/practice', { at });
     await admin.put('/api/admin/practice', { at: null });
     expect((await admin.get('/api/checkpoints')).practiceAt).toBeNull();
     await admin.post('/api/admin/test-people/reset', { id: quizP.id });
