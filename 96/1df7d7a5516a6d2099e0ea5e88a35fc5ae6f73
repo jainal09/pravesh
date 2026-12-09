@@ -1,0 +1,25 @@
+src/client/manual.ts
+  s_c9f4a9039a87dd::t_e6449c6234e968 8,95-96,280,290-298
+src/shared/core.ts
+  s_c9f4a9039a87dd::t_e6449c6234e968 132-151
+src/client/scan/checkpoints.ts
+  s_c9f4a9039a87dd::t_e6449c6234e968 4,18-19
+test/unit/scanner-default.test.ts
+  s_c9f4a9039a87dd::t_7d6da81855eb50 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "961df7d7a5516a6d2099e0ea5e88a35fc5ae6f73",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
