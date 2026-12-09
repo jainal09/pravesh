@@ -1,6 +1,6 @@
 // Accounts: create, reset password, change role, disable, sign out; plus your own password.
 
-import { ApiError, api, h, mount, toast } from '../lib';
+import { ApiError, api, h, mount, toast, tips } from '../lib';
 import type { Account, Role } from '../../shared/api';
 import { app, confirmDialog, failed, loading, openDialog, pageHead, run, secretBox, stamp, status, type View } from './ui';
 
@@ -45,7 +45,8 @@ export const accounts: View = (root) => {
   mount(
     root,
     pageHead('Accounts'),
-    h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'People who can log in')), list),
+    tips('accounts', [{ id: 'logins', text: 'Give each volunteer a login, and change weak passwords here', target: '#accounts-list' }], '/help#accounts'),
+    h('section', { class: 'panel', id: 'accounts-list' }, h('div', { class: 'panel-head' }, h('h2', null, 'People who can log in')), list),
     h(
       'section',
       { class: 'panel' },

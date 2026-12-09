@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Help &amp; guide · QUIZCON check-in</title>
+<link rel="icon" href="{{FAVICON}}">
+<script>try{if(localStorage.pv_theme==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
+<!--HEAD-->
+</head>
+<body class="help">
+<main class="guide">
+  <header class="g-head">
+    <div class="plate"><img src="{{ORG_LOGO}}" alt="Bhaikaka University" width="140" height="64"></div>
+    <div class="g-bar">
+      <div>
+        <h1>Help &amp; guide</h1>
+        <p>QUIZCON check-in, for organisers and volunteers</p>
+      </div>
+      <button class="btn btn-sm theme-btn" id="theme" type="button" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">{{BULB}}</button>
+    </div>
+  </header>
+
+  <nav class="g-toc" aria-label="On this page">
+    <a href="#before">Before the event</a>
+    <a href="#organisers">Organisers</a>
+    <a href="#scanner">Scanner</a>
+    <a href="#desk">Help desk</a>
+    <a href="#faq">What to do if…</a>
+  </nav>
+
+  <div class="g-tools">
+    <button class="btn btn-sm" id="print-vol" type="button">Print the volunteer guide</button>
+    <button class="btn btn-sm" id="tips-again" type="button">Show the tips again</button>
+    <a class="btn btn-sm" href="/admin">Dashboard</a>
+  </div>
+
+  <section id="about">
+    <p class="lede">Pravesh checks people in with the QR code on their phone. There are three jobs:</p>
+    <ul>
+      <li><strong>Organisers</strong> use the <a href="/admin">Dashboard</a>: the list of people, the counters and their times, the pass emails and the numbers.</li>
+      <li><strong>Scanner volunteers</strong> use the <a href="/scan">Scanner</a> on their own phone, at one counter.</li>
+      <li><strong>The help desk</strong> uses <a href="/manual">Manual check-in</a> on a laptop. It keeps working without internet.</li>
+    </ul>
+  </section>
+
+  <section id="before">
+    <h2>Before the event</h2>
+    <ul class="check">
+      <li><label><input type="checkbox"><span>Change weak passwords, and give each volunteer their own login. <a href="/admin#/accounts">Accounts</a></span></label></li>
+      <li><label><input type="checkbox"><span>Check the days, counter times and tag lines. <a href="/admin#/windows">Windows</a></span></label></li>
+      <li><label><input type="checkbox"><span>Upload the final Excel and look at the teams. <a href="/admin#/import">Import</a>, <a href="/admin#/teams">Teams</a></span></label></li>
+      <li><label><input type="checkbox"><span>Send the pass emails. A personal Gmail sends about 100 a day and a college Google account about 1,500, so start early. <a href="/admin#/email">Email</a></span></label></li>
+      <li><label><input type="checkbox"><span>Tell attendees to open their pass link once before the day. It then works without internet. A screenshot of the QR also works.</span></label></li>
+      <li><label><input type="checkbox"><span>Practise with test passes on the volunteers’ own phones, at the venue, to check the mobile signal at each counter. <a href="/admin#/test">Test passes</a></span></label></li>
+      <li><label><input type="checkbox"><span>Open Manual check-in once on each help desk laptop while online, so it has everyone. <a href="/manual">Manual check-in</a></span></label></li>
+      <li><label><input type="checkbox"><span>The day before: download a backup, and reset the test passes. <a href="/admin#/data">Data</a>, <a href="/admin#/test">Test passes</a></span></label></li>
+    </ul>
+  </section>
+
+  <section id="organisers">
+    <h2>Organisers</h2>
+
+    <h3 id="import">Uploading the registration Excel</h3>
+    <p>Upload the whole file every time it changes. Pravesh reads every sheet, counts someone listed twice once, fixes obvious email typos (gmail.con), adds new people and updates people whose row changed. An upload never removes anyone.</p>
+    <p>Before you press the button, open the lists under step 3: emails corrected, people without an email, shared emails, teams. Click a row in the upload log to see an earlier upload’s report again.</p>
+
+    <h3 id="windows">Days, counters and times</h3>
+    <p>Each window is one counter on one day, with a start and an end time. A person can check in once per window. Changes apply to the very next scan.</p>
+    <ul>
+      <li><strong>Who can check in</strong>: usually the people registered for that event. On the quiz day, meals are set to “Registered for the quiz”. A sheet group such as “Quiz Category: Junior Quiz” lets in only that group.</li>
+      <li><strong>To keep a counter open longer</strong>, change its end time and press Save.</li>
+      <li><strong>Several counters for one meal?</strong> Keep one window and open the scanner on several phones. Two windows for the same meal at the same time would let someone eat twice.</li>
+      <li><strong>Tag line</strong>: a short line that shows on the attendee’s pass after a scan at that counter.</li>
+    </ul>
+
+    <h3 id="add">Someone registers at the counter</h3>
+    <p><a href="/admin#/add">Add person</a>: name, phone, college and registration type (the events tick themselves), then <em>Add and show the pass</em>. Let them scan the QR on screen with their phone camera to open their pass, or scan it with the Scanner to check them in at once. They are marked “Added by hand”. Pravesh warns you if someone with the same name, email or phone is already there.</p>
+
+    <h3 id="cancel">Cancelling a registration</h3>
+    <p>Open the person on <a href="/admin#/people">Registrants</a>, then <em>Cancel registration</em>. Their pass stops working and they leave every count and the pass emails. <em>Restore registration</em> undoes it.</p>
+
+    <h3 id="teams">Quiz teams</h3>
+    <p><a href="/admin#/teams">Teams</a> shows each team with its college and members, and who has checked in at the window you pick (the quiz registration by default). Click “Someone missing” to see only the teams that are not complete.</p>
+
+    <h3 id="email">Pass emails</h3>
+    <p>The Conference Mailer Google Sheet sends the passes from the organiser’s Google account, a batch every 10 minutes. <a href="/admin#/email">Email</a> shows how many have gone out, and who has no usable email. To send one person’s pass again, open them on Registrants and press <em>Send again</em>.</p>
+
+    <h3 id="lists">Lists and attendance</h3>
+    <p>On <a href="/admin#/people">Registrants</a>, the filters combine (college, registration type, batch, “Checked in at”, status). <em>Download list</em> gives the list as shown. For certificates, <a href="/admin#/data">Data</a> → <em>Attendance</em> gives one row per person with the time they checked in at each window.</p>
+
+    <h3 id="practice">Practising</h3>
+    <p><a href="/admin#/test">Test passes</a> work like real passes but never count. Press <em>Show QR</em> and scan it with the Scanner, or open the pass on a phone. Press <em>Reset all</em> when you are done.</p>
+
+    <h3 id="accounts">Logins</h3>
+    <p><a href="/admin#/accounts">Accounts</a>: an <em>admin</em> sees the Dashboard; a <em>volunteer</em> only the Scanner and Manual check-in. Reset a forgotten password there; the new one is shown once.</p>
+  </section>
+
+  <section id="scanner" class="vol">
+    <h2>Scanner volunteers</h2>
+    <ol class="steps">
+      <li>Open <strong>pravesh.quizcon.workers.dev/scan</strong> on your phone and log in.</li>
+      <li>Tap the coloured sign at the top and choose <strong>your counter</strong>. Check its name and colour before the first scan.</li>
+      <li>Tap <strong>Start scanning</strong>, allow the camera, and hold each pass inside the frame.</li>
+      <li>The whole screen answers:
+        <ul>
+          <li><span class="chip chip-ok">Green</span> let them in.</li>
+          <li><span class="chip chip-err">Red</span> don’t. It says why: already checked in (with the time), not registered for this, or registration cancelled. Send them to the help desk if they disagree.</li>
+          <li><span class="chip chip-warn">Amber</span> this counter is not open right now.</li>
+        </ul>
+      </li>
+      <li>QR won’t scan? Tap <strong>Registration code</strong> and type the number under their QR (like 0747), or paste their pass link. Check that the name that comes up is theirs.</li>
+      <li>Camera blocked? iPhone: Settings → Safari → Camera → Allow, then reload. Android Chrome: tap the icon left of the address → Permissions → Camera.</li>
+      <li>“No connection, retrying”: wait a moment. If it does not come back, send people to the help desk.</li>
+    </ol>
+    <p class="small">Tips: ask people to turn up their screen brightness. Stay on your counter; don’t switch counters in the middle of a queue.</p>
+  </section>
+
+  <section id="desk" class="vol">
+    <h2>Help desk</h2>
+    <ol class="steps">
+      <li>Before the event, open <strong>pravesh.quizcon.workers.dev/manual</strong> on the laptop <strong>while online</strong>, log in, and wait until everyone is downloaded.</li>
+      <li>Choose your counter at the top.</li>
+      <li>Type a name, phone number, email or registration code. Use ↑ ↓ to choose, <strong>Enter</strong> to check in.</li>
+      <li>Green, red and amber mean the same as on the scanner.</li>
+      <li>It works <strong>without internet</strong>: check-ins are saved on the laptop and sent when the network is back, or when you press <strong>Sync</strong>. Don’t clear the browser data while some are not sent yet.</li>
+      <li>Not on the list? An organiser adds them on the Dashboard (Add person). Press Sync to see them here.</li>
+      <li>“Not saved”: try again. If it keeps happening, use a normal (not private) browser window.</li>
+    </ol>
+  </section>
+
+  <section id="faq">
+    <h2>What to do if…</h2>
+    <input id="faq-q" type="search" placeholder="Type a word, like email, red, camera" aria-label="Search the answers" autocomplete="off">
+    <p id="faq-none" class="muted" hidden>Nothing matches. Try another word.</p>
+
+    <details><summary>Someone isn’t on the list</summary>
+      <p>Search for them on <a href="/admin#/people">Registrants</a> by name, phone or registration code first. If they really are missing, add them on <a href="/admin#/add">Add person</a>; they get a pass at once.</p></details>
+    <details><summary>Someone didn’t get their pass email</summary>
+      <p>Ask them to check spam and promotions. Then open them on <a href="/admin#/people">Registrants</a>: <em>Send again</em>, or <em>Show QR</em> to scan it from your screen, or <em>Copy link</em> to send on WhatsApp. If <a href="/admin#/email">Email</a> lists them as having no usable email, fix the email in the Excel and upload it again.</p></details>
+    <details><summary>The scanner shows red. Why?</summary>
+      <p>The red screen says why: already checked in (with the time and who scanned them), not registered for this counter, the meal is for quiz participants only on the quiz day, registration cancelled, or not one of our passes.</p></details>
+    <details><summary>The scanner was on the wrong counter</summary>
+      <p>Tap the sign and choose the right counter. People scanned at the wrong counter can be fixed by an organiser: open each person on Registrants and undo that check-in in their history.</p></details>
+    <details><summary>A counter needs to stay open longer</summary>
+      <p><a href="/admin#/windows">Windows</a>: change the end time and press Save. It applies to the next scan.</p></details>
+    <details><summary>Someone is registered twice</summary>
+      <p>Open the extra one on Registrants and press <em>Cancel registration</em>. Their second pass stops working.</p></details>
+    <details><summary>A cancelled person shows up</summary>
+      <p>The scanner and help desk say “Registration cancelled”. If it was a mistake, an organiser opens them on Registrants and presses <em>Restore registration</em>.</p></details>
+    <details><summary>The camera won’t open</summary>
+      <p>iPhone: Settings → Safari → Camera → Allow, then reload the page. Android Chrome: tap the icon left of the address → Permissions → Camera. If it still won’t, type registration codes, or use the help desk.</p></details>
+    <details><summary>There is no internet at a counter</summary>
+      <p>The scanner needs a connection for each scan. Try a phone on another network, or a hotspot. The help desk laptop keeps working without internet.</p></details>
+    <details><summary>The Excel changed</summary>
+      <p>Upload the whole file again on <a href="/admin#/import">Import</a>. New people are added and changed ones updated; nobody is removed.</p></details>
+    <details><summary>A team member is missing</summary>
+      <p><a href="/admin#/teams">Teams</a>, with the quiz registration chosen: click “Someone missing” to see which teams are not complete, and who.</p></details>
+    <details><summary>Someone was checked in by mistake</summary>
+      <p>Open them on Registrants and undo that check-in in their history. They can then check in again.</p></details>
+    <details><summary>What do the Overview numbers mean?</summary>
+      <p><em>Registered</em>: everyone from the Excel and added by hand, without cancelled people or test passes. <em>Checked in at least once</em>: people seen at any counter. Each window shows how many came out of how many can. <em>Just checked in</em>: the latest scans, test passes marked Test.</p></details>
+    <details><summary>A volunteer forgot their password</summary>
+      <p>An organiser resets it on <a href="/admin#/accounts">Accounts</a>; the new password is shown once.</p></details>
+    <details><summary>The daily request limit</summary>
+      <p>The free plan allows 1,00,000 requests a day, and this event uses well under half. If it is ever reached, switch to Workers Paid ($5 a month) in the Cloudflare dashboard; it lifts within minutes.</p></details>
+  </section>
+</main>
+<!--SCRIPT-->
+</body>
+</html>

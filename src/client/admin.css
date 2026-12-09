@@ -54,6 +54,7 @@ body.booting .layout { visibility: hidden; }
 }
 .sidenav a:hover { background: var(--ground); }
 .sidenav a[aria-current='page'] { border-left-color: var(--accent-ink); background: var(--accent-tint); font-weight: 700; }
+.sidenav a.nav-help { margin-top: 10px; border-top: 1px solid var(--rule); color: var(--ink-2); font-size: var(--t-sm); }
 .nav-count {
   min-width: 22px;
   padding: 0 6px;

@@ -1,6 +1,6 @@
 // Registrants: paginated list with search and event filter, and the per-person detail view.
 
-import { KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, regCode, toast, utcToIst, type Kind } from '../lib';
+import { KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, regCode, toast, utcToIst, type Kind, tips } from '../lib';
 import type {
   CheckinTag, Checkpoint, CheckpointsResponse, Day, HistoryItem, RegistrantDetail, RegistrantFacets, RegistrantPage, RegistrantStatus,
 } from '../../shared/api';
@@ -113,7 +113,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
   const atBox = h('span', { class: 'toolbar-facets' });
   const facetBox = h('span', { class: 'toolbar-facets' });
   const anyFilter = () => !!(q || event || college || status || source || at || sheet.size);
-  const csv = h('a', { class: 'btn btn-sm', href: '/api/admin/registrants.csv', download: '', title: 'This list with its filters, every page' }, 'Download list (CSV)');
+  const csv = h('a', { class: 'btn btn-sm csv-btn', href: '/api/admin/registrants.csv', download: '', title: 'This list with its filters, every page' }, 'Download list (CSV)');
   const clear = h('a', { href: '#/people', class: `small${anyFilter() ? '' : ' hidden'}` }, 'Clear filters');
   const count = h('span', { class: 'muted small', 'aria-live': 'polite' });
   const box = h('div', { class: 'panel' }, loading());
@@ -121,6 +121,10 @@ function list(root: HTMLElement, params: URLSearchParams) {
   mount(
     root,
     pageHead('Registrants', count, csv, h('a', { class: 'btn btn-sm', href: '#/add' }, 'Add person')),
+    tips('people', [
+      { id: 'college', text: 'Click a college to see everyone from it', target: '.p-college a' },
+      { id: 'csv', text: 'Filters combine; Download list gives you the list as shown', target: '.csv-btn' },
+    ], '/help#organisers'),
     h('div', { class: 'toolbar' }, h('div', { class: 'toolbar-search' }, search), filter, atBox, facetBox, statusSel, sourceSel, clear),
     box,
     pager,

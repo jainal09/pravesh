@@ -1,6 +1,6 @@
 // Windows: event days and their check-in windows (checkpoints), edited inline.
 
-import { KINDS, KIND_LABEL, admits, api, fmtDay, fmtTime, h, isMeal, mount, toast, todayIst, type Kind } from '../lib';
+import { KINDS, KIND_LABEL, admits, api, fmtDay, fmtTime, h, isMeal, mount, toast, todayIst, type Kind, tips } from '../lib';
 import type { Checkpoint, CheckpointInput, CheckpointsResponse, Day, RegistrantFacets, Stats, WindowStat } from '../../shared/api';
 import {
   checkpoints,
@@ -107,6 +107,10 @@ export const windows: View = (root) => {
   mount(
     root,
     pageHead('Windows'),
+    tips('windows', [
+      { id: 'who', text: '“Who can check in” decides who each window lets in', target: '.in-who' },
+      { id: 'tag', text: 'A tag line shows on the pass after a scan', target: '.in-tag' },
+    ], '/help#windows'),
     h('p', { class: 'lede' }, 'Event days and their check-in windows. Times are IST. ', h('strong', null, 'Changes take effect on the next scan.')),
     body,
     addForm,

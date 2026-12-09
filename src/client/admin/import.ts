@@ -2,7 +2,7 @@
 // The file is parsed in the browser; SheetJS loads only when a file is picked.
 // The same file is uploaded again and again as registrations come in, so every upload is a sync.
 
-import { KINDS, KIND_LABEL, api, h, mount, regCode, toast } from '../lib';
+import { KINDS, KIND_LABEL, api, h, mount, regCode, toast, tips } from '../lib';
 import type { ColumnMapping, FieldKey, PersonRow, UploadDetail, UploadLog, UploadReport } from '../../shared/api';
 import {
   FIELD_KEYS,
@@ -102,6 +102,10 @@ export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
   mount(
     root,
     pageHead('Import registrations'),
+    tips('import', [
+      { id: 'whole', text: 'Upload the whole Excel every time; nobody is ever removed' },
+      { id: 'check', text: 'Before importing, open the lists under step 3 and check them' },
+    ], '/help#import'),
     step1,
     step2,
     step3,

@@ -3,7 +3,7 @@
 // categories (Registration Type, Quiz Category, Batch), and the saved column mapping turns those
 // into events exactly as an upload would.
 
-import { ApiError, KINDS, KIND_BIT, KIND_LABEL, api, h, mount, regCode, toast, type Kind } from '../lib';
+import { ApiError, KINDS, KIND_BIT, KIND_LABEL, api, h, mount, regCode, toast, type Kind, tips } from '../lib';
 import type { AddedPerson, ColumnMapping, PersonMatch, RegistrantFacets } from '../../shared/api';
 import { cellFlag } from './mapping';
 import { qrSvg } from './people';
@@ -17,6 +17,7 @@ export const addPerson: View = (root) => {
     root,
     h('p', null, h('a', { href: '#/people' }, '← Registrants')),
     pageHead('Add a person'),
+    tips('add', [{ id: 'type', text: 'Pick the registration type and the events tick themselves', target: '.form-grid select' }], '/help#add'),
     h(
       'p',
       { class: 'lede' },

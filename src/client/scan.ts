@@ -3,8 +3,7 @@
 import './base.css';
 import './scan.css';
 import {
-  $, api, ApiError, deviceId, fmtDay, fmtTime, h, isMeal, KIND_LABEL, KIND_LETTER, mount, resultLine, showResult, sound, toast,
-  idFromCode, regCode, themeSwitch, todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone,
+  $, api, ApiError, deviceId, fmtDay, fmtTime, h, isMeal, KIND_LABEL, KIND_LETTER, mount, resultLine, showResult, sound, toast, idFromCode, regCode, themeSwitch, todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone, tips,
 } from './lib';
 import type { Checkpoint, CheckpointsResponse, Day, Me, ScanRequest, ScanResponse } from '../shared/api';
 import { Camera, CameraError, hasNativeQr, loadJsqr, type CameraProblem } from './scan/camera';
@@ -200,6 +199,7 @@ function showStart(hint?: string) {
       ? h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block pn-go', onclick: start }, 'Start scanning')
       : h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block pn-go', onclick: changeCheckpoint }, 'Choose your counter'),
     h('p', { class: 'pn-hint' }, hint ?? 'Opens the rear camera. Hold each pass inside the frame.'),
+    h('a', { class: 'pn-help', href: '/help#scanner' }, 'How to use the scanner'),
   );
 }
 
@@ -575,6 +575,12 @@ async function init() {
 }
 
 $('#cp').addEventListener('click', changeCheckpoint);
+// First-time tips, under the counter sign.
+const tipRow = tips('scan', [
+  { id: 'counter', text: 'Tap the coloured sign to choose your counter', target: '#cp' },
+  { id: 'code', text: 'QR won’t scan? Type the registration code', target: '#code' },
+], '/help#scanner');
+if (tipRow) $('#cp').after(tipRow);
 $('#code').addEventListener('click', openCode);
 document.addEventListener('pointerdown', () => sound.unlock(), { passive: true });
 addEventListener('offline', () => conn(null));

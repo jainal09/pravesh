@@ -1,6 +1,6 @@
 // Overview: totals, registrations per event, per-window progress, recent check-ins, usage.
 
-import { KINDS, KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, todayIst, type Kind } from '../lib';
+import { KINDS, KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, todayIst, type Kind, tips } from '../lib';
 import type { Day, RecentCheckin, Stats, Usage, WindowStat } from '../../shared/api';
 import { app, bar, bullet, checkpoints, failed, loading, nf, pageHead, pct, run, when, type View } from './ui';
 import { dayOf, perDay } from './perday';
@@ -15,7 +15,15 @@ export const overview: View = (root) => {
   const updated = h('span', { class: 'small muted', 'aria-live': 'polite' });
   const refresh = h('button', { class: 'btn btn-sm', type: 'button', onclick: () => run(refresh, load) }, 'Refresh');
   const body = h('div', { class: 'stack' }, loading());
-  mount(root, pageHead('Overview', updated, refresh), body);
+  mount(
+    root,
+    pageHead('Overview', updated, refresh),
+    tips('overview', [
+      { id: 'guide', text: 'New here? Start with the guide', href: '/help' },
+      { id: 'windows', text: 'Set the event days and counter times', href: '#/windows' },
+    ], '/help#organisers'),
+    body,
+  );
 
   async function load() {
     const [stats, cps] = await Promise.all([

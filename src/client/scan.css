@@ -283,3 +283,8 @@ body.scan {
 .code-hint { margin: 6px 0 0; }
 .code-err { min-height: 1.4em; margin: 6px 0; color: var(--err-ink); font-size: var(--t-sm); font-weight: 600; }
 .code-form .row .btn { flex: 1; }
+
+/* First-time tips under the sign, on the black strip */
+.scan > .tips { flex: none; margin: 0; padding: 8px 12px; background: #000; }
+.scan > .tips .tip-help { color: #fff; }
+.pn-help { color: #fff; font-size: var(--t-sm); text-align: center; }

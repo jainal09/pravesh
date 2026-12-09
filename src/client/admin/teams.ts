@@ -1,7 +1,7 @@
 // Teams: each quiz team and how many of its members have checked in at one window (usually the
 // quiz registration), so the desk can see which teams are complete and chase the rest.
 
-import { api, fmtTime, h, mount, type Kind } from '../lib';
+import { api, fmtTime, h, mount, type Kind, tips } from '../lib';
 import type { Team } from '../../shared/api';
 import { checkpoints, failed, loading, nf, pageHead, plural, type View } from './ui';
 
@@ -15,7 +15,7 @@ export const teams: View = (root, ctx) => {
 
   const count = h('span', { class: 'muted small', 'aria-live': 'polite' });
   const search = h('input', { type: 'search', placeholder: 'Search team, college or name', value: q, 'aria-label': 'Search teams', autocomplete: 'off' });
-  const windowSel = h('select', { 'aria-label': 'Checked in at', title: 'Checked in at' });
+  const windowSel = h('select', { id: 'teams-at', 'aria-label': 'Checked in at', title: 'Checked in at' });
   const showSel = h(
     'select',
     { 'aria-label': 'Show' },
@@ -28,6 +28,7 @@ export const teams: View = (root, ctx) => {
   mount(
     root,
     pageHead('Teams', count),
+    tips('teams', [{ id: 'window', text: 'Pick a window to see who of each team has checked in', target: '#teams-at' }], '/help#teams'),
     h('p', { class: 'lede' }, 'Quiz teams from the registration sheet, and who of each team has checked in at the window you pick, usually the quiz registration.'),
     h('div', { class: 'toolbar' }, h('div', { class: 'toolbar-search' }, search), windowSel, showSel),
     figures,

@@ -235,6 +235,81 @@ export function themeSwitch(btn: HTMLElement) {
   show();
 }
 
+// ---------- Tips ----------
+// A few chips on a page the first time someone opens it: "Click a college to see everyone from it".
+// Clicking one points at what it talks about; ✕ hides it on this device. The guide is at /help.
+
+export interface Tip {
+  id: string; // unique within the page
+  text: string;
+  target?: string; // CSS selector of what the tip is about: clicking scrolls to it and makes it blink
+  href?: string; // or a page to go to
+}
+
+const TIPS_KEY = 'pv_tips';
+
+export function dismissedTips(): Set<string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(TIPS_KEY) || '[]') as unknown;
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function dismissTip(key: string) {
+  const s = dismissedTips();
+  s.add(key);
+  try {
+    localStorage.setItem(TIPS_KEY, JSON.stringify([...s]));
+  } catch {
+    /* storage blocked: it comes back next time */
+  }
+}
+
+/** Which tips of a page are still to show (by "page.id"). */
+export const openTips = (page: string, list: Tip[], dismissed: Set<string>) => list.filter((t) => !dismissed.has(`${page}.${t.id}`));
+
+/** Scroll to an element and make it blink, so a tip shows what it means. */
+function point(selector: string) {
+  const el = document.querySelector<HTMLElement>(selector);
+  if (!el) return;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+  el.classList.remove('tip-flash');
+  void el.offsetWidth; // restart the blink
+  el.classList.add('tip-flash');
+  setTimeout(() => el.classList.remove('tip-flash'), 1600);
+  if (el.matches('a[href], button, input, select, textarea')) el.focus({ preventScroll: true });
+}
+
+/** The tips row for a page, or null once they are all hidden. `help` is the guide section for this page. */
+export function tips(page: string, list: Tip[], help = '/help'): HTMLElement | null {
+  const open = openTips(page, list, dismissedTips());
+  if (!open.length) return null;
+  const row = h('div', { class: 'tips', role: 'note', 'aria-label': 'Tips' });
+  for (const t of open) {
+    const go = t.target || t.href
+      ? h('button', { type: 'button', class: 'tip-go', title: t.href ? 'Go there' : 'Show me' }, t.text)
+      : h('span', { class: 'tip-go' }, t.text);
+    if (t.target || t.href) go.addEventListener('click', () => (t.href ? (location.href = t.href) : point(t.target!)));
+    const chip = h('span', { class: 'tip' }, go);
+    chip.append(
+      h('button', {
+        type: 'button', class: 'tip-x', title: 'Hide this tip', 'aria-label': `Hide this tip: ${t.text}`,
+        onclick: () => {
+          dismissTip(`${page}.${t.id}`);
+          chip.remove();
+          if (!row.querySelector('.tip')) row.remove();
+        },
+      }, '✕'),
+    );
+    row.append(chip);
+  }
+  row.append(h('a', { class: 'tip-help', href: help }, 'Help'));
+  return row;
+}
+
 // ---------- Formatting ----------
 
 /** "just now", "2 min ago", "1 h ago". */

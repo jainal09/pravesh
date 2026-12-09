@@ -1,7 +1,7 @@
 // Test passes: practice people for showing the scanner, the help desk and the pass, and for
 // training volunteers. They work like real passes but are left out of every count, email and export.
 
-import { KINDS, KIND_BIT, KIND_LABEL, api, h, isMeal, mount, toast } from '../lib';
+import { KINDS, KIND_BIT, KIND_LABEL, api, h, isMeal, mount, toast, tips } from '../lib';
 import type { TestPerson } from '../../shared/api';
 import { checkinTags, qrSvg } from './people';
 import { confirmDialog, copyWithToast, failed, kindChips, loading, nf, openDialog, pageHead, run, type View } from './ui';
@@ -57,6 +57,7 @@ export const testPasses: View = (root) => {
   mount(
     root,
     pageHead('Test passes', resetAll),
+    tips('test', [{ id: 'qr', text: 'Show QR, then scan it with the Scanner to practise', target: 'table.tests button' }], '/help#practice'),
     h(
       'p',
       { class: 'lede' },

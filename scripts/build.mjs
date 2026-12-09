@@ -24,7 +24,7 @@ const genDir = process.env.PV_OUT ? join(outRoot, 'generated') : join(root, 'src
 const pagesDir = join(root, 'src/pages');
 const clientDir = join(root, 'src/client');
 
-const BUDGET = { pass: 30 * 1024, scan: 60 * 1024, manual: 80 * 1024 };
+const BUDGET = { pass: 30 * 1024, scan: 60 * 1024, manual: 80 * 1024, help: 25 * 1024 };
 const target = ['es2020', 'safari14.1', 'chrome90', 'firefox90'];
 
 const logoSvg = readFileSync(join(pagesDir, 'static/logo.svg'), 'utf8').trim();

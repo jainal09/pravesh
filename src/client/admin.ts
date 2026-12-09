@@ -48,6 +48,7 @@ function buildNav() {
         s.key === 'duplicates' ? h('span', { class: 'nav-count hidden', id: 'nav-flagged' }) : null,
       ),
     ),
+    h('a', { href: '/help', class: 'nav-help', target: '_blank', rel: 'noopener' }, h('span', null, 'Help & guide ↗')),
   );
 }
 

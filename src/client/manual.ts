@@ -5,8 +5,7 @@ import './base.css';
 import './manual.css';
 import type { Checkpoint, ManualItem, Me } from '../shared/api';
 import {
-  ApiError, KIND_LETTER, activeCheckpoint, api, startingCheckpoint, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime,
-  regCode, resultLine, showResult, sound, themeSwitch, todayIst, toast, utcToIst, uuid, type ResultView,
+  ApiError, KIND_LETTER, activeCheckpoint, api, startingCheckpoint, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime, regCode, resultLine, showResult, sound, themeSwitch, todayIst, toast, utcToIst, uuid, type ResultView, tips,
 } from './lib';
 import { loadAll, openDb, putMeta, serial, write } from './manual/db';
 import {
@@ -232,9 +231,13 @@ function buildMain() {
     main,
     h('div', { class: 'work' },
       els.cp,
+      tips('desk', [
+        { id: 'search', text: 'Type a name, phone or code, then press Enter', target: '#q' },
+        { id: 'offline', text: 'Works without internet; press Sync when it’s back', target: '#syncbtn' },
+      ], '/help#desk'),
       h('div', { class: 'q' }, qIcon, q),
       h('p', { class: 'q-hint' }, h('kbd', null, '↑'), h('kbd', null, '↓'), ' choose ', h('kbd', null, 'Enter'), ' check in ',
-        h('kbd', null, 'Esc'), ' clear'),
+        h('kbd', null, 'Esc'), ' clear', h('span', { class: 'spacer' }), h('a', { href: '/help#desk' }, 'Help')),
       els.res),
     h('aside', { class: 'side' },
       h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Recent at this desk')), els.desk),

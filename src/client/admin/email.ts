@@ -1,6 +1,6 @@
 // Email: status of the Conference Mailer sheet, and CSV batches for a mail merge as the fallback.
 
-import { api, h, mount, relTime, toast } from '../lib';
+import { api, h, mount, relTime, toast, tips } from '../lib';
 import type { EmailBatch, EmailSummary, MailerStatus } from '../../shared/api';
 import { confirmDialog, download, failed, loading, nf, pageHead, plural, run, stamp, type View } from './ui';
 
@@ -13,9 +13,10 @@ export const email: View = (root) => {
   mount(
     root,
     pageHead('Email'),
+    tips('email', [{ id: 'mailer', text: 'Pass emails go out from the Conference Mailer sheet', target: '#mailer' }], '/help#email'),
     h('p', { class: 'lede' }, 'Pass links go out from the organiser’s own Google account through the Conference Mailer sheet. If the sheet cannot be used, export a CSV for a mail merge instead.'),
     summary,
-    h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Conference Mailer sheet')), mailer),
+    h('section', { class: 'panel', id: 'mailer' }, h('div', { class: 'panel-head' }, h('h2', null, 'Conference Mailer sheet')), mailer),
     h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Fallback: CSV mail merge')), csvTools, batches),
     h('div', { class: 'two-col' }, h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Suggested email text')), template), howTo()),
   );

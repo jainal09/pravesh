@@ -192,3 +192,6 @@ li.desk-empty { display: block; color: var(--muted); padding: 14px; }
   .pr .chip { grid-column: 1; grid-row: 2; justify-self: start; }
   .pr-go { grid-column: 2; grid-row: 1 / span 2; }
 }
+
+.work > .tips { margin: 10px 0 0; }
+.q-hint .spacer { flex: 1; }
