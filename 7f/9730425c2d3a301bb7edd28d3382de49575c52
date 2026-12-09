@@ -1,0 +1,44 @@
+migrations/0010_teams.sql
+  s_c9f4a9039a87dd::t_4e66de8cee135b 1-3
+src/client/admin/import.ts
+  s_c9f4a9039a87dd::t_a6ef927085bf94 16,31-32,131-137,177,234,254-256,277-286,654-663
+test/worker/filters.test.ts
+  s_c9f4a9039a87dd::t_40fbf3303bba76 3,76-99
+  s_c9f4a9039a87dd::t_c91e5b78fa02bc 100-101
+src/client/admin/teams.ts
+  s_c9f4a9039a87dd::t_8041400c809f91 1-155
+src/client/admin.ts
+  s_c9f4a9039a87dd::t_a6ef927085bf94 22
+src/shared/api.ts
+  s_c9f4a9039a87dd::t_4e66de8cee135b 197-201,238,263,266-267,269,286,295,300-301
+src/worker/admin/people.ts
+  s_c9f4a9039a87dd::t_67957227ded7b5 6,175-201,304,371
+src/client/admin/mapping.ts
+  s_c9f4a9039a87dd::t_07419778bbc864 9,18,300-304,357,381,386-389,402-405,419,434,460-461,467-514,531,533,542,551,559,618,631,635-638,646,686,741-742
+  s_c9f4a9039a87dd::t_76116189f20637 711-712
+src/worker/admin/upload.ts
+  s_c9f4a9039a87dd::t_67957227ded7b5 36-38,55-58,83-84,133,137-138,174,180,185
+src/client/admin.css
+  s_c9f4a9039a87dd::t_8041400c809f91 436-448
+test/unit/mapping.test.ts
+  s_c9f4a9039a87dd::t_40fbf3303bba76 9,11,517-567
+  s_c9f4a9039a87dd::t_08a56e347a49f8 568
+src/client/admin/people.ts
+  s_c9f4a9039a87dd::t_a6ef927085bf94 378
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7f9730425c2d3a301bb7edd28d3382de49575c52",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
