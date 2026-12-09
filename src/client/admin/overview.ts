@@ -3,6 +3,7 @@
 import { KINDS, KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, todayIst, type Kind } from '../lib';
 import type { Day, RecentCheckin, Stats, Usage, WindowStat } from '../../shared/api';
 import { app, bar, bullet, checkpoints, failed, loading, nf, pageHead, pct, run, when, type View } from './ui';
+import { dayOf, perDay } from './perday';
 
 const POLL_MS = 60_000;
 const DAILY_LIMIT = 100_000;
@@ -49,7 +50,7 @@ export const overview: View = (root) => {
 
 function render(s: Stats, days: Map<number, Day>) {
   return [
-    totals(s),
+    totals(s, days),
     notices(s, days),
     h(
       'div',
@@ -69,7 +70,7 @@ function fig(n: number | string, label: string, sub?: Node | string | null) {
   return h('div', { class: 'fig' }, h('div', { class: 'fig-n digits' }, typeof n === 'number' ? nf(n) : n), h('div', { class: 'fig-l' }, label), sub ? h('div', { class: 'fig-sub' }, sub) : null);
 }
 
-function totals(s: Stats) {
+function totals(s: Stats, days: Map<number, Day>) {
   const notEmailed = s.total - s.emailed;
   const never = Math.max(0, s.total - s.checkedInPeople);
   return h(
@@ -99,16 +100,15 @@ function totals(s: Stats) {
           h('div', { class: 'fig-l' }, bullet(k), KIND_LABEL[k]),
           h('div', { class: `fig-n digits${s.total && !(s.registered?.[k] ?? 0) ? ' warn-text' : ''}` }, nf(s.registered?.[k] ?? 0)),
           h('div', { class: 'fig-sub' }, s.total ? `${pct(s.registered?.[k] ?? 0, s.total)}% of everyone` : ''),
+          s.total ? dayLine(perDay(s, k, days)) : null,
         ),
       ),
     ),
   );
 }
 
-const dayOf = (w: Pick<WindowStat, 'dayId' | 'date'>, days: Map<number, Day>) => {
-  const d = days.get(w.dayId);
-  return d ? d.label : fmtDay(w.date);
-};
+const dayLine = (text: string | null) => (text ? h('div', { class: 'fig-days', title: 'Expected at this counter each day' }, text) : null);
+
 
 function notices(s: Stats, days: Map<number, Day>) {
   const out: Node[] = [];

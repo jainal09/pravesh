@@ -113,6 +113,7 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--accent-i
 .fig-n { font-size: 40px; line-height: 1.1; }
 .fig-l { font-size: var(--t-sm); color: var(--ink-2); }
 .fig-sub { font-size: var(--t-sm); color: var(--ink-2); }
+.fig-days { margin-top: 4px; font-size: var(--t-sm); font-weight: 600; color: var(--ink); }
 .fig-sub a { font-weight: 650; }
 /* Registered per event: the same strip, each event in its colour */
 .figures-sub { margin-top: 16px; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 0; }
