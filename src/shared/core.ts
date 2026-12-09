@@ -129,6 +129,26 @@ export function resultLine(r: ResultCode, kind: Kind, label: string, more: Resul
   }
 }
 
+/**
+ * The counter a scanner phone or desk laptop starts on, or undefined to make the volunteer choose.
+ * It never guesses between counters open together (registration and breakfast at 07:45): checking
+ * people in at the wrong counter marks them as having had that meal. So it takes the device's last
+ * choice if that is open, else the only open window, else (before anything opens) the only window
+ * that opens next.
+ */
+export function startingCheckpoint<T extends CheckpointLite>(list: T[], now: number, lastId?: number): T | undefined {
+  const open = list.filter((c) => c.start <= now && now < c.end);
+  const last = list.find((c) => c.id === lastId);
+  if (last && open.includes(last)) return last;
+  if (open.length) return open.length === 1 ? open[0] : undefined;
+  if (last && last.end > now) return last;
+  const upcoming = list.filter((c) => c.start > now);
+  const first = Math.min(...upcoming.map((c) => c.start));
+  const next = upcoming.filter((c) => c.start === first);
+  if (next.length) return next.length === 1 ? next[0] : undefined;
+  return last;
+}
+
 /** Pick the checkpoint whose window contains `now`; prefer `preferId` if it is open. */
 export function activeCheckpoint<T extends CheckpointLite>(list: T[], now: number, preferId?: number): T | undefined {
   const open = list.filter((c) => c.start <= now && now < c.end);

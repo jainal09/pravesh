@@ -5,7 +5,7 @@ import './base.css';
 import './manual.css';
 import type { Checkpoint, ManualItem, Me } from '../shared/api';
 import {
-  ApiError, KIND_LETTER, activeCheckpoint, api, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime,
+  ApiError, KIND_LETTER, activeCheckpoint, api, startingCheckpoint, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime,
   regCode, resultLine, showResult, sound, themeSwitch, todayIst, toast, utcToIst, uuid, type ResultView,
 } from './lib';
 import { loadAll, openDb, putMeta, serial, write } from './manual/db';
@@ -92,12 +92,8 @@ function pickCp(): Checkpoint | undefined {
   if (!list.length) return undefined;
   const remembered = Number(localStorage.getItem(CP_KEY)) || undefined;
   const now = sync.clock();
-  return (
-    activeCheckpoint(list, now, remembered) ??
-    list.find((c) => c.id === remembered) ??
-    list.find((c) => c.start > now) ??
-    list[list.length - 1]
-  );
+  // undefined when several counters are open and this laptop has not chosen: ask, never guess.
+  return startingCheckpoint(list, now, remembered);
 }
 
 function toLogin() {
@@ -281,7 +277,7 @@ function renderCp() {
     for (const c of list) groups.set(c.dayId, [...(groups.get(c.dayId) ?? []), c]);
     mount(
       els.cpSel,
-      list.length ? null : h('option', { value: '0' }, 'No counters yet'),
+      h('option', { value: '0', disabled: list.length > 0 }, list.length ? 'Choose your counter' : 'No counters yet'),
       [...groups.values()].map((cs) =>
         h('optgroup', { label: dayText(cs[0]) },
           cs.map((c) => h('option', { value: String(c.id) }, `${c.label}, ${fmtTime(c.start)}–${fmtTime(c.end)}`)))),
@@ -291,6 +287,15 @@ function renderCp() {
   els.cpSel.disabled = !list.length;
 
   const cp = current();
+  if (!cp && list.length) {
+    cpKey = '';
+    els.cp.className = 'cp cp-none';
+    mount(els.cpBody,
+      h('div', { class: 'cp-kicker' }, 'Checking in for'),
+      h('div', { class: 'cp-label' }, 'Choose your counter'),
+      h('div', { class: 'cp-meta' }, 'More than one counter is open now. Pick yours in the list, so nobody is checked in at the wrong one.'));
+    return;
+  }
   if (!cp) {
     cpKey = '';
     els.cp.className = 'cp cp-none';
