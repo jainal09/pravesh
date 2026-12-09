@@ -268,7 +268,7 @@ function usage(u: Usage) {
     h(
       'div',
       { class: 'panel-body usage' },
-      h('div', { class: 'usage-total' }, h('span', { class: 'num usage-n' }, nf(u.req)), h('span', { class: 'muted' }, ` of ${nf(DAILY_LIMIT)} Worker requests (${p}%)`)),
+      h('div', { class: 'usage-total' }, h('span', { class: 'num usage-n' }, nf(u.req)), h('span', { class: 'muted' }, ` of ${nf(DAILY_LIMIT)} requests allowed per day (${p}%)`)),
       bar(u.req, DAILY_LIMIT, tone),
       h(
         'dl',
@@ -280,8 +280,8 @@ function usage(u: Usage) {
           ['Manual syncs', u.sync],
         ].map(([k, v]) => h('div', null, h('dt', null, k as string), h('dd', { class: 'num' }, nf(v as number)))),
       ),
-      h('p', { class: 'small muted' }, 'Approximate. Resets at 05:30 IST.'),
-      h('p', { class: 'small' }, h('strong', null, 'If the limit is hit: '), 'Upgrade to Workers Paid ($5/month) in the Cloudflare dashboard; limits lift within minutes.'),
+      h('p', { class: 'small muted' }, 'The free plan allows this many every day; the count starts again at 05:30 IST. Page files like the logo do not count. Approximate.'),
+      h('p', { class: 'small' }, h('strong', null, 'If the limit is hit: '), 'switch to Workers Paid ($5 a month) in the Cloudflare dashboard. The limit lifts within minutes.'),
     ),
   );
 }
