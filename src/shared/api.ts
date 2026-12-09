@@ -369,6 +369,10 @@ export interface MailerPending { eventName: string; remaining: number /* not yet
 // GET  /api/admin/export/registrations.csv
 // GET  /api/admin/export/checkins.csv     (check-ins and rejected attempts)
 // POST /api/admin/purge { confirm: 'DELETE' } -> { ok }   deletes all personal data, keeps accounts and windows
+// GET  /api/admin/changes[?before=id] -> ChangesPage   who changed which setting, newest first, 50 at a time
+export interface Change { id: number; at: number; by: string; what: string }
+export interface ChangesPage { changes: Change[]; more: boolean }
+
 // GET  /api/admin/settings -> Settings;  PUT /api/admin/settings Settings -> Settings
 export interface Settings { eventName: string }
 

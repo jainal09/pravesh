@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import type { Account, Role } from '../../shared/api';
 import { hashPassword, iterationsFor } from '../auth';
-import { idParam, isUniqueError, readJson } from '../db';
+import { idParam, isUniqueError, logChange, readJson } from '../db';
 import { HttpError, newPassword } from '../util';
 
 const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,31}$/;
@@ -42,6 +42,7 @@ accounts.post('/accounts', async (c) => {
       `INSERT INTO admins (username, pass_hash, salt, iterations, role, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
        RETURNING id, username, role, disabled, created_at, 0 AS sessions`,
     ).bind(username, h.pass_hash, h.salt, h.iterations, role, Date.now()).first();
+    await logChange(c.env.DB, c.get('user').username, `Added account ${username} (${role})`);
     return c.json({ account: toAccount(row!), password });
   } catch (e) {
     if (isUniqueError(e)) throw new HttpError(409, 'That username is taken.');
@@ -54,13 +55,15 @@ accounts.post('/accounts/:id/reset', async (c) => {
   const db = c.env.DB;
   const password = newPassword();
   const h = await hashPassword(password, iterationsFor(c.env));
-  const [upd] = await db.batch([
+  const [upd, , , who] = await db.batch([
     db.prepare('UPDATE admins SET pass_hash = ?2, salt = ?3, iterations = ?4 WHERE id = ?1').bind(id, h.pass_hash, h.salt, h.iterations),
     // Old sessions end (except the one doing the reset) and a login lockout is lifted.
     db.prepare('DELETE FROM sessions WHERE admin_id = ?1 AND id != ?2').bind(id, c.get('user').sessionId),
     db.prepare("DELETE FROM login_attempts WHERE key = 'u:' || (SELECT username FROM admins WHERE id = ?1)").bind(id),
+    db.prepare('SELECT username FROM admins WHERE id = ?1').bind(id),
   ]);
   if (!upd.meta.changes) throw new HttpError(404, 'Account not found.');
+  await logChange(db, c.get('user').username, `New password for ${(who.results[0] as { username: string }).username}`);
   return c.json({ password });
 });
 
@@ -76,19 +79,33 @@ accounts.put('/accounts/:id', async (c) => {
   }
   const db = c.env.DB;
   const now = Date.now();
-  const [upd, , row] = await db.batch([
+  const [before, upd, , row] = await db.batch([
+    db.prepare('SELECT role, disabled FROM admins WHERE id = ?1').bind(id),
     db.prepare('UPDATE admins SET role = COALESCE(?2, role), disabled = COALESCE(?3, disabled) WHERE id = ?1')
       .bind(id, role, disabled === null ? null : disabled ? 1 : 0),
     db.prepare('DELETE FROM sessions WHERE admin_id = ?1 AND ?2 = 1').bind(id, disabled ? 1 : 0),
     db.prepare(`${ACCOUNT_SQL} WHERE a.id = ?2`).bind(now, id),
   ]);
   if (!upd.meta.changes) throw new HttpError(404, 'Account not found.');
-  return c.json({ account: toAccount(row.results[0] as Record<string, unknown>) });
+  const account = toAccount(row.results[0] as Record<string, unknown>);
+  const was = before.results[0] as { role: Role; disabled: number };
+  const parts = [
+    was.role !== account.role ? `now ${account.role} (was ${was.role})` : '',
+    !!was.disabled !== account.disabled ? (account.disabled ? 'disabled' : 'enabled again') : '',
+  ].filter(Boolean);
+  if (parts.length) await logChange(db, me.username, `Account ${account.username}: ${parts.join(', ')}`);
+  return c.json({ account });
 });
 
 accounts.post('/accounts/:id/logout-all', async (c) => {
   const id = idParam(c.req.param('id'));
-  await c.env.DB.prepare('DELETE FROM sessions WHERE admin_id = ?1').bind(id).run();
+  const db = c.env.DB;
+  const [who] = await db.batch([
+    db.prepare('SELECT username FROM admins WHERE id = ?1').bind(id),
+    db.prepare('DELETE FROM sessions WHERE admin_id = ?1').bind(id),
+  ]);
+  const name = (who.results[0] as { username: string } | undefined)?.username;
+  if (name) await logChange(db, c.get('user').username, `Logged ${name} out on every device`);
   return c.json({ ok: true });
 });
 
@@ -96,11 +113,14 @@ accounts.delete('/accounts/:id', async (c) => {
   const id = idParam(c.req.param('id'));
   if (id === c.get('user').id) throw new HttpError(400, 'You cannot delete your own account.');
   const db = c.env.DB;
-  const [, del] = await db.batch([
+  const [who, , del] = await db.batch([
+    db.prepare('SELECT username, role FROM admins WHERE id = ?1').bind(id),
     db.prepare('DELETE FROM sessions WHERE admin_id = ?1').bind(id),
     db.prepare('DELETE FROM admins WHERE id = ?1').bind(id),
   ]);
   if (!del.meta.changes) throw new HttpError(404, 'Account not found.');
+  const gone = who.results[0] as { username: string; role: string };
+  await logChange(db, c.get('user').username, `Deleted account ${gone.username} (${gone.role})`);
   return c.json({ ok: true });
 });
 

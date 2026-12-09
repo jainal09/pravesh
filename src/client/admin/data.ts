@@ -1,8 +1,8 @@
 // Data: CSV exports, settings, and the purge after the event.
 
 import { api, h, mount, toast } from '../lib';
-import type { Settings } from '../../shared/api';
-import { app, confirmDialog, failed, loading, pageHead, run, type View } from './ui';
+import type { ChangesPage, Settings } from '../../shared/api';
+import { app, confirmDialog, failed, loading, pageHead, run, stamp, type View } from './ui';
 
 export const data: View = (root) => {
   const settingsBox = h('div', { class: 'panel-body' }, loading());
@@ -35,6 +35,7 @@ export const data: View = (root) => {
       ),
     ),
     h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Settings')), settingsBox),
+    changes(),
     danger(),
   );
 
@@ -79,6 +80,51 @@ export const data: View = (root) => {
   void loadSettings();
   return undefined;
 };
+
+/** Who changed which setting: windows, days, accounts, the practice clock, test passes, people. */
+function changes() {
+  const body = h('tbody');
+  const table = h(
+    'table',
+    { class: 'stack-sm changes' },
+    h('thead', null, h('tr', null, h('th', null, 'When'), h('th', null, 'Who'), h('th', null, 'What changed'))),
+    body,
+  );
+  const more = h('button', { class: 'btn', type: 'button' }, 'Show older');
+  const moreRow = h('div', { class: 'panel-body', hidden: true }, more);
+  const box = h('div', { class: 'table-wrap' }, loading());
+  let before = 0;
+  async function load() {
+    const r = await api<ChangesPage>(`/api/admin/changes${before ? `?before=${before}` : ''}`);
+    if (!before && !r.changes.length) return void mount(box, h('p', { class: 'muted panel-body' }, 'Nothing changed yet. Changes to windows, accounts, test passes and people show here.'));
+    if (!before) mount(box, table);
+    for (const x of r.changes) {
+      body.append(h('tr', null, h('td', { class: 'nowrap tnum' }, stamp(x.at)), h('td', null, x.by), h('td', null, x.what)));
+    }
+    before = r.changes.at(-1)?.id ?? before;
+    moreRow.hidden = !r.more;
+  }
+  more.onclick = () => void run(more, load);
+  load().catch((e) => mount(box, failed(e, () => void load())));
+  return h(
+    'section',
+    { class: 'panel' },
+    h('div', { class: 'panel-head' }, h('h2', null, 'Changes')),
+    h(
+      'div',
+      { class: 'panel-body' },
+      h(
+        'p',
+        { class: 'small muted' },
+        'Who changed what, newest first: windows and days, accounts, the practice clock, test passes, and people added by hand, cancelled or restored. Check-ins are on each person’s page; uploads are in the ',
+        h('a', { href: '#/import' }, 'upload log'),
+        '.',
+      ),
+    ),
+    box,
+    moreRow,
+  );
+}
 
 function danger() {
   const confirmInput = h('input', { type: 'text', autocomplete: 'off', spellcheck: false, 'aria-label': 'Type DELETE to confirm', placeholder: 'DELETE' });

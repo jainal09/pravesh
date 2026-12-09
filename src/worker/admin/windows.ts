@@ -3,8 +3,8 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import type { Checkpoint, Day } from '../../shared/api';
-import { KIND_LABEL, fmtDay, istToUtc, isKind, type Kind } from '../../shared/core';
-import { idParam, isUniqueError, readJson, str, toCheckpoint, toDay, type CheckpointDbRow } from '../db';
+import { KIND_LABEL, fmtDay, fmtTime, istToUtc, isKind, type Kind } from '../../shared/core';
+import { WINDOW_NAME_SQL, idParam, isUniqueError, logChange, readJson, str, toCheckpoint, toDay, type CheckpointDbRow } from '../db';
 import { HttpError } from '../util';
 import { FOR_COUNT_SQL } from './upload';
 
@@ -32,6 +32,7 @@ windows.post('/days', async (c) => {
     const row = await c.env.DB.prepare('INSERT INTO event_days (date, label) VALUES (?1, ?2) RETURNING id, date, label')
       .bind(date, label)
       .first();
+    await logChange(c.env.DB, c.get('user').username, `Added day ${label} (${fmtDay(date)})`);
     return c.json<Day>(toDay(row!));
   } catch (e) {
     if (isUniqueError(e)) throw new HttpError(409, 'That day already exists.');
@@ -43,8 +44,15 @@ windows.put('/days/:id', async (c) => {
   const id = idParam(c.req.param('id'));
   const label = str((await readJson(c.req)).label, 60);
   if (!label) throw new HttpError(400, 'Give the day a label.');
-  const row = await c.env.DB.prepare('UPDATE event_days SET label = ?2 WHERE id = ?1 RETURNING id, date, label').bind(id, label).first();
+  const db = c.env.DB;
+  const [old, upd] = await db.batch([
+    db.prepare('SELECT label FROM event_days WHERE id = ?1').bind(id),
+    db.prepare('UPDATE event_days SET label = ?2 WHERE id = ?1 RETURNING id, date, label').bind(id, label),
+  ]);
+  const row = upd.results[0] as Record<string, unknown> | undefined;
   if (!row) throw new HttpError(404, 'Day not found.');
+  const was = (old.results[0] as { label: string }).label;
+  if (was !== label) await logChange(db, c.get('user').username, `Renamed day ${was} to ${label}`);
   return c.json<Day>(toDay(row));
 });
 
@@ -54,23 +62,24 @@ windows.delete('/days/:id', async (c) => {
   const unused = 'NOT EXISTS (SELECT 1 FROM checkins WHERE checkpoint_id IN (SELECT id FROM checkpoints WHERE day_id = ?1))';
   const [check] = await db.batch([
     db.prepare(
-      `SELECT (SELECT COUNT(*) FROM event_days WHERE id = ?1) AS found,
+      `SELECT (SELECT COUNT(*) FROM event_days WHERE id = ?1) AS found, (SELECT label FROM event_days WHERE id = ?1) AS name,
               EXISTS (SELECT 1 FROM checkins WHERE checkpoint_id IN (SELECT id FROM checkpoints WHERE day_id = ?1)) AS used`,
     ).bind(id),
     db.prepare(`DELETE FROM scans WHERE checkpoint_id IN (SELECT id FROM checkpoints WHERE day_id = ?1) AND ${unused}`).bind(id),
     db.prepare(`DELETE FROM checkpoints WHERE day_id = ?1 AND ${unused}`).bind(id),
     db.prepare(`DELETE FROM event_days WHERE id = ?1 AND ${unused}`).bind(id),
   ]);
-  const r = check.results[0] as { found: number; used: number };
+  const r = check.results[0] as { found: number; used: number; name: string };
   if (!r.found) throw new HttpError(404, 'Day not found.');
   if (r.used) throw new HttpError(409, 'People have checked in on this day, so it cannot be deleted.');
+  await logChange(db, c.get('user').username, `Deleted day ${r.name} and its windows`);
   return c.json({ ok: true });
 });
 
 windows.post('/days/:id/template', async (c) => {
   const id = idParam(c.req.param('id'));
   const db = c.env.DB;
-  const day = await db.prepare('SELECT date FROM event_days WHERE id = ?1').bind(id).first<{ date: string }>();
+  const day = await db.prepare('SELECT date, label FROM event_days WHERE id = ?1').bind(id).first<{ date: string; label: string }>();
   if (!day) throw new HttpError(404, 'Day not found.');
   const now = Date.now();
   // Optional { kinds: [...] } picks which default windows to add; the default is all of them.
@@ -95,6 +104,9 @@ windows.post('/days/:id/template', async (c) => {
     .flatMap((r) => r.results as unknown as CheckpointDbRow[])
     .map(toCheckpoint)
     .sort((a, b) => a.start - b.start || a.id - b.id);
+  if (checkpoints.length) {
+    await logChange(db, c.get('user').username, `Added windows to ${day.label}: ${checkpoints.map((w) => `${w.label} ${fmtTime(w.start)}–${fmtTime(w.end)}`).join(', ')}`);
+  }
   return c.json({ checkpoints });
 });
 
@@ -124,16 +136,42 @@ function parseInput(b: Record<string, unknown>): ParsedInput {
   };
 }
 
-async function dayDate(db: D1Database, dayId: number): Promise<string> {
-  const day = await db.prepare('SELECT date FROM event_days WHERE id = ?1').bind(dayId).first<{ date: string }>();
+async function dayOf(db: D1Database, dayId: number): Promise<{ date: string; label: string }> {
+  const day = await db.prepare('SELECT date, label FROM event_days WHERE id = ?1').bind(dayId).first<{ date: string; label: string }>();
   if (!day) throw new HttpError(400, 'That day does not exist.');
-  return day.date;
+  return day;
+}
+
+/** Who a window lets in, in words: "everyone", "Quiz registrants", "Senior". */
+function whoText(kind: string, everyone: boolean, forKind: string | null, forVal: string | null): string {
+  if (everyone) return 'everyone';
+  if (forVal) return forVal;
+  const k = isKind(forKind) ? forKind : isKind(kind) ? kind : null;
+  return k ? `${KIND_LABEL[k]} registrants` : 'registrants';
+}
+
+type OldWindow = CheckpointDbRow & { day_label: string };
+
+/** "Lunch (Conference day): ends 13:30 (was 14:00)", or null when nothing changed. */
+function describeEdit(old: OldWindow, p: ParsedInput, dayLabel: string): string | null {
+  const kindName = (k: string) => (isKind(k) ? KIND_LABEL[k] : k);
+  const parts: string[] = [];
+  if (old.kind !== p.kind) parts.push(`now for ${kindName(p.kind)} (was ${kindName(old.kind)})`);
+  if (old.label !== p.label) parts.push(`renamed to ${p.label}`);
+  if (old.day_id !== p.dayId) parts.push(`moved to ${dayLabel}`);
+  if (fmtTime(old.start_at) !== p.startTime) parts.push(`starts ${p.startTime} (was ${fmtTime(old.start_at)})`);
+  if (fmtTime(old.end_at) !== p.endTime) parts.push(`ends ${p.endTime} (was ${fmtTime(old.end_at)})`);
+  const was = whoText(old.kind, !!old.everyone_eligible, old.for_kind, old.for_val ?? null);
+  const now = whoText(p.kind, p.everyone, p.forKind, p.forVal);
+  if (was !== now) parts.push(`who can check in: ${now} (was ${was})`);
+  if ((old.tagline ?? '') !== (p.tagline ?? '')) parts.push(!old.tagline ? 'tag line added' : !p.tagline ? 'tag line removed' : 'tag line changed');
+  return parts.length ? `${old.label} (${old.day_label}): ${parts.join('; ')}` : null;
 }
 
 windows.post('/checkpoints', async (c) => {
   const db = c.env.DB;
   const p = parseInput(await readJson(c.req));
-  const date = await dayDate(db, p.dayId);
+  const { date, label: dayLabel } = await dayOf(db, p.dayId);
   const row = await db.prepare(
     `INSERT INTO checkpoints (day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline, updated_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) RETURNING ${CP_COLS}`,
@@ -143,6 +181,11 @@ windows.post('/checkpoints', async (c) => {
   )
     .first<CheckpointDbRow>();
   if (p.forCol) await db.prepare(FOR_COUNT_SQL).run();
+  await logChange(
+    db,
+    c.get('user').username,
+    `Added window ${p.label} (${dayLabel}), ${p.startTime}–${p.endTime}, for ${whoText(p.kind, p.everyone, p.forKind, p.forVal)}`,
+  );
   return c.json<Checkpoint>(toCheckpoint(row!));
 });
 
@@ -150,7 +193,10 @@ windows.put('/checkpoints/:id', async (c) => {
   const id = idParam(c.req.param('id'));
   const db = c.env.DB;
   const p = parseInput(await readJson(c.req));
-  const date = await dayDate(db, p.dayId);
+  const { date, label: dayLabel } = await dayOf(db, p.dayId);
+  const old = await db.prepare(
+    `SELECT w.${CP_COLS.split(', ').join(', w.')}, d.label AS day_label FROM checkpoints w JOIN event_days d ON d.id = w.day_id WHERE w.id = ?1`,
+  ).bind(id).first<OldWindow>();
   // Scans read the window fresh every time, so this applies to the very next scan.
   const row = await db.prepare(
     `UPDATE checkpoints SET day_id = ?2, kind = ?3, label = ?4, start_at = ?5, end_at = ?6, everyone_eligible = ?7, for_kind = ?8,
@@ -161,8 +207,10 @@ windows.put('/checkpoints/:id', async (c) => {
     Date.now(),
   )
     .first<CheckpointDbRow>();
-  if (!row) throw new HttpError(404, 'Window not found.');
+  if (!row || !old) throw new HttpError(404, 'Window not found.');
   if (p.forCol) await db.prepare(FOR_COUNT_SQL).run();
+  const what = describeEdit(old, p, dayLabel);
+  if (what) await logChange(db, c.get('user').username, what);
   return c.json<Checkpoint>(toCheckpoint(row));
 });
 
@@ -172,14 +220,16 @@ windows.delete('/checkpoints/:id', async (c) => {
   const unused = 'NOT EXISTS (SELECT 1 FROM checkins WHERE checkpoint_id = ?1)';
   const [check] = await db.batch([
     db.prepare(
-      `SELECT (SELECT COUNT(*) FROM checkpoints WHERE id = ?1) AS found, EXISTS (SELECT 1 FROM checkins WHERE checkpoint_id = ?1) AS used`,
+      `SELECT (SELECT COUNT(*) FROM checkpoints WHERE id = ?1) AS found, ${WINDOW_NAME_SQL('?1')} AS name,
+              EXISTS (SELECT 1 FROM checkins WHERE checkpoint_id = ?1) AS used`,
     ).bind(id),
     db.prepare(`DELETE FROM scans WHERE checkpoint_id = ?1 AND ${unused}`).bind(id),
     db.prepare(`DELETE FROM checkpoints WHERE id = ?1 AND ${unused}`).bind(id),
   ]);
-  const r = check.results[0] as { found: number; used: number };
+  const r = check.results[0] as { found: number; used: number; name: string };
   if (!r.found) throw new HttpError(404, 'Window not found.');
   if (r.used) throw new HttpError(409, 'People have checked in here, so this window cannot be deleted.');
+  await logChange(db, c.get('user').username, `Deleted window ${r.name}`);
   return c.json({ ok: true });
 });
 

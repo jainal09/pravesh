@@ -26,6 +26,15 @@ export const placeholders = (n: number, offset = 0) => Array.from({ length: n },
 export const T = (a: string) => `(CASE WHEN ${a}.source = 'manual' THEN COALESCE(${a}.client_time, ${a}.server_time) ELSE ${a}.server_time END)`;
 
 export const DAYS_SQL = 'SELECT id, date, label FROM event_days ORDER BY date';
+
+/** A line in the Changes list (Data page): who changed what. Called after the change succeeded. */
+export async function logChange(db: D1Database, who: string, what: string): Promise<void> {
+  await db.prepare('INSERT INTO changes (at, who, what) VALUES (?1, ?2, ?3)').bind(Date.now(), who, what.slice(0, 500)).run();
+}
+
+/** "Lunch (Conference day)": a window by its name and day, for the Changes list. */
+export const WINDOW_NAME_SQL = (cp: string) =>
+  `(SELECT w.label || ' (' || d.label || ')' FROM checkpoints w JOIN event_days d ON d.id = w.day_id WHERE w.id = ${cp})`;
 /** The practice clock (Test passes page): test passes are checked as if it were this time. */
 export const PRACTICE_SQL = "SELECT key, value FROM meta WHERE key IN ('practice_at', 'practice_cp')";
 const practiceValue = (r: D1Result | undefined, key: string) =>

@@ -2,9 +2,9 @@
 
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import type { Settings } from '../../shared/api';
+import type { Change, ChangesPage, Settings } from '../../shared/api';
 import { KIND_BIT, KIND_LABEL, KINDS, regCode } from '../../shared/core';
-import { T, readJson, str } from '../db';
+import { T, idParam, logChange, readJson, str } from '../db';
 import { passUrl } from '../pass';
 import { HttpError, csvResponse, isoIst, toCsv } from '../util';
 
@@ -88,11 +88,13 @@ data.post('/purge', async (c) => {
   const db = c.env.DB;
   // Children first, so no foreign-key cascade has to look anything up.
   await db.batch([
-    ...['email_batch_items', 'email_batches', 'scans', 'checkins', 'eligibility', 'attendees', 'uploads'].map((t) => db.prepare(`DELETE FROM ${t}`)),
+    // changes too: its lines name people (added by hand, cancelled).
+    ...['email_batch_items', 'email_batches', 'scans', 'checkins', 'eligibility', 'attendees', 'uploads', 'changes'].map((t) => db.prepare(`DELETE FROM ${t}`)),
     db.prepare('UPDATE checkpoints SET ok_count = 0'),
     db.prepare("UPDATE meta SET value = '0' WHERE key IN ('attendees_total', 'attendees_emailed', 'people_checked_in')"),
     db.prepare("UPDATE meta SET value = '{}' WHERE key IN ('reg_counts', 'elig_counts')"),
   ]);
+  await logChange(db, c.get('user').username, 'Deleted all registration data (people, check-ins, uploads, emails)');
   return c.json({ ok: true });
 });
 
@@ -104,10 +106,28 @@ data.get('/settings', async (c) => {
 data.put('/settings', async (c) => {
   const eventName = str((await readJson(c.req)).eventName, 80);
   if (!eventName) throw new HttpError(400, 'Event name cannot be empty.');
-  await c.env.DB.prepare(
-    "INSERT INTO meta (key, value) VALUES ('event_name', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-  ).bind(eventName).run();
+  const db = c.env.DB;
+  const [old] = await db.batch([
+    db.prepare("SELECT value FROM meta WHERE key = 'event_name'"),
+    db.prepare("INSERT INTO meta (key, value) VALUES ('event_name', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(eventName),
+  ]);
+  const was = (old.results[0] as { value: string } | undefined)?.value ?? '';
+  if (was !== eventName) await logChange(db, c.get('user').username, `Event name: ${eventName}${was ? ` (was ${was})` : ''}`);
   return c.json<Settings>({ eventName });
+});
+
+/** The Changes list: who changed which setting, newest first. */
+data.get('/changes', async (c) => {
+  const before = c.req.query('before');
+  const PAGE = 50;
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, at, who, what FROM changes ${before ? 'WHERE id < ?1' : ''} ORDER BY id DESC LIMIT ${PAGE + 1}`,
+  )
+    .bind(...(before ? [idParam(before)] : []))
+    .all<{ id: number; at: number; who: string; what: string }>();
+  c.header('cache-control', 'no-store');
+  const changes: Change[] = results.slice(0, PAGE).map((r) => ({ id: r.id, at: r.at, by: r.who, what: r.what }));
+  return c.json<ChangesPage>({ changes, more: results.length > PAGE });
 });
 
 export default data;

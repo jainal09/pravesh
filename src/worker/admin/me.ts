@@ -5,7 +5,7 @@ import { deleteCookie } from 'hono/cookie';
 import type { AppEnv } from '../env';
 import type { CheckpointsResponse, Me } from '../../shared/api';
 import { COOKIE, hashPassword, iterationsFor, verifyPassword } from '../auth';
-import { CHECKPOINTS_SQL, DAYS_SQL, PRACTICE_SQL, practiceAt, practiceCp, readJson, toCheckpoint, toDay, userBatch, type CheckpointDbRow } from '../db';
+import { CHECKPOINTS_SQL, DAYS_SQL, PRACTICE_SQL, logChange, practiceAt, practiceCp, readJson, toCheckpoint, toDay, userBatch, type CheckpointDbRow } from '../db';
 import { HttpError } from '../util';
 
 const me = new Hono<AppEnv>();
@@ -41,6 +41,7 @@ me.post('/me/password', async (c) => {
     // Other devices have to log in again with the new password.
     db.prepare('DELETE FROM sessions WHERE admin_id = ?1 AND id != ?2').bind(user.id, user.sessionId),
   ]);
+  await logChange(db, user.username, 'Changed their own password');
   return c.json({ ok: true });
 });
 

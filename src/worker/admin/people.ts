@@ -7,7 +7,7 @@ import type {
   RegistrantStatus, RegistrantSummary,
 } from '../../shared/api';
 import { KINDS, KIND_BIT, KIND_LABEL, clipRaw, fixEmail, idFromCode, isKind, nameKey, personKey, phoneKey, regCode } from '../../shared/core';
-import { T, idParam, parseJson, readJson, str } from '../db';
+import { T, WINDOW_NAME_SQL, idParam, logChange, parseJson, readJson, str } from '../db';
 import { passUrl } from '../pass';
 import { REAL } from '../checkin';
 import { HttpError, clampInt, csvResponse, isoIst, newToken, toCsv } from '../util';
@@ -231,13 +231,16 @@ people.post('/registrants/:id/cancel', async (c) => {
     // updated_at: offline laptops pick the change up on their next sync.
     db.prepare(
       `UPDATE attendees SET cancelled_at = ?2, cancelled_by = ?3, cancel_note = ?4, updated_at = ?2, scan_v = scan_v + 1
-       WHERE id = ?1 AND is_test = 0 AND cancelled_at IS NULL`,
+       WHERE id = ?1 AND is_test = 0 AND cancelled_at IS NULL RETURNING name`,
     ).bind(id, now, c.get('user').id, note),
     ...countStatements(db),
   ]);
-  if (!upd.meta.changes) {
+  const done = upd.results[0] as { name: string } | undefined;
+  if (!done) {
     const row = await db.prepare('SELECT cancelled_at FROM attendees WHERE id = ?1 AND is_test = 0').bind(id).first();
     if (!row) throw new HttpError(404, 'Registrant not found.');
+  } else {
+    await logChange(db, c.get('user').username, `Cancelled ${done.name} (code ${regCode(id)})${note ? `: ${note}` : ''}`);
   }
   return c.json({ ok: true });
 });
@@ -249,11 +252,13 @@ people.post('/registrants/:id/restore', async (c) => {
   const [upd] = await db.batch([
     db.prepare(
       `UPDATE attendees SET cancelled_at = NULL, cancelled_by = NULL, cancel_note = NULL, updated_at = ?2, scan_v = scan_v + 1
-       WHERE id = ?1 AND is_test = 0`,
+       WHERE id = ?1 AND is_test = 0 RETURNING name`,
     ).bind(id, now),
     ...countStatements(db),
   ]);
-  if (!upd.meta.changes) throw new HttpError(404, 'Registrant not found.');
+  const done = upd.results[0] as { name: string } | undefined;
+  if (!done) throw new HttpError(404, 'Registrant not found.');
+  await logChange(db, c.get('user').username, `Restored ${done.name} (code ${regCode(id)})`);
   return c.json({ ok: true });
 });
 
@@ -435,6 +440,7 @@ people.post('/registrants', async (c) => {
     ...countStatements(db),
   ]);
   const id = (ins.results[0] as { id: number }).id;
+  await logChange(db, c.get('user').username, `Added ${name} by hand (code ${regCode(id)})`);
   return c.json({ person: { id, name, email, passUrl: passUrl(c.req.url, token) } satisfies AddedPerson });
 });
 
@@ -446,17 +452,23 @@ people.post('/checkins/:id/undo', async (c) => {
   const db = c.env.DB;
   const user = c.get('user');
   const now = Date.now();
-  const row = await db.prepare('SELECT attendee_id, checkpoint_id, status FROM checkins WHERE id = ?1')
+  const row = await db.prepare(
+    `SELECT k.attendee_id, k.checkpoint_id, k.status, a.name, ${WINDOW_NAME_SQL('k.checkpoint_id')} AS window
+     FROM checkins k JOIN attendees a ON a.id = k.attendee_id WHERE k.id = ?1`,
+  )
     .bind(id)
-    .first<{ attendee_id: number; checkpoint_id: number; status: string }>();
+    .first<{ attendee_id: number; checkpoint_id: number; status: string; name: string; window: string | null }>();
   if (!row) throw new HttpError(404, 'Check-in not found.');
   if (row.status === 'undone') return c.json({ ok: true });
+  const log = () =>
+    logChange(db, user.username, `Undid the check-in of ${row.name} at ${row.window ?? 'a deleted window'}${reason ? `: ${reason}` : ''}`);
 
   const mark = db.prepare(
     `UPDATE checkins SET status = 'undone', changed_by = ?2, note = ?3, updated_at = ?4 WHERE id = ?1 AND status = ?5`,
   ).bind(id, user.id, reason, now, row.status);
   if (row.status !== 'ok') {
     await mark.run();
+    await log();
     return c.json({ ok: true });
   }
   // Counters first, each guarded on the row still being the winner, then the status change.
@@ -476,6 +488,7 @@ people.post('/checkins/:id/undo', async (c) => {
     ).bind(id, row.attendee_id),
     mark,
   ]);
+  await log();
   return c.json({ ok: true });
 });
 

@@ -4,8 +4,8 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import type { CheckinTag, TestPerson } from '../../shared/api';
-import { KIND_BIT, KINDS, isKind } from '../../shared/core';
-import { T, idParam, readJson, str } from '../db';
+import { KIND_BIT, KINDS, fmtDay, fmtTime, isKind, utcToIst } from '../../shared/core';
+import { T, WINDOW_NAME_SQL, idParam, logChange, readJson, str } from '../db';
 import { passUrl } from '../pass';
 import { HttpError, newToken } from '../util';
 
@@ -70,6 +70,7 @@ testPeople.post('/test-people', async (c) => {
   ]);
   const id = (ins.results[0] as { id: number }).id;
   const person = (await list(db, c.req.url)).find((p) => p.id === id)!;
+  await logChange(db, c.get('user').username, `Added test pass ${name}`);
   return c.json({ person });
 });
 
@@ -86,7 +87,7 @@ testPeople.post('/test-people/reset', async (c) => {
   const who = one === null ? 'SELECT id FROM attendees WHERE is_test = 1' : 'SELECT id FROM attendees WHERE is_test = 1 AND id = ?1';
   const bind = (s: D1PreparedStatement) => (one === null ? s : s.bind(one));
   const res = await db.batch([
-    bind(db.prepare(`SELECT COUNT(*) AS n FROM attendees WHERE id IN (${who})`)),
+    bind(db.prepare(`SELECT COUNT(*) AS n, MAX(name) AS name FROM attendees WHERE id IN (${who})`)),
     bind(db.prepare(
       `UPDATE checkins SET status = 'undone', note = 'Test pass reset', changed_by = ${c.get('user').id}, updated_at = ${now}
        WHERE status != 'undone' AND attendee_id IN (${who})`,
@@ -94,8 +95,9 @@ testPeople.post('/test-people/reset', async (c) => {
     bind(db.prepare(`DELETE FROM scans WHERE attendee_id IN (${who})`)),
     bind(db.prepare(`UPDATE attendees SET first_checkin_at = NULL, last_scan = NULL, scan_v = scan_v + 1 WHERE id IN (${who})`)),
   ]);
-  const n = (res[0].results[0] as { n: number }).n;
+  const { n, name } = res[0].results[0] as { n: number; name: string | null };
   if (one !== null && !n) throw new HttpError(404, 'Test pass not found.');
+  await logChange(db, c.get('user').username, one !== null ? `Reset test pass ${name}` : `Reset all test passes (${n})`);
   return c.json({ reset: n });
 });
 
@@ -104,12 +106,14 @@ testPeople.delete('/test-people/:id', async (c) => {
   const db = c.env.DB;
   // Children first, so no foreign-key cascade has to look anything up.
   const res = await db.batch([
+    db.prepare('SELECT name FROM attendees WHERE id = ?1 AND is_test = 1').bind(id),
     ...['email_batch_items', 'scans', 'checkins', 'eligibility'].map((t) =>
       db.prepare(`DELETE FROM ${t} WHERE attendee_id = ?1 AND (SELECT is_test FROM attendees WHERE id = ?1) = 1`).bind(id),
     ),
     db.prepare('DELETE FROM attendees WHERE id = ?1 AND is_test = 1').bind(id),
   ]);
-  if (!res[4].meta.changes) throw new HttpError(404, 'Test pass not found.');
+  if (!res[5].meta.changes) throw new HttpError(404, 'Test pass not found.');
+  await logChange(db, c.get('user').username, `Deleted test pass ${(res[0].results[0] as { name: string }).name}`);
   return c.json({ ok: true });
 });
 
@@ -121,13 +125,20 @@ testPeople.put('/practice', async (c) => {
   const cp = at && Number.isSafeInteger(b.cp) && (b.cp as number) > 0 ? (b.cp as number) : null;
   const db = c.env.DB;
   const set = "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value";
-  await db.batch([
+  const [named] = await db.batch([
+    db.prepare(`SELECT ${WINDOW_NAME_SQL('?1')} AS name`).bind(cp ?? 0),
     db.prepare(set).bind('practice_at', String(at ?? 0)),
     db.prepare(set).bind('practice_cp', String(cp ?? 0)),
     // Offline laptops fetch the test passes again on their next sync, so they surely know which
     // people the practice clock is for (a laptop that downloaded before may not have been told).
     db.prepare('UPDATE attendees SET updated_at = ?1 WHERE is_test = 1').bind(Date.now()),
   ]);
+  const window = (named.results[0] as { name: string | null }).name;
+  await logChange(
+    db,
+    c.get('user').username,
+    at ? `Practice clock on: test passes are checked as if it were ${fmtDay(utcToIst(at).date)}, ${fmtTime(at)}${window ? ` (during ${window})` : ''}` : 'Practice clock off',
+  );
   return c.json({ at, cp });
 });
 

@@ -447,3 +447,4 @@ h1 .chip-hand { font-size: 13px; position: relative; top: -4px; }
 .teams .team-ok { color: var(--ok-ink, var(--ok)); }
 .teams .team-warn { color: var(--warn-ink, var(--warn)); }
 .teams .team-muted { color: var(--ink-2); }
+.changes td:last-child { min-width: 22ch; }
