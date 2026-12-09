@@ -117,16 +117,18 @@ testPeople.delete('/test-people/:id', async (c) => {
 testPeople.put('/practice', async (c) => {
   const b = await readJson(c.req);
   const at = typeof b.at === 'number' && Number.isFinite(b.at) && b.at > 0 ? Math.trunc(b.at) : null;
+  // Which window it was set to: two windows can share a time (Breakfast and registration).
+  const cp = at && Number.isSafeInteger(b.cp) && (b.cp as number) > 0 ? (b.cp as number) : null;
   const db = c.env.DB;
+  const set = "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value";
   await db.batch([
-    db.prepare(
-      "INSERT INTO meta (key, value) VALUES ('practice_at', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-    ).bind(String(at ?? 0)),
+    db.prepare(set).bind('practice_at', String(at ?? 0)),
+    db.prepare(set).bind('practice_cp', String(cp ?? 0)),
     // Offline laptops fetch the test passes again on their next sync, so they surely know which
     // people the practice clock is for (a laptop that downloaded before may not have been told).
     db.prepare('UPDATE attendees SET updated_at = ?1 WHERE is_test = 1').bind(Date.now()),
   ]);
-  return c.json({ at });
+  return c.json({ at, cp });
 });
 
 export default testPeople;

@@ -34,6 +34,7 @@ export interface Checkpoint {
 export interface CheckpointsResponse {
   now: number; days: Day[]; checkpoints: Checkpoint[];
   practiceAt: number | null; // the practice clock: test passes are checked as if it were this time
+  practiceCp: number | null; // the window the practice clock was set to
 }
 
 // ---------- Scanner ----------
@@ -318,7 +319,7 @@ export interface UploadLog {
 // POST   /api/admin/test-people              { name, regs } -> { person: TestPerson }
 // POST   /api/admin/test-people/reset        { id?: number } -> { reset }   one test pass, or all of them
 // DELETE /api/admin/test-people/:id          -> { ok }
-// PUT    /api/admin/practice                 { at: number | null } -> { at }   the practice clock: while set, test
+// PUT    /api/admin/practice                 { at: number | null, cp?: windowId } -> { at, cp }   the practice clock: while set, test
 //        passes (only they) are checked as if it were that time, against the real windows. null turns it off.
 export interface TestPerson {
   id: number; name: string; regs: number; passUrl: string;

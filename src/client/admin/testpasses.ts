@@ -223,31 +223,35 @@ function practiceClock() {
     (state.textContent = at
       ? `On: test passes are checked as if it were ${fmtDay(utcToIst(at).date)}, ${fmtTime(at)}. The Scanner and Manual check-in show this too.`
       : 'Off: test passes use the real time.');
+  const mid = (c: { start: number; end: number }) => Math.round((c.start + c.end) / 2 / 60_000) * 60_000;
+  let windows: { id: number; start: number; end: number }[] = [];
   void checkpoints(true)
     .then((r) => {
+      windows = r.checkpoints;
       const day = new Map(r.days.map((d) => [d.id, d.label]));
-      // The middle of each window, so a test pass lands well inside it.
-      const mid = (c: { start: number; end: number }) => Math.round((c.start + c.end) / 2 / 60_000) * 60_000;
-      const current = r.practiceAt ? String(r.practiceAt) : '';
+      // The window it was set to; for a clock set before windows were remembered, the first at that time.
+      const chosen = r.practiceAt
+        ? r.checkpoints.find((c) => c.id === r.practiceCp) ?? r.checkpoints.find((c) => mid(c) === r.practiceAt)
+        : undefined;
       mount(
         sel,
-        h('option', { value: '', selected: !current }, 'Off: real time'),
-        r.checkpoints.map((c) => {
-          const at = mid(c);
-          return h('option', { value: String(at), selected: String(at) === current }, `During ${day.get(c.dayId) ?? ''}: ${c.label} (${fmtTime(at)})`);
-        }),
-        current && !r.checkpoints.some((c) => String(mid(c)) === current)
-          ? h('option', { value: current, selected: true }, `${fmtDay(utcToIst(r.practiceAt!).date)}, ${fmtTime(r.practiceAt!)}`)
+        h('option', { value: '', selected: !r.practiceAt }, 'Off: real time'),
+        // The middle of each window, so a test pass lands well inside it.
+        r.checkpoints.map((c) => h('option', { value: String(c.id), selected: c === chosen }, `During ${day.get(c.dayId) ?? ''}: ${c.label} (${fmtTime(mid(c))})`)),
+        r.practiceAt && !chosen
+          ? h('option', { value: 'other', selected: true }, `${fmtDay(utcToIst(r.practiceAt).date)}, ${fmtTime(r.practiceAt)}`)
           : null,
       );
       show(r.practiceAt);
     })
     .catch(() => mount(sel, h('option', { value: '' }, 'Could not load the windows')));
   sel.onchange = async () => {
-    const at = sel.value ? Number(sel.value) : null;
+    const w = windows.find((c) => String(c.id) === sel.value);
+    if (sel.value === 'other') return;
+    const at = w ? mid(w) : null;
     sel.disabled = true;
     try {
-      await api('/api/admin/practice', { method: 'PUT', body: { at } });
+      await api('/api/admin/practice', { method: 'PUT', body: { at, cp: w?.id ?? null } });
       dropCheckpointCache();
       show(at);
       toast(at ? 'Practice clock on' : 'Practice clock off', 'ok');

@@ -110,8 +110,9 @@ describe('the practice clock', () => {
     // Off: a test pass is like a real one.
     expect((await scan(quizP, later)).result).toBe('no_window');
     const at = later.start + 30 * 60_000;
-    expect(await admin.put('/api/admin/practice', { at })).toEqual({ at });
-    expect((await admin.get('/api/checkpoints')).practiceAt).toBe(at);
+    expect(await admin.put('/api/admin/practice', { at, cp: later.id })).toEqual({ at, cp: later.id });
+    // The chosen window is remembered: two windows can share a time.
+    expect(await admin.get('/api/checkpoints')).toMatchObject({ practiceAt: at, practiceCp: later.id });
     expect((await scan(quizP, later)).result).toBe('ok');
     expect((await scan(quizP, later)).result).toBe('duplicate');
     expect((await scanReal()).result).toBe('no_window');
@@ -128,7 +129,7 @@ describe('the practice clock', () => {
     expect(sync.practiceAt).toBe(at + 60_000);
     await admin.put('/api/admin/practice', { at });
     await admin.put('/api/admin/practice', { at: null });
-    expect((await admin.get('/api/checkpoints')).practiceAt).toBeNull();
+    expect(await admin.get('/api/checkpoints')).toMatchObject({ practiceAt: null, practiceCp: null });
     await admin.post('/api/admin/test-people/reset', { id: quizP.id });
     expect((await scan(quizP, later)).result).toBe('no_window');
   });

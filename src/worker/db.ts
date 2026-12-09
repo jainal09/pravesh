@@ -27,8 +27,13 @@ export const T = (a: string) => `(CASE WHEN ${a}.source = 'manual' THEN COALESCE
 
 export const DAYS_SQL = 'SELECT id, date, label FROM event_days ORDER BY date';
 /** The practice clock (Test passes page): test passes are checked as if it were this time. */
-export const PRACTICE_SQL = "SELECT value FROM meta WHERE key = 'practice_at'";
-export const practiceAt = (r: D1Result | undefined): number | null => Number((r?.results[0] as { value?: string } | undefined)?.value) || null;
+export const PRACTICE_SQL = "SELECT key, value FROM meta WHERE key IN ('practice_at', 'practice_cp')";
+const practiceValue = (r: D1Result | undefined, key: string) =>
+  Number((r?.results as { key: string; value: string }[] | undefined)?.find((x) => x.key === key)?.value) || null;
+/** The practice clock's time, or null when it is off. */
+export const practiceAt = (r: D1Result | undefined): number | null => practiceValue(r, 'practice_at');
+/** The window it was set to, so the Test passes page shows that choice again. */
+export const practiceCp = (r: D1Result | undefined): number | null => (practiceAt(r) ? practiceValue(r, 'practice_cp') : null);
 export const CHECKPOINTS_SQL =
   'SELECT id, day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline FROM checkpoints ORDER BY start_at, id';
 

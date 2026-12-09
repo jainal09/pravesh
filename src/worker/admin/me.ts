@@ -5,7 +5,7 @@ import { deleteCookie } from 'hono/cookie';
 import type { AppEnv } from '../env';
 import type { CheckpointsResponse, Me } from '../../shared/api';
 import { COOKIE, hashPassword, iterationsFor, verifyPassword } from '../auth';
-import { CHECKPOINTS_SQL, DAYS_SQL, PRACTICE_SQL, practiceAt, readJson, toCheckpoint, toDay, userBatch, type CheckpointDbRow } from '../db';
+import { CHECKPOINTS_SQL, DAYS_SQL, PRACTICE_SQL, practiceAt, practiceCp, readJson, toCheckpoint, toDay, userBatch, type CheckpointDbRow } from '../db';
 import { HttpError } from '../util';
 
 const me = new Hono<AppEnv>();
@@ -53,6 +53,7 @@ me.get('/checkpoints', async (c) => {
     days: (results[0].results as Record<string, unknown>[]).map(toDay),
     checkpoints: (results[1].results as unknown as CheckpointDbRow[]).map(toCheckpoint),
     practiceAt: practiceAt(results[2]),
+    practiceCp: practiceCp(results[2]),
   });
 });
 
