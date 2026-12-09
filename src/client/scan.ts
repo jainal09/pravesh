@@ -205,7 +205,7 @@ function showStart(hint?: string) {
 
 const PROBLEMS: Record<CameraProblem, [string, string]> = {
   denied: ['Camera blocked', 'Allow camera access for this site in your browser settings, then tap Try again.'],
-  none: ['No camera found', 'This device has no camera we can use. Type registration codes instead, or use manual check-in.'],
+  none: ['No camera found', 'This device has no camera we can use. Type registration codes instead, or check them in by name on the help desk laptop.'],
   busy: ['Camera in use', 'Another app is using the camera. Close it, then tap Try again.'],
   unsupported: ['Camera not available', 'This browser cannot open the camera. Use Chrome or Safari.'],
   decoder: ['QR reader did not load', 'The connection dropped while loading. Tap Try again.'],
@@ -220,7 +220,7 @@ function showProblem(kind: CameraProblem) {
     h('p', { class: 'pn-hint' }, text),
     h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block', onclick: start }, 'Try again'),
     h('button', { type: 'button', class: 'btn btn-lg btn-block', onclick: openCode }, 'Enter registration code'),
-    h('a', { class: 'btn btn-lg btn-block', href: '/manual' }, 'Manual check-in'),
+    h('a', { class: 'btn btn-lg btn-block', href: '/manual' }, 'Check in by name'),
   );
 }
 
@@ -229,9 +229,9 @@ function showLoadError(e: unknown) {
   showPanel(
     'error',
     h('div', { class: 'pn-title', role: 'alert' }, icon('warn'), h('h2', null, offline ? 'No connection' : 'Could not load')),
-    h('p', { class: 'pn-hint' }, offline ? 'Check mobile data, then try again. Manual check-in works offline on the laptop.' : (e as Error).message),
+    h('p', { class: 'pn-hint' }, offline ? 'Check mobile data, then try again. Check in by name works offline on the help desk laptop.' : (e as Error).message),
     h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block', onclick: init }, 'Try again'),
-    h('a', { class: 'btn btn-lg btn-block', href: '/manual' }, 'Manual check-in'),
+    h('a', { class: 'btn btn-lg btn-block', href: '/manual' }, 'Check in by name'),
   );
 }
 
@@ -340,7 +340,7 @@ function showRetry(job: Job | null) {
       'div',
       { class: 'net-text' },
       h('strong', null, 'No connection, retrying…'),
-      h('span', { class: 'small' }, `Attempt ${job.tries + 1}. `, h('a', { href: '/manual' }, 'Use manual check-in on the laptop')),
+      h('span', { class: 'small' }, `Attempt ${job.tries + 1}. `, h('a', { href: '/manual' }, 'Check them in by name on the help desk laptop')),
     ),
     h('button', { type: 'button', class: 'btn btn-sm', onclick: cancelRetry }, 'Cancel'),
   );

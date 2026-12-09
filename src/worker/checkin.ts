@@ -145,7 +145,7 @@ export async function scan(c: Context<AppEnv>) {
           db.prepare('UPDATE attendees SET scan_v = scan_v + 1, last_scan = ?1 WHERE id = ?2').bind(JSON.stringify(last), person.id),
         ]).catch(() => {}),
       );
-      const by = dup ? (dup.source === 'manual' ? `${dup.username ?? 'desk'} (manual)` : dup.username ?? dup.device_id ?? '') : undefined;
+      const by = dup ? (dup.source === 'manual' ? `${dup.username ?? 'the help desk'} (help desk)` : dup.username ?? dup.device_id ?? '') : undefined;
       return c.json<ScanResponse>({
         ...base, result, name: person.name, at: dup?.server_time, by,
         forKind,

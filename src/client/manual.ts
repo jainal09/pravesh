@@ -233,7 +233,7 @@ function buildMain() {
       els.cp,
       tips('desk', [
         { id: 'search', text: 'Type a name, phone or code, then press Enter', target: '#q' },
-        { id: 'offline', text: 'Works without internet; press Sync when it’s back', target: '#syncbtn' },
+        { id: 'offline', text: 'Works without internet; press Sync when you’re back online', target: '#syncbtn' },
       ], '/help#desk'),
       h('div', { class: 'q' }, qIcon, q),
       h('p', { class: 'q-hint' }, h('kbd', null, '↑'), h('kbd', null, '↓'), ' choose ', h('kbd', null, 'Enter'), ' check in ',
@@ -622,7 +622,7 @@ function onChange(data: boolean) {
 }
 
 function fatal(msg: string) {
-  mount(main, h('div', { class: 'boot' }, h('h1', null, 'Manual check-in cannot start'), h('p', { class: 'muted' }, msg)));
+  mount(main, h('div', { class: 'boot' }, h('h1', null, 'Check in by name cannot start'), h('p', { class: 'muted' }, msg)));
 }
 
 async function boot() {

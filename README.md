@@ -64,9 +64,9 @@ with a vibration means a problem, so a volunteer can keep their eyes on the queu
 The server makes every decision, so two volunteers at two doors can never let the same person in
 twice.
 
-## Manual check-in
+## Check in by name (help desk)
 
-<img src="docs/images/manual.png" width="100%" alt="Manual check-in on a laptop: the High tea counter sign, a name search, and each person's status">
+<img src="docs/images/manual.png" width="100%" alt="Check in by name on a laptop: the High tea counter sign, a name search, and each person's status">
 
 The help desk on a laptop. It downloads everyone once, then searches names, emails and
 registration codes instantly and keeps checking people in **with no connection at all**. Check-ins
@@ -127,7 +127,7 @@ each device remembers its choice.
   - Then it shows what will be added and updated before anything changes.
 - **Checkpoints** are time windows per day: breakfast, conference, quiz, lunch, high tea. A person
   can check in once per window, and a second scan shows the original time and who scanned it.
-- **The scanner is online only**, and the server decides every result. **Manual check-in works
+- **The scanner is online only**, and the server decides every result. **Check in by name (the help desk laptop) works
   offline first**: check-ins are saved on the laptop and synced, and the earliest one wins.
 - **The pass** is one HTML response with its styles, script, data and logo inlined. A small
   service worker keeps a copy for the venue. While it is open it checks for a new scan result,
@@ -170,7 +170,7 @@ day with 500 attendees and 5 checkpoints:
 | Pass page opens (500 × 5) | 2,500 |
 | Pass status checks (only while the pass is on screen, slowing down, stopping after 10 min; ~15 per open) | 37,500 |
 | Scans, including retries and duplicates | 2,700 |
-| Manual sync (2 laptops, every 45 s for 12 h) | 1,900 |
+| Help desk sync (2 laptops, every 45 s for 12 h) | 1,900 |
 | Dashboards (3 admins, every 60 s while visible) and scanner setup | 3,000 |
 | Mailer sheet (one check every 10 min, plus reporting sent emails) | 200 |
 | **Total** | **≈ 48,000 (48 %)** |
