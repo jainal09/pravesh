@@ -96,14 +96,29 @@ pass.get('/p/:token', async (c) => {
   return new Response(PASS_HTML.replace('<!--DATA-->', () => json), { headers: passHeaders });
 });
 
-/** GET /api/pass/:token/status?v=: tiny poll; just { v } while nothing changed. */
+/** How often a held check looks again, and the longest it is held. */
+const HOLD_STEP_MS = 1500;
+const HOLD_MAX_S = 20;
+
+/**
+ * GET /api/pass/:token/status?v=&wait=: has the pass changed since version v? Just { v } when not.
+ * With wait (seconds, at most 20) the answer is held until a scan changes the pass or the time is
+ * up, so an open pass hears about a scan within a couple of seconds at about 3 requests a minute.
+ */
 pass.get('/api/pass/:token/status', async (c) => {
   const token = c.req.param('token');
-  const row = TOKEN_RE.test(token)
-    ? await c.env.DB.prepare('SELECT scan_v, last_scan FROM attendees WHERE token = ?1')
-        .bind(token)
-        .first<{ scan_v: number; last_scan: string | null }>()
-    : null;
+  const read = () =>
+    c.env.DB.prepare('SELECT scan_v, last_scan FROM attendees WHERE token = ?1')
+      .bind(token)
+      .first<{ scan_v: number; last_scan: string | null }>();
+  let row = TOKEN_RE.test(token) ? await read() : null;
+  const seen = c.req.query('v');
+  const wait = Math.min(Math.max(Number(c.req.query('wait')) || 0, 0), HOLD_MAX_S) * 1000;
+  const until = Date.now() + wait;
+  while (row && seen === String(row.scan_v) && Date.now() + HOLD_STEP_MS <= until) {
+    await new Promise((r) => setTimeout(r, HOLD_STEP_MS));
+    row = await read();
+  }
   c.header('cache-control', 'no-store');
   if (!row) return c.json({ error: 'Pass not found.' }, 404);
   const body: PassStatus =

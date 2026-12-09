@@ -155,6 +155,22 @@ describe('pass page', () => {
 
     await admin.get('/api/pass/AAAAAAAAAAAAAAAAAAAAAA/status', 404);
   });
+
+  it('with wait, holds the answer until a scan changes the pass, or the time is up', async () => {
+    const t4 = await tokenOf('person4@example.com');
+    const { v } = await admin.get(`/api/pass/${t4}/status?v=-1`);
+    // Nothing happens: answered after about the wait, with just { v }.
+    let t0 = Date.now();
+    expect(await admin.get(`/api/pass/${t4}/status?v=${v}&wait=2`)).toEqual({ v });
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(1400);
+    // A scan while it waits: answered soon after, with the result.
+    t0 = Date.now();
+    const held = admin.get(`/api/pass/${t4}/status?v=${v}&wait=20`);
+    await new Promise((r) => setTimeout(r, 300));
+    expect((await scanner.post<ScanResponse>('/api/scan', scanBody(t4, tea))).result).toBe('ok');
+    expect(await held).toMatchObject({ v: v + 1, last: { r: 'ok', k: 'high_tea' } });
+    expect(Date.now() - t0).toBeLessThan(6000);
+  });
 });
 
 describe('history and undo', () => {

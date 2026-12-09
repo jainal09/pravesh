@@ -156,81 +156,92 @@ function popResult(l: LastScan) {
   popTimer = window.setTimeout(() => d.open && d.close(), 20_000);
 }
 
-// ---------- Polling ----------
-// Visible only. 4 s for 45 s, 10 s until 3 min, 30 s until 10 min, then stop.
-// After a new result: 30 s for 2 min, then stop. Becoming visible or tapping refresh starts over.
+// ---------- Watching for scans ----------
+// While the pass is on screen it keeps one check open: the server answers as soon as a scan changes
+// the pass, or after 20 s with nothing new, and the pass asks again straight away. A scan shows within
+// a couple of seconds however long the pass has been open, at about 3 requests a minute. It rests
+// while the screen is off or the pass is hidden, and after 30 minutes on screen (tap refresh, or
+// turn the screen off and on, to start again).
+
+const HOLD_S = 20;
+const WATCH_MS = 30 * 60_000;
 
 function startPolling(d: PassData) {
   let v = d.v;
   let since = Date.now();
-  let afterResult = false;
   let timer = 0;
-  let busy = false;
-
-  const delay = () => {
-    const e = Date.now() - since;
-    if (afterResult) return e < 120_000 ? 30_000 : 0;
-    return e < 45_000 ? 4_000 : e < 180_000 ? 10_000 : e < 600_000 ? 30_000 : 0;
-  };
-
-  const schedule = () => {
-    clearTimeout(timer);
-    if (document.visibilityState !== 'visible') return;
-    const ms = delay();
-    $('rf').hidden = ms > 0;
-    if (ms) timer = window.setTimeout(poll, ms);
-  };
+  let ctrl: AbortController | null = null;
+  let fails = 0;
 
   const offline = (on: boolean) => {
     $('off').hidden = !on;
   };
 
+  const stop = () => {
+    clearTimeout(timer);
+    const c = ctrl;
+    ctrl = null;
+    c?.abort();
+  };
+
+  const schedule = (ms: number) => {
+    clearTimeout(timer);
+    if (document.visibilityState !== 'visible') return;
+    const on = Date.now() - since < WATCH_MS;
+    $('rf').hidden = on;
+    if (on) timer = window.setTimeout(poll, ms);
+  };
+
   async function poll() {
-    if (busy) return;
-    busy = true;
-    const ctrl = new AbortController();
-    const to = setTimeout(() => ctrl.abort(), 8000);
+    if (ctrl) return;
+    const c = (ctrl = new AbortController());
+    const to = setTimeout(() => c.abort(), (HOLD_S + 15) * 1000);
+    let next = 0;
     try {
-      const res = await fetch(`/api/pass/${encodeURIComponent(d.token)}/status?v=${v}`, { cache: 'no-store', signal: ctrl.signal });
+      const res = await fetch(`/api/pass/${encodeURIComponent(d.token)}/status?v=${v}&wait=${HOLD_S}`, { cache: 'no-store', signal: c.signal });
       if (res.status === 404) {
         since = 0; // pass removed: stop quietly
         return;
       }
       if (!res.ok) throw new Error(String(res.status));
       const s = (await res.json()) as PassStatus;
+      fails = 0;
       offline(false);
       if (s.v !== v) {
         v = s.v;
         if (s.last !== undefined) {
           showLast(s.last);
           if (s.last && isFresh(s.last)) popResult(s.last);
-          if (s.last) {
-            afterResult = true;
-            since = Date.now();
-          }
+          if (s.last) since = Date.now(); // keep watching: the next counter may be soon
         }
       }
     } catch {
+      if (ctrl !== c) return; // stopped on purpose (hidden)
+      fails++;
       offline(true);
+      next = Math.min(2_000 * 2 ** Math.min(fails - 1, 4), 30_000); // 2, 4, 8, 16, 30 s
     } finally {
       clearTimeout(to);
-      busy = false;
-      schedule();
+      if (ctrl === c) {
+        ctrl = null;
+        schedule(next);
+      }
     }
   }
 
   const restart = () => {
-    afterResult = false;
     since = Date.now();
+    fails = 0;
+    stop();
     void poll();
   };
 
-  document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? restart() : clearTimeout(timer)));
+  document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? restart() : stop()));
   addEventListener('pageshow', (e) => e.persisted && restart());
   addEventListener('online', () => void poll());
   $('rf').addEventListener('click', restart);
   offline(document.documentElement.hasAttribute(OFFLINE_ATTR));
-  schedule();
+  if (document.visibilityState === 'visible') void poll();
 }
 
 // ---------- Offline copy ----------

@@ -168,14 +168,14 @@ day with 500 attendees and 5 checkpoints:
 | Source | Requests/day |
 |---|---|
 | Pass page opens (500 × 5) | 2,500 |
-| Pass status checks (only while the pass is on screen, slowing down, stopping after 10 min; ~15 per open) | 37,500 |
+| Pass status checks (only while the pass is on screen: each check is held up to 20 s until a scan, so ~3 a minute; ~8 per open) | 20,000 |
 | Scans, including retries and duplicates | 2,700 |
 | Manual check-in sync (2 laptops, every 45 s for 12 h) | 1,900 |
 | Dashboards (3 admins, every 60 s while visible) and scanner setup | 3,000 |
 | Mailer sheet (one check every 10 min, plus reporting sent emails) | 200 |
-| **Total** | **≈ 48,000 (48 %)** |
+| **Total** | **≈ 31,000 (31 %)** |
 
-D1 stays far below its limits (≈ 0.4 M rows read, ≈ 35 k rows written) because the dashboard reads
+D1 stays far below its limits (≈ 0.7 M rows read, ≈ 35 k rows written; a held status check reads one row every 1.5 s) because the dashboard reads
 counters instead of counting tables, and every lookup uses an index. Passwords use PBKDF2-SHA256
 with 50,000 iterations, which fits the 10 ms CPU limit; raise `PBKDF2_ITERATIONS` on a paid plan.
 
