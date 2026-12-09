@@ -1,0 +1,29 @@
+src/client/admin.css
+  s_c9f4a9039a87dd::t_ee5412fbe7b2d7 116
+src/client/admin/overview.ts
+  s_c9f4a9039a87dd::t_ee5412fbe7b2d7 53,73,103,110
+  s_c9f4a9039a87dd::t_8f7b164d4ca7c6 6
+  s_c9f4a9039a87dd::t_a560ca2a0ef250 111
+src/client/admin/perday.ts
+  s_c9f4a9039a87dd::t_1e281191f78927 25
+  s_c9f4a9039a87dd::t_8f7b164d4ca7c6 1-24,26
+test/unit/perday.test.ts
+  s_c9f4a9039a87dd::t_8f7b164d4ca7c6 1-13,15-21
+  s_c9f4a9039a87dd::t_1e281191f78927 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "03a766c03a3a33b57ec871d3b85b4bd0c58006fa",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
