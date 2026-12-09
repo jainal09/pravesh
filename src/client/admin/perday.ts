@@ -24,3 +24,10 @@ export function perDay(s: Pick<Stats, 'windows' | 'registered'>, k: Kind, days: 
   if (!list.some((d) => d.n !== (s.registered?.[k] ?? 0))) return null;
   return list.map((d) => `${d.label}: ${d.n.toLocaleString('en-IN')}`).join(', ');
 }
+
+/** The days an event has windows on, in date order: ["Conference day"]. Empty when it has none. */
+export function eventDays(s: Pick<Stats, 'windows'>, k: Kind, days: Map<number, Day>): string[] {
+  const byDay = new Map<number, { date: string; label: string }>();
+  for (const w of s.windows) if (w.kind === k && !byDay.has(w.dayId)) byDay.set(w.dayId, { date: w.date, label: dayOf(w, days) });
+  return [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)).map((d) => d.label);
+}

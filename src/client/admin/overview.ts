@@ -3,7 +3,7 @@
 import { KINDS, KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, todayIst, type Kind, tips } from '../lib';
 import type { Day, RecentCheckin, Stats, Usage, WindowStat } from '../../shared/api';
 import { app, bar, bullet, checkpoints, failed, loading, nf, pageHead, pct, run, when, type View } from './ui';
-import { dayOf, perDay } from './perday';
+import { dayOf, eventDays, perDay } from './perday';
 
 const POLL_MS = 60_000;
 const DAILY_LIMIT = 100_000;
@@ -119,15 +119,24 @@ function totals(s: Stats, days: Map<number, Day>) {
           { class: `fig fig-sm k-${k}` },
           h('div', { class: 'fig-l' }, bullet(k), KIND_LABEL[k]),
           h('div', { class: `fig-n digits${s.total && !(s.registered?.[k] ?? 0) ? ' warn-text' : ''}` }, nf(s.registered?.[k] ?? 0)),
-          h('div', { class: 'fig-sub' }, s.total ? `${pct(s.registered?.[k] ?? 0, s.total)}% of everyone` : ''),
-          s.total ? dayLine(perDay(s, k, days)) : null,
+          s.total ? eventLine(s, k, days) : null,
         ),
       ),
     ),
   );
 }
 
-const dayLine = (text: string | null) => (text ? h('div', { class: 'fig-days', title: 'Expected at this counter each day' }, text) : null);
+/**
+ * Under each event's count: how many are expected each day when that differs by day
+ * ("Conference day: 327, Quiz day: 186"), otherwise which days it runs ("Conference day").
+ */
+function eventLine(s: Stats, k: Kind, days: Map<number, Day>) {
+  const expected = perDay(s, k, days);
+  if (expected) return h('div', { class: 'fig-days', title: 'Expected at this counter each day' }, expected);
+  const on = eventDays(s, k, days);
+  if (on.length) return h('div', { class: 'fig-sub' }, on.join(', '));
+  return s.windows.length ? h('div', { class: 'fig-sub' }, h('a', { href: '#/windows' }, 'No window yet')) : null;
+}
 
 
 function notices(s: Stats, days: Map<number, Day>) {

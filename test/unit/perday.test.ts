@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Day, WindowStat } from '../../src/shared/api';
-import { perDay } from '../../src/client/admin/perday';
+import { eventDays, perDay } from '../../src/client/admin/perday';
 
 const w = (dayId: number, date: string, kind: WindowStat['kind'], eligible: number): WindowStat => ({
   id: dayId * 10 + eligible, dayId, date, kind, label: kind, start: 0, end: 0, everyone: false, forKind: null, forCol: null, forVal: null, eligible, ok: 0,
@@ -17,5 +17,11 @@ describe('expected people per day on the event cards', () => {
     const windows = [w(1, '2026-12-12', 'conference', 327), w(2, '2026-12-13', 'conference', 327)];
     expect(perDay({ windows, registered }, 'conference', days)).toBeNull();
     expect(perDay({ windows: [], registered }, 'lunch', days)).toBeNull();
+  });
+  it('names the days an event runs, in date order', () => {
+    const windows = [w(2, '2026-12-13', 'lunch', 327), w(1, '2026-12-12', 'lunch', 186), w(2, '2026-12-13', 'high_tea', 327)];
+    expect(eventDays({ windows }, 'lunch', days)).toEqual(['Quiz day', 'Conference day']);
+    expect(eventDays({ windows }, 'high_tea', days)).toEqual(['Conference day']);
+    expect(eventDays({ windows }, 'quiz', days)).toEqual([]);
   });
 });
