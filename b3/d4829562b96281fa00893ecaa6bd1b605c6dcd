@@ -1,0 +1,20 @@
+src/client/scan.ts
+  s_c9f4a9039a87dd::t_44142cd15a3468 499,507-512
+  s_c9f4a9039a87dd::t_cabefa950482cf 513
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b3d4829562b96281fa00893ecaa6bd1b605c6dcd",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
