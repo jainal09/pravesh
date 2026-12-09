@@ -521,7 +521,7 @@ function openCode() {
         const code = idFromCode(input.value);
         const token = code ? null : tokenFromQr(input.value);
         if (!code && !token) {
-          err.textContent = 'Type the number under the QR on their pass, e.g. 0123.';
+          err.textContent = 'Type the number under the QR on their pass, e.g. 0123, or paste their pass link.';
           return;
         }
         close();
@@ -530,6 +530,7 @@ function openCode() {
     },
     h('label', { for: 'code-in' }, 'The number under the QR on their pass'),
     input,
+    h('p', { class: 'muted small code-hint' }, 'Or paste the link to their pass, for example from their email or WhatsApp.'),
     err,
     h('p', { class: 'muted small' }, sel ? `Checks in for ${sel.label}. Make sure the name that comes up is theirs.` : 'Choose your counter first.'),
     h(
