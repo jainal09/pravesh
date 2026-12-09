@@ -1,0 +1,24 @@
+src/client/manual.ts
+  s_c9f4a9039a87dd::t_36a5b49d578074 309,481-488,492-494
+  s_c9f4a9039a87dd::t_9b18d6ce6413ae 428-429,496-506,511-512
+  s_c9f4a9039a87dd::t_85b6297a8464fd 489-491
+  s_c9f4a9039a87dd::t_246b8ac53dd87f 495
+src/client/manual.css
+  s_c9f4a9039a87dd::t_36a5b49d578074 201-202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f7d441579552fc2119c0c1420a2f6c4335d37f24",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
