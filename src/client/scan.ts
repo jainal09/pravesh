@@ -47,6 +47,7 @@ let wantLive = false;
 let starting = false;
 let busy = false;
 let pickerOpen = false;
+let isAdmin = false;
 let codeOpen = false;
 let lastText = '';
 let lastSeen = 0;
@@ -111,9 +112,11 @@ function renderHeader() {
   // The page takes the colour of the event being scanned: the counter sign and the start button.
   document.body.className = sel ? `scan k-${sel.kind}` : 'scan';
   bul.classList.toggle('hidden', !sel);
+  // Nothing to change to until the organisers add the event times.
+  $('.cp-change').classList.toggle('hidden', !list.length);
   if (!sel) {
-    label.textContent = list.length ? 'Choose checkpoint' : 'No checkpoints';
-    mount(meta, list.length ? 'Tap to choose what you are scanning for' : 'An admin can add time windows on the dashboard');
+    label.textContent = list.length ? 'Choose your counter' : 'Not set up yet';
+    mount(meta, list.length ? 'Tap here to pick where you are scanning' : 'The event days and times have not been added');
     return;
   }
   const st = windowState(sel, now());
@@ -177,18 +180,25 @@ function showStart(hint?: string) {
   if (!list.length) {
     showPanel(
       'start',
-      h('p', { class: 'pn-for' }, 'No checkpoints are set up yet'),
-      h('p', { class: 'pn-hint' }, 'An admin can add time windows on the dashboard. Then tap Reload.'),
-      h('button', { type: 'button', class: 'btn btn-lg btn-block', onclick: () => location.reload() }, 'Reload'),
+      h('p', { class: 'pn-for' }, 'Scanning is not set up yet'),
+      h(
+        'p',
+        { class: 'pn-hint' },
+        isAdmin
+          ? 'Add the event days and counter times on the dashboard, under Windows. Then tap Try again.'
+          : 'The organisers still need to add the event days and counter times. Ask one of them, then tap Try again.',
+      ),
+      isAdmin ? h('a', { class: 'btn btn-primary btn-lg btn-block', href: '/admin#/windows' }, 'Add event times') : null,
+      h('button', { type: 'button', class: 'btn btn-lg btn-block', onclick: () => location.reload() }, 'Try again'),
     );
     return;
   }
   showPanel(
     'start',
-    sel ? h('p', { class: 'pn-for' }, 'Scanning for ', h('strong', null, sel.label)) : h('p', { class: 'pn-for' }, 'Choose a checkpoint to start'),
+    sel ? h('p', { class: 'pn-for' }, 'Scanning for ', h('strong', null, sel.label)) : h('p', { class: 'pn-for' }, 'Choose your counter to start'),
     sel
       ? h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block pn-go', onclick: start }, 'Start scanning')
-      : h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block pn-go', onclick: changeCheckpoint }, 'Choose checkpoint'),
+      : h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block pn-go', onclick: changeCheckpoint }, 'Choose your counter'),
     h('p', { class: 'pn-hint' }, hint ?? 'Opens the rear camera. Hold each pass inside the frame.'),
   );
 }
@@ -354,7 +364,7 @@ type Who = { token: string } | { code: number };
 
 async function submit(who: Who) {
   if (!sel) {
-    toast('Choose a checkpoint first', 'warn');
+    toast('Choose your counter first', 'warn');
     return;
   }
   pending?.ctrl.abort();
@@ -389,7 +399,7 @@ async function submit(who: Who) {
       if (status === 401) return; // api() is sending us to /login
       if (status === 409) {
         await loadCheckpoints().catch(() => {});
-        toast('That checkpoint was removed. Choose another.', 'warn', 4000);
+        toast('That counter was removed. Choose another.', 'warn', 4000);
         resume();
         changeCheckpoint();
         return;
@@ -512,7 +522,7 @@ function openCode() {
     h('label', { for: 'code-in' }, 'The number under the QR on their pass'),
     input,
     err,
-    h('p', { class: 'muted small' }, sel ? `Checks in for ${sel.label}. Make sure the name that comes up is theirs.` : 'Choose a checkpoint first.'),
+    h('p', { class: 'muted small' }, sel ? `Checks in for ${sel.label}. Make sure the name that comes up is theirs.` : 'Choose your counter first.'),
     h(
       'div',
       { class: 'row' },
@@ -533,13 +543,14 @@ function openCode() {
 // ---------- Boot ----------
 
 async function init() {
-  showPanel('loading', h('p', { class: 'pn-hint' }, 'Loading checkpoints…'));
+  showPanel('loading', h('p', { class: 'pn-hint' }, 'Loading counters…'));
   try {
     // Show the header as soon as we know who this is, even if the checkpoints then fail to load,
     // so an admin always has a way back to the dashboard.
     const me = call<Me>('/api/me').then((m) => {
       if (m.eventName) $('#ev').textContent = m.eventName;
-      $('#dash').classList.toggle('hidden', m.role !== 'admin');
+      isAdmin = m.role === 'admin';
+      $('#dash').classList.toggle('hidden', !isAdmin);
     });
     me.catch(() => {});
     await Promise.all([me, loadCheckpoints()]);

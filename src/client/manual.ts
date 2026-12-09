@@ -216,10 +216,10 @@ function buildMain() {
     role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'res', 'aria-autocomplete': 'list',
     'aria-label': 'Search attendees',
   });
-  const cpSel = h('select', { id: 'cpsel', 'aria-label': 'Checkpoint' });
+  const cpSel = h('select', { id: 'cpsel', 'aria-label': 'Counter' });
   const redl = h('button', { class: 'btn btn-sm', type: 'button' }, 'Re-download all data');
   els = {
-    cp: h('section', { class: 'cp', 'aria-label': 'Checkpoint' }),
+    cp: h('section', { class: 'cp', 'aria-label': 'Counter' }),
     cpBody: h('div', { class: 'cp-body' }),
     cpSel,
     q,
@@ -228,7 +228,7 @@ function buildMain() {
     info: h('dl', { class: 'kv' }),
     redl,
   };
-  els.cp.append(els.cpBody, h('div', { class: 'cp-pick' }, h('label', { for: 'cpsel' }, 'Checkpoint'), cpSel));
+  els.cp.append(els.cpBody, h('div', { class: 'cp-pick' }, h('label', { for: 'cpsel' }, 'Counter'), cpSel));
 
   const qIcon = ic('search');
   qIcon.classList.add('q-icon');
@@ -281,7 +281,7 @@ function renderCp() {
     for (const c of list) groups.set(c.dayId, [...(groups.get(c.dayId) ?? []), c]);
     mount(
       els.cpSel,
-      list.length ? null : h('option', { value: '0' }, 'No checkpoints'),
+      list.length ? null : h('option', { value: '0' }, 'No counters yet'),
       [...groups.values()].map((cs) =>
         h('optgroup', { label: dayText(cs[0]) },
           cs.map((c) => h('option', { value: String(c.id) }, `${c.label}, ${fmtTime(c.start)}–${fmtTime(c.end)}`)))),
@@ -296,8 +296,8 @@ function renderCp() {
     els.cp.className = 'cp cp-none';
     mount(els.cpBody,
       h('div', { class: 'cp-kicker' }, 'Checking in for'),
-      h('div', { class: 'cp-label' }, 'No checkpoints yet'),
-      h('div', { class: 'cp-meta' }, 'Add days and windows on the dashboard, then press Sync.'));
+      h('div', { class: 'cp-label' }, 'Not set up yet'),
+      h('div', { class: 'cp-meta' }, 'The organisers still need to add the event days and counter times. Then press Sync.'));
     return;
   }
   const now = sync.clock();
@@ -463,7 +463,7 @@ async function checkIn(p: Person) {
   if (busy) return;
   const picked = current();
   if (!picked) {
-    toast('Pick a checkpoint first.', 'warn');
+    toast('Pick your counter first.', 'warn');
     return;
   }
   busy = true;
@@ -601,7 +601,7 @@ function onChange(data: boolean) {
     if (!cpById(cpId)) {
       const had = cpId;
       cpId = pickCp()?.id ?? 0;
-      if (had && cpId) toast(`That checkpoint was removed. Now on ${current()?.label}.`, 'warn', 5000);
+      if (had && cpId) toast(`That counter was removed. Now on ${current()?.label}.`, 'warn', 5000);
     }
     if (query) runSearch(false);
   }

@@ -95,11 +95,11 @@ export function openPicker(o: PickerOpts): () => void {
   const sheet = h(
     'div',
     { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pk-title' },
-    h('div', { class: 'sheet-head' }, h('h2', { id: 'pk-title' }, 'Choose checkpoint'), h('button', { type: 'button', class: 'btn btn-ghost', onclick: close }, 'Close')),
+    h('div', { class: 'sheet-head' }, h('h2', { id: 'pk-title' }, 'Choose your counter'), h('button', { type: 'button', class: 'btn btn-ghost', onclick: close }, 'Close')),
     h(
       'div',
       { class: 'sheet-body' },
-      groups.some(Boolean) ? groups : h('p', { class: 'muted pk-empty' }, 'No checkpoints yet. An admin can add time windows on the dashboard.'),
+      groups.some(Boolean) ? groups : h('p', { class: 'muted pk-empty' }, 'No counters yet. The organisers add the event days and times on the dashboard.'),
     ),
   );
   document.body.appendChild(sheet);
