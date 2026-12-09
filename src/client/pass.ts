@@ -110,6 +110,8 @@ function showLast(l: LastScan | null | undefined, fresh: boolean) {
   st.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[tone]}"/></svg>`;
   const box = document.createElement('div');
   box.appendChild(el('b', main));
+  // The counter's tag line, after a successful scan: "A refreshing break to rejuvenate your mind…"
+  if (l.r === 'ok' && l.q) box.appendChild(el('q', l.q));
   box.appendChild(el('span', meta));
   st.appendChild(box);
   if (fresh) st.scrollIntoView?.({ block: 'nearest' });

@@ -22,6 +22,7 @@ interface CheckpointRow {
   for_kind: string | null;
   for_col: string | null;
   for_val: string | null;
+  tagline: string | null;
 }
 
 /** SQL: the attendee with id `param` is a real person, not a test pass. */
@@ -81,7 +82,7 @@ export async function scan(c: Context<AppEnv>) {
     const [sess, att, cp, prior, existing, elig, cat] = await db.batch([
       db.prepare(SESSION_SQL).bind(sid, now),
       db.prepare(`SELECT id, name, cancelled_at FROM attendees WHERE ${who}`).bind(key),
-      db.prepare('SELECT id, kind, label, day_id, start_at, end_at, everyone_eligible, for_kind, for_col, for_val FROM checkpoints WHERE id = ?1')
+      db.prepare('SELECT id, kind, label, day_id, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline FROM checkpoints WHERE id = ?1')
         .bind(checkpointId),
       db.prepare('SELECT attendee_id, checkpoint_id, server_time FROM checkins WHERE id = ?1').bind(scanId),
       db.prepare(
@@ -124,6 +125,8 @@ export async function scan(c: Context<AppEnv>) {
 
     const last: LastScan = { r: result, k: point.kind, l: point.label, t: now };
     if (result === 'no_window') Object.assign(last, { s: point.start_at, e: point.end_at });
+    // The pass shows the window's tag line under "Lunch: enjoy your meal".
+    if (result === 'ok' && point.tagline) last.q = point.tagline;
     const forKind = result === 'not_eligible' && isKind(point.for_kind) && point.for_kind !== point.kind ? point.for_kind : undefined;
     if (forKind) last.f = forKind;
     // Registered for the event but not this sheet value: say who the window is for.

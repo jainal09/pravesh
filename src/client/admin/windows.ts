@@ -303,6 +303,7 @@ function openDelete(day: Day, count: number) {
 
 interface RowInputs {
   label: HTMLInputElement;
+  tag: HTMLInputElement;
   start: HTMLInputElement;
   end: HTMLInputElement;
   who: HTMLSelectElement;
@@ -329,11 +330,15 @@ function normTime(v: string): string | null {
   return hh < 24 && mm < 60 ? `${String(hh).padStart(2, '0')}:${m[2]}` : null;
 }
 
-function inputs(label: string, start: string, end: string, kind: Kind, who: Who): RowInputs {
+function inputs(label: string, start: string, end: string, kind: Kind, who: Who, tagline = ''): RowInputs {
   const sel = h('select', { 'aria-label': 'Who can check in', class: 'in-who' });
   whoOptions(sel, kind, who);
   return {
     label: h('input', { type: 'text', value: label, 'aria-label': 'Label', autocomplete: 'off', class: 'in-label' }),
+    tag: h('input', {
+      type: 'text', value: tagline, 'aria-label': 'Tag line', autocomplete: 'off', class: 'in-tag', maxlength: 300,
+      placeholder: 'Tag line on the pass after a scan (optional)',
+    }),
     start: timeInput(start, 'Start time (HH:MM)'),
     end: timeInput(end, 'End time (HH:MM)'),
     who: sel,
@@ -352,14 +357,14 @@ function validate(i: RowInputs): string | null {
 }
 
 function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: () => Promise<void>) {
-  let cur = { label: c.label, start: fmtTime(c.start), end: fmtTime(c.end), who: whoOf(c) };
-  const i = inputs(cur.label, cur.start, cur.end, c.kind, cur.who);
+  let cur = { label: c.label, start: fmtTime(c.start), end: fmtTime(c.end), who: whoOf(c), tag: c.tagline ?? '' };
+  const i = inputs(cur.label, cur.start, cur.end, c.kind, cur.who, cur.tag);
   const save = h('button', { class: 'btn btn-sm btn-primary hidden', type: 'button' }, 'Save');
   const cancel = h('button', { class: 'btn btn-sm btn-ghost hidden', type: 'button' }, 'Cancel');
   const del = h('button', { class: 'btn btn-sm btn-ghost btn-danger', type: 'button', 'aria-label': `Delete ${c.label}` }, 'Delete');
   const err = h('div', { class: 'form-error small', role: 'alert' });
 
-  const dirty = () => i.label.value !== cur.label || i.start.value !== cur.start || i.end.value !== cur.end || i.who.value !== cur.who;
+  const dirty = () => i.label.value !== cur.label || i.start.value !== cur.start || i.end.value !== cur.end || i.who.value !== cur.who || i.tag.value !== cur.tag;
   const refresh = () => {
     const d = dirty();
     save.classList.toggle('hidden', !d);
@@ -375,13 +380,15 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
     }
     const body: CheckpointInput = {
       dayId: day.id, kind: c.kind, label: i.label.value.trim(), startTime: i.start.value, endTime: i.end.value, ...whoBody(i.who.value as Who),
+      tagline: i.tag.value,
     };
     void run(
       save,
       async () => {
         const r = await api<Checkpoint>(`/api/admin/checkpoints/${c.id}`, { method: 'PUT', body });
-        cur = { label: r.label, start: fmtTime(r.start), end: fmtTime(r.end), who: whoOf(r) };
+        cur = { label: r.label, start: fmtTime(r.start), end: fmtTime(r.end), who: whoOf(r), tag: r.tagline ?? '' };
         i.label.value = cur.label;
+        i.tag.value = cur.tag;
         i.start.value = cur.start;
         i.end.value = cur.end;
         i.who.value = cur.who;
@@ -399,6 +406,7 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
     i.start.value = cur.start;
     i.end.value = cur.end;
     i.who.value = cur.who;
+    i.tag.value = cur.tag;
     err.textContent = '';
     refresh();
   };
@@ -406,7 +414,7 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
     const ok = await openDialogDelete(c, day);
     if (ok) await run(null, reload);
   };
-  for (const el of [i.label, i.start, i.end]) {
+  for (const el of [i.label, i.tag, i.start, i.end]) {
     el.addEventListener('input', refresh);
     el.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' && dirty()) doSave();
@@ -418,7 +426,7 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
     'tr',
     null,
     h('td', { class: 'nowrap' }, h('span', { class: `chip chip-k k-${c.kind}` }, KIND_LABEL[c.kind])),
-    h('td', null, i.label, err),
+    h('td', null, i.label, i.tag, err),
     h('td', null, i.start),
     h('td', null, i.end),
     h('td', null, i.who),
@@ -466,6 +474,7 @@ function addRow(day: Day, cps: Checkpoint[], reload: () => Promise<void>) {
     }
     const body: CheckpointInput = {
       dayId: day.id, kind: kind.value as Kind, label: i.label.value.trim(), startTime: i.start.value, endTime: i.end.value, ...whoBody(i.who.value as Who),
+      tagline: i.tag.value,
     };
     void run(
       add,
@@ -481,7 +490,7 @@ function addRow(day: Day, cps: Checkpoint[], reload: () => Promise<void>) {
     'tr',
     { class: 'add-row' },
     h('td', null, kind),
-    h('td', null, i.label, err),
+    h('td', null, i.label, i.tag, err),
     h('td', null, i.start),
     h('td', null, i.end),
     h('td', null, i.who),

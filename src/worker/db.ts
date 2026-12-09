@@ -27,7 +27,7 @@ export const T = (a: string) => `(CASE WHEN ${a}.source = 'manual' THEN COALESCE
 
 export const DAYS_SQL = 'SELECT id, date, label FROM event_days ORDER BY date';
 export const CHECKPOINTS_SQL =
-  'SELECT id, day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val FROM checkpoints ORDER BY start_at, id';
+  'SELECT id, day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline FROM checkpoints ORDER BY start_at, id';
 
 export interface CheckpointDbRow {
   id: number;
@@ -40,6 +40,7 @@ export interface CheckpointDbRow {
   for_kind: string | null;
   for_col?: string | null;
   for_val?: string | null;
+  tagline?: string | null;
 }
 
 export const toDay = (r: Record<string, unknown>): Day => ({ id: r.id as number, date: r.date as string, label: r.label as string });
@@ -56,6 +57,7 @@ export function toCheckpoint(r: CheckpointDbRow): Checkpoint {
     forKind: isKind(r.for_kind) && r.for_kind !== r.kind ? r.for_kind : null,
     forCol: r.for_col && r.for_val ? r.for_col : null,
     forVal: r.for_col && r.for_val ? r.for_val : null,
+    tagline: r.tagline || null,
   };
 }
 

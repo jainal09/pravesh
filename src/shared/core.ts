@@ -80,6 +80,7 @@ export interface LastScan {
   e?: number; // no_window: window end
   f?: Kind; // not_eligible: the window is for people registered for this event instead
   v?: string; // not_eligible: the window is only for this value of a sheet column ("Junior Quiz")
+  q?: string; // ok: the window's tag line, shown on the pass ("A refreshing break to rejuvenate your mind…")
 }
 
 export interface CheckpointLite {

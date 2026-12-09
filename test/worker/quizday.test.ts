@@ -79,3 +79,19 @@ describe('mealDates', () => {
     expect(mealDates(2, windows)).toBeUndefined(); // no meals registered
   });
 });
+
+describe('tag lines', () => {
+  it('shows the window’s tag line on the pass after a successful scan only', async () => {
+    const day = await admin.get<CheckpointsResponse>('/api/checkpoints');
+    const tea = await admin.post<Checkpoint>('/api/admin/checkpoints', {
+      dayId: day.days[0].id, kind: 'high_tea', label: 'Morning tea', startTime: '00:00', endTime: '23:59', everyone: false,
+      tagline: '  “A refreshing break to rejuvenate your mind.”  ',
+    });
+    expect(tea.tagline).toBe('A refreshing break to rejuvenate your mind.');
+    expect((await scan(both, tea)).result).toBe('ok');
+    const status = async (t: string) => (await (await SELF.fetch(`${BASE}/api/pass/${t}/status`)).json()) as { last: { r: string; q?: string } };
+    expect((await status(both)).last).toMatchObject({ r: 'ok', q: 'A refreshing break to rejuvenate your mind.' });
+    expect((await scan(both, tea)).result).toBe('duplicate');
+    expect((await status(both)).last.q).toBeUndefined();
+  });
+});

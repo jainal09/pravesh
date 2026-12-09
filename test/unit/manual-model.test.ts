@@ -15,9 +15,9 @@ const people: AttendeeRow[] = [
   [12, 'Ananya Iyer', 'ananya@example.com', '', '', 0],
 ];
 
-const lunch: Checkpoint = { id: 10, dayId: 1, kind: 'lunch', label: 'Lunch', start: T - 3600_000, end: T + 3600_000, everyone: false, forKind: null, forCol: null, forVal: null };
-const tea: Checkpoint = { id: 11, dayId: 2, kind: 'high_tea', label: 'High tea', start: T - 3600_000, end: T + 3600_000, everyone: false, forKind: null, forCol: null, forVal: null };
-const quiz: Checkpoint = { id: 12, dayId: 1, kind: 'quiz', label: 'Quiz', start: T + 3600_000, end: T + 7200_000, everyone: true, forKind: null, forCol: null, forVal: null };
+const lunch: Checkpoint = { id: 10, dayId: 1, kind: 'lunch', label: 'Lunch', start: T - 3600_000, end: T + 3600_000, everyone: false, forKind: null, forCol: null, forVal: null, tagline: null };
+const tea: Checkpoint = { id: 11, dayId: 2, kind: 'high_tea', label: 'High tea', start: T - 3600_000, end: T + 3600_000, everyone: false, forKind: null, forCol: null, forVal: null, tagline: null };
+const quiz: Checkpoint = { id: 12, dayId: 1, kind: 'quiz', label: 'Quiz', start: T + 3600_000, end: T + 7200_000, everyone: true, forKind: null, forCol: null, forVal: null, tagline: null };
 
 function state(recs: Rec[] = [], outbox: ManualItem[] = []): State {
   return fillState(emptyState(), {

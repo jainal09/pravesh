@@ -29,6 +29,7 @@ export interface Checkpoint {
   forKind: Kind | null; // else people registered for this event instead of `kind` (meals on the quiz day)
   forCol: string | null; // and only people whose sheet column forCol is forVal (Quiz Category = Junior Quiz)
   forVal: string | null;
+  tagline: string | null; // shown on the attendee's pass after a successful scan here
 }
 export interface CheckpointsResponse { now: number; days: Day[]; checkpoints: Checkpoint[] }
 
@@ -163,6 +164,7 @@ export interface CheckpointInput {
   forKind?: Kind | null; // let in people registered for this event instead of `kind`
   forCol?: string | null; // and only those whose sheet column forCol is forVal
   forVal?: string | null;
+  tagline?: string | null; // up to 300 characters
 }
 
 // Registrants
