@@ -7,6 +7,7 @@ import {
   describeChange,
   emptyMapping,
   mappedColumns,
+  toReport,
   guessMapping,
   kindCounts,
   mappingReady,
@@ -427,6 +428,19 @@ describe('the organisers’ registration workbook', () => {
     expect(c.noEmail.map((x) => x.name)).toEqual(['Dr. Meher Ali (PT)']);
     expect(c.shared).toEqual([{ email: 'team.north@gmail.com', names: ['Isha Kapoor', 'Kabir Sethi'] }]);
     expect(c.invalid).toEqual([]);
+  });
+
+  it('turns the preview into a report that can be saved with the upload', () => {
+    const r = toReport(plan(c, []), s, m);
+    expect(r).toMatchObject({ people: 5, fresh: 5, updated: 0, same: 0, leftOut: 0, perEvent: { quiz: 3, conference: 5, lunch: 5 } });
+    expect(r.sheets.map((x) => x.name)).toEqual(['Only Conference', 'Quiz + Conference', 'College 01', 'College 02']);
+    expect(r.skipped).toEqual(['College Index']);
+    expect(r.fixed).toEqual([{ where: 'Only Conference, row 4', name: 'Dev Rana', typed: 'devrana@gamil.com', email: 'devrana@gmail.com' }]);
+    expect(r.noEmail).toEqual([{ where: 'Quiz + Conference, row 4', name: 'Dr. Meher Ali (PT)', typed: 'meherali' }]);
+    expect(r.repeats).toEqual([{ where: 'Only Conference, row 3', name: 'asha verma', email: 'asha.v@gmail.com', first: 2 }]);
+    expect(r.cut).toBeUndefined();
+    expect(toReport(plan(c, []), s, m, 0).cut).toBe(true);
+    expect(JSON.parse(JSON.stringify(r))).toEqual(r);
   });
 
   it('a second upload of the same workbook changes nothing', () => {

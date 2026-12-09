@@ -2,7 +2,7 @@
 // their person, nobody is removed. Several people can share an email; some have none.
 import { SELF, env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { EmailSummary, ImportRow, MailerPending, ManualSyncResponse, PersonRow, RegistrantDetail } from '../../src/shared/api';
+import type { EmailSummary, ImportRow, MailerPending, ManualSyncResponse, PersonRow, RegistrantDetail, UploadDetail } from '../../src/shared/api';
 import { KIND_BIT } from '../../src/shared/core';
 import { BASE, adminClient, importRows, meta, type Client } from './helpers';
 
@@ -45,10 +45,12 @@ describe('people in the registration sheet', () => {
     expect(tokens!.n).toBe(2);
   });
 
-  it('keeps someone without an email, out of the pass email queue', async () => {
+  it('keeps someone without an email, out of the pass email queue, and says who', async () => {
     expect(byName('Dr. Meher Ali (PT)')[1]).toBe('');
     const s = await c.get<EmailSummary>('/api/admin/email');
     expect(s).toMatchObject({ total: 4, emailed: 0, notEmailed: 3, noEmail: 1 });
+    // The saved column mapping says which raw column held the email.
+    expect(s.noEmailPeople).toEqual([{ id: byName('Dr. Meher Ali (PT)')[0], name: 'Dr. Meher Ali (PT)', typed: '' }]);
     const { batch } = await c.post('/api/admin/email/batches', { scope: 'new' });
     expect(batch.count).toBe(3);
   });
@@ -136,5 +138,32 @@ describe('the mailer sheet', () => {
     const p = await pending();
     expect(p.people.map((x) => x.name)).not.toContain('Tara Nair');
     expect(p.remaining).toBe(p.people.length);
+  });
+});
+
+describe('upload reports', () => {
+  it('keeps the report sent with an upload and lists who it added', async () => {
+    const report = { sheets: [{ name: 'Only Conference', rows: 1 }], skipped: ['College Index'], people: 1, fresh: 1, updated: 0, same: 0, leftOut: 0,
+      perEvent: { conference: 1 }, fixed: [{ where: 'Row 2', name: 'Om Shah', typed: 'om@gmail.con', email: 'om@gmail.com' }],
+      noEmail: [], shared: [], repeats: [], invalid: [], changes: [], missing: [] };
+    const { uploadId } = await c.post('/api/admin/upload/start', { filename: 'report.xlsx', total: 1, skipped: 0, invalid: 0, mapping: null, report });
+    await c.post('/api/admin/upload/rows', { uploadId, rows: [row('Om Shah', 'om@gmail.com', conf)] });
+    await c.post('/api/admin/upload/finish', { uploadId });
+    const d = await c.get<UploadDetail>(`/api/admin/uploads/${uploadId}`);
+    expect(d.upload).toMatchObject({ filename: 'report.xlsx', newRows: 1, by: 'reup' });
+    expect(d.report).toEqual(report);
+    expect(d.added.map((p) => [p.name, p.email])).toEqual([['Om Shah', 'om@gmail.com']]);
+    await c.get('/api/admin/uploads/99999', 404);
+    // The log list stays light: no reports in it.
+    const { uploads } = await c.get<{ uploads: Record<string, unknown>[] }>('/api/admin/uploads');
+    expect(uploads.every((u) => !('report_json' in u) && !('report' in u))).toBe(true);
+  });
+
+  it('an upload without a report still shows who it added', async () => {
+    const { uploads } = await c.get<{ uploads: { id: number; filename: string }[] }>('/api/admin/uploads');
+    const first = uploads.find((u) => u.filename === 'QuizCon_2026.xlsx')!;
+    const d = await c.get<UploadDetail>(`/api/admin/uploads/${first.id}`);
+    expect(d.report).toBeNull();
+    expect(d.added.length).toBe(4);
   });
 });

@@ -4,7 +4,7 @@
 
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import type { ColumnMapping, PersonRow, UploadLog } from '../../shared/api';
+import type { ColumnMapping, PersonRow, UploadDetail, UploadLog, UploadReport } from '../../shared/api';
 import { KIND_BIT, KINDS, clipRaw, fixEmail, nameKey, personKey } from '../../shared/core';
 import { idParam, parseJson, readJson, str } from '../db';
 import { HttpError, clampInt, newToken } from '../util';
@@ -29,7 +29,9 @@ export const toUploadLog = (r: Record<string, unknown>): UploadLog => ({
   by: (r.username as string | null) ?? null,
 });
 
-const UPLOAD_SQL = 'SELECT u.*, a.username FROM uploads u LEFT JOIN admins a ON a.id = u.admin_id';
+const UPLOAD_SQL =
+  'SELECT u.id, u.filename, u.total, u.new_rows, u.updated, u.skipped, u.invalid, u.created_at, a.username FROM uploads u LEFT JOIN admins a ON a.id = u.admin_id';
+const MAX_REPORT = 400_000;
 
 interface CleanRow { key: string; email: string; name: string; phone: string | null; institution: string | null; regs: number; raw: string }
 
@@ -84,11 +86,13 @@ upload.post('/upload/start', async (c) => {
   const b = await readJson(c.req);
   const mapping = b.mapping && typeof b.mapping === 'object' ? JSON.stringify(b.mapping) : null;
   if (mapping && mapping.length > 20_000) throw new HttpError(400, 'Column mapping is too large.');
+  let report = b.report && typeof b.report === 'object' && !Array.isArray(b.report) ? JSON.stringify(b.report) : null;
+  if (report && report.length > MAX_REPORT) report = null;
   const db = c.env.DB;
   const now = Date.now();
   const stmts = [
     db.prepare(
-      'INSERT INTO uploads (admin_id, filename, total, skipped, invalid, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id',
+      'INSERT INTO uploads (admin_id, filename, total, skipped, invalid, created_at, report_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id',
     ).bind(
       c.get('user').id,
       str(b.filename, 200) || 'upload.xlsx',
@@ -96,6 +100,7 @@ upload.post('/upload/start', async (c) => {
       clampInt(b.skipped, 0, 1_000_000, 0),
       clampInt(b.invalid, 0, 1_000_000, 0),
       now,
+      report,
     ),
   ];
   if (mapping) {
@@ -223,6 +228,25 @@ upload.post('/upload/finish', async (c) => {
   const row = res[5].results[0] as Record<string, unknown> | undefined;
   if (!row) throw new HttpError(404, 'Upload not found.');
   return c.json({ upload: toUploadLog(row) });
+});
+
+/** One upload: its saved report, and everyone it added (with their current name). */
+upload.get('/uploads/:id', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const db = c.env.DB;
+  const [u, rep, added] = await db.batch([
+    db.prepare(`${UPLOAD_SQL} WHERE u.id = ?1`).bind(id),
+    db.prepare('SELECT report_json FROM uploads WHERE id = ?1').bind(id),
+    db.prepare('SELECT id, name, email FROM attendees WHERE upload_id = ?1 AND is_test = 0 ORDER BY id LIMIT 5000').bind(id),
+  ]);
+  const row = u.results[0] as Record<string, unknown> | undefined;
+  if (!row) throw new HttpError(404, 'Upload not found.');
+  c.header('cache-control', 'no-store');
+  return c.json<UploadDetail>({
+    upload: toUploadLog(row),
+    report: parseJson<UploadReport | null>((rep.results[0] as { report_json: string | null } | undefined)?.report_json, null),
+    added: added.results as UploadDetail['added'],
+  });
 });
 
 upload.get('/uploads', async (c) => {

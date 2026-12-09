@@ -4,7 +4,7 @@
 
 import type * as XLSX from 'xlsx';
 import { EMAIL_RE, KINDS, KIND_BIT, KIND_LABEL, clipRaw, fixEmail, fold, isKind, isMeal, nameKey, phoneKey, type Kind } from '../../shared/core';
-import type { ColumnMapping, FieldKey, FieldMap, ImportRow, PersonRow } from '../../shared/api';
+import type { ColumnMapping, FieldKey, FieldMap, ImportRow, PersonRow, UploadReport } from '../../shared/api';
 
 export const FIELD_KEYS: FieldKey[] = ['name', 'email', 'phone', 'institution', ...KINDS];
 export const TEXT_FIELDS = ['name', 'email', 'phone', 'institution'] as const;
@@ -625,3 +625,40 @@ export function describeChange(ch: Change, mapped: ReadonlySet<string> = new Set
 /** The columns a mapping reads. */
 export const mappedColumns = (m: ColumnMapping): Set<string> =>
   new Set(Object.values(m.fields).map((f) => f.column).filter((c): c is string => !!c));
+
+/**
+ * The preview as plain data: shown before importing, and saved with the upload so the upload log
+ * can show it again. Lists longer than `cap` are cut (and `cut` is set).
+ */
+export function toReport(p: Plan, s: Sheet, m: ColumnMapping, cap = 500): UploadReport {
+  const where = (sheet: string, line: number) => (s.parts.length > 1 ? `${sheet}, row ${line}` : `Row ${line}`);
+  const cols = mappedColumns(m);
+  let cut = false;
+  const clip = <T>(list: T[]): T[] => {
+    if (list.length <= cap) return list;
+    cut = true;
+    return list.slice(0, cap);
+  };
+  const counts = kindCounts(p.fresh);
+  const perEvent: UploadReport['perEvent'] = {};
+  for (const k of KINDS) if (counts[k]) perEvent[k] = counts[k];
+  const report: UploadReport = {
+    sheets: s.parts.map((x) => ({ name: x.name, rows: x.rows })),
+    skipped: s.skipped,
+    people: p.people,
+    fresh: p.fresh.length,
+    updated: p.changes.length,
+    same: p.same,
+    leftOut: p.invalid.length,
+    perEvent,
+    fixed: clip(p.fixed.map((f) => ({ where: where(f.sheet, f.line), name: f.name, typed: f.typed, email: f.email }))),
+    noEmail: clip(p.noEmail.map((x) => ({ where: where(x.sheet, x.line), name: x.name, typed: x.typed }))),
+    shared: clip(p.shared),
+    repeats: clip(p.repeats.map((r) => ({ where: where(r.sheet, r.line), name: r.name, email: r.email, first: r.firstLine }))),
+    invalid: clip(p.invalid.map((r) => ({ where: where(r.sheet, r.line), name: r.name, email: r.email, reason: r.reason }))),
+    changes: clip(p.changes.map((ch) => ({ id: ch.id, name: ch.row.name, lines: describeChange(ch, cols) }))),
+    missing: clip(p.missing.map((e) => ({ id: e.id, name: e.name, email: e.email }))),
+  };
+  if (cut) report.cut = true;
+  return report;
+}

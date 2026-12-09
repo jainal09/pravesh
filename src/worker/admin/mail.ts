@@ -2,9 +2,9 @@
 
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import type { EmailBatch, EmailSummary } from '../../shared/api';
+import type { ColumnMapping, EmailBatch, EmailSummary } from '../../shared/api';
 import { CsvSender, renderPassEmail } from '../email';
-import { idParam, readJson } from '../db';
+import { idParam, parseJson, readJson } from '../db';
 import { passUrl } from '../pass';
 import { HttpError, csvResponse } from '../util';
 
@@ -19,6 +19,20 @@ const toBatch = (r: Record<string, unknown>): EmailBatch => ({
   by: (r.username as string | null) ?? null,
 });
 
+/** People without a usable email, and what the sheet's email column says for them. */
+async function whoHasNoEmail(db: D1Database): Promise<EmailSummary['noEmailPeople']> {
+  const [people, map] = await db.batch([
+    db.prepare("SELECT id, name, raw_json FROM attendees WHERE email = '' AND is_test = 0 ORDER BY name COLLATE NOCASE LIMIT 50"),
+    db.prepare('SELECT mapping_json FROM column_mappings WHERE id = 1'),
+  ]);
+  const col = parseJson<ColumnMapping | null>((map.results[0] as { mapping_json?: string } | undefined)?.mapping_json, null)?.fields?.email?.column ?? '';
+  return (people.results as { id: number; name: string; raw_json: string | null }[]).map((p) => ({
+    id: p.id,
+    name: p.name,
+    typed: col ? String(parseJson<Record<string, unknown>>(p.raw_json, {})[col] ?? '') : '',
+  }));
+}
+
 const mail = new Hono<AppEnv>();
 
 mail.get('/email', async (c) => {
@@ -31,6 +45,7 @@ mail.get('/email', async (c) => {
     db.prepare(`${BATCH_SQL} ORDER BY b.id DESC LIMIT 100`),
   ]);
   const m = Object.fromEntries((meta.results as { key: string; value: string }[]).map((r) => [r.key, Number(r.value) || 0]));
+  const noEmailPeople = m.no_email ? await whoHasNoEmail(db) : [];
   const total = m.attendees_total ?? 0;
   const emailed = m.attendees_emailed ?? 0;
   c.header('cache-control', 'no-store');
@@ -39,6 +54,7 @@ mail.get('/email', async (c) => {
     emailed,
     notEmailed: Math.max(total - emailed - (m.no_email ?? 0), 0),
     noEmail: m.no_email ?? 0,
+    noEmailPeople,
     batches: (batches.results as Record<string, unknown>[]).map(toBatch),
     mailer: { configured: !!c.env.MAILER_KEY, lastSeen: m.mailer_seen || null, lastSent: m.mailer_sent || null },
   });

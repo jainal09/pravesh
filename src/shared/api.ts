@@ -213,6 +213,7 @@ export interface DuplicateItem extends CheckinRef {
 // POST /api/admin/upload/update    { uploadId, rows: UpdateRow[] /* max 100 */ } -> { updated }   changed people
 // POST /api/admin/upload/finish    { uploadId } -> { upload: UploadLog }
 // GET  /api/admin/uploads          -> { uploads: UploadLog[] }   newest first
+// GET  /api/admin/uploads/:id      -> UploadDetail   the saved report and everyone this upload added
 export type FieldKey = 'name' | 'email' | 'phone' | 'institution' | Kind;
 export interface FieldMap {
   column: string | null; // header text
@@ -220,7 +221,23 @@ export interface FieldMap {
   match?: string; // contains: the item to look for, e.g. "Quiz" in "Quiz, Conference"
 }
 export interface ColumnMapping { fields: Record<FieldKey, FieldMap> }
-export interface UploadStart { filename: string; total: number; skipped: number; invalid: number; mapping: ColumnMapping }
+export interface UploadStart { filename: string; total: number; skipped: number; invalid: number; mapping: ColumnMapping; report?: UploadReport }
+/** What an upload found and did, as shown before importing. Kept so the upload log can show it again. */
+export interface UploadReport {
+  sheets: { name: string; rows: number }[]; // the sheets read
+  skipped: string[]; // sheets left out
+  people: number; fresh: number; updated: number; same: number; leftOut: number; // counts
+  perEvent: Partial<Record<Kind, number>>; // new people per event
+  fixed: { where: string; name: string; typed: string; email: string }[]; // "Only Conference, row 41"
+  noEmail: { where: string; name: string; typed: string }[];
+  shared: { email: string; names: string[] }[];
+  repeats: { where: string; name: string; email: string; first: number }[];
+  invalid: { where: string; name: string; email: string; reason: string }[];
+  changes: { id: number; name: string; lines: string[] }[];
+  missing: { id: number; name: string; email: string }[]; // in Pravesh, not in the file
+  cut?: boolean; // some lists were too long and were shortened
+}
+export interface UploadDetail { upload: UploadLog; report: UploadReport | null; added: { id: number; name: string; email: string }[] }
 export interface ImportRow {
   email: string; // cleaned and lowercased; '' when the sheet has no usable address
   name: string;
@@ -272,6 +289,7 @@ export interface EmailSummary {
   total: number; emailed: number;
   notEmailed: number; // still to email, people without an address left out
   noEmail: number; // no usable address in the sheet
+  noEmailPeople: { id: number; name: string; typed: string }[]; // who (up to 50), and what the sheet says
   batches: EmailBatch[]; mailer: MailerStatus;
 }
 

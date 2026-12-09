@@ -45,16 +45,8 @@ export const email: View = (root) => {
         'section',
         { class: 'panel figures-panel' },
         h('div', { class: 'figures' }, fig(s.total, 'Registered'), fig(s.emailed, 'Emailed'), fig(s.notEmailed, 'Not emailed yet')),
-        s.noEmail
-          ? h(
-              'p',
-              { class: 'small warn-text' },
-              `! ${s.noEmail === 1 ? '1 person has' : `${s.noEmail} people have`} no usable email in the registration sheet, so no pass email can go out. `,
-              h('a', { href: '#/import' }, 'Fix it in the sheet and upload it again'),
-              '.',
-            )
-          : null,
       ),
+      noEmailNotice(s),
     );
     mount(
       csvTools,
@@ -214,6 +206,32 @@ function howTo() {
         h('li', null, 'Back here, click “Mark these as emailed” on that batch.'),
       ),
       h('p', { class: 'small muted' }, 'Google Workspace accounts can send about 1,500 emails a day from a script. The sheet stops just short of that and carries on the next day.'),
+    ),
+  );
+}
+
+/** Who has no usable email, what the sheet says for them, and what to do about it. */
+function noEmailNotice(s: EmailSummary) {
+  if (!s.noEmail) return null;
+  const more = s.noEmail - s.noEmailPeople.length;
+  return h(
+    'div',
+    { class: 'notice notice-warn stack-tight' },
+    h('div', null, h('strong', null, `! ${s.noEmail === 1 ? '1 person has' : `${nf(s.noEmail)} people have`} no usable email in the registration sheet`), ', so their pass email cannot go out:'),
+    h(
+      'ul',
+      { class: 'plain-list' },
+      s.noEmailPeople.map((p) =>
+        h('li', null, h('a', { href: `#/people/${p.id}` }, p.name), p.typed ? h('span', { class: 'muted' }, ` (the sheet says “${p.typed}”)`) : h('span', { class: 'muted' }, ' (the email cell is empty)')),
+      ),
+      more > 0 ? h('li', { class: 'muted' }, `and ${nf(more)} more`) : null,
+    ),
+    h(
+      'div',
+      null,
+      'Correct the email in the sheet and ',
+      h('a', { href: '#/import' }, 'upload it again'),
+      '; their pass email then goes out. Until then the help desk can show them their pass: open their name, then Show QR.',
     ),
   );
 }

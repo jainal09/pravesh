@@ -264,6 +264,8 @@ tr.is-past .w-name { color: var(--ink-2); }
 .problems .table-wrap { margin-top: 8px; }
 .problems > p { margin: 6px 0 0; }
 .stack-tight > * + * { margin-top: 8px; }
+.plain-list { margin: 0; padding-left: 1.2em; }
+.plain-list li + li { margin-top: 2px; }
 .problems table td { vertical-align: middle; }
 .problems table td:first-child { white-space: nowrap; }
 .progress { max-width: 480px; }

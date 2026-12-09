@@ -3,26 +3,24 @@
 // The same file is uploaded again and again as registrations come in, so every upload is a sync.
 
 import { KINDS, KIND_LABEL, api, h, mount, regCode, toast } from '../lib';
-import type { ColumnMapping, FieldKey, PersonRow, UploadLog } from '../../shared/api';
+import type { ColumnMapping, FieldKey, PersonRow, UploadDetail, UploadLog, UploadReport } from '../../shared/api';
 import {
   FIELD_KEYS,
   FIELD_LABEL,
   checkRows,
-  describeChange,
   isRegField,
-  mappedColumns,
   kindCounts,
   mappingReady,
   plan,
   readWorkbook,
+  toReport,
   reconcile,
   summaryParts,
   toImportRow,
   type Checked,
-  type Plan,
   type Sheet,
 } from './mapping';
-import { bar, errMsg, failed, loading, nf, pageHead, plural, run, stamp, type View } from './ui';
+import { bar, errMsg, failed, loading, nf, pageHead, plural, run, stamp, type View, type ViewCtx } from './ui';
 
 const CHUNK = 100;
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -37,7 +35,8 @@ interface Controls {
   result: HTMLElement;
 }
 
-export const importView = ((root: HTMLElement) => {
+export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
+  if (ctx.id) return savedUpload(root, Number(ctx.id));
   let sheet: Sheet | null = null;
   let filename = '';
   let mapping: ColumnMapping | null = null;
@@ -353,7 +352,7 @@ export const importView = ((root: HTMLElement) => {
         ),
         n ? perEvent(p.fresh) : null,
         unmappedNotice(),
-        details(p),
+        reportDetails(toReport(p, sheet, mapping)),
         h('div', { class: 'row' }, importBtn, h('span', { class: 'muted small' }, filename)),
         progress,
         err,
@@ -391,66 +390,6 @@ export const importView = ((root: HTMLElement) => {
     );
   }
 
-  /** The lists behind the numbers: what changes, what was corrected, and what needs a look. */
-  function details(p: Plan) {
-    const where = (sheetName: string, line: number) => (sheet!.parts.length > 1 ? `${sheetName}, row ${line}` : `Row ${line}`);
-    const muted = (t: string) => h('span', { class: 'muted' }, t);
-    const cols = mappedColumns(mapping!);
-    const boxes: (Node | null)[] = [
-      box(
-        `${plural(p.changes.length, 'person', 'people')} to update`,
-        'The sheet changed for these people. Their pass link stays the same. A new email address gets the pass email again.',
-        ['Code', 'Name', 'What changes'],
-        p.changes.map((ch) => [regCode(ch.id), ch.row.name, h('span', null, describeChange(ch, cols).map((t, i) => [i ? h('br') : null, t]))]),
-        p.changes.length <= 10,
-      ),
-      box(
-        `${plural(p.fixed.length, 'email', 'emails')} corrected`,
-        'These had an obvious typo, fixed for the import. Correct them in the sheet too.',
-        ['Where', 'Name', 'In the sheet', 'Used'],
-        p.fixed.map((f) => [where(f.sheet, f.line), f.name, f.typed, f.email]),
-        true,
-      ),
-      box(
-        `${plural(p.noEmail.length, 'person', 'people')} without a usable email`,
-        'They are added so the desk can find them by name, but no pass email goes out. Fix the email in the sheet and upload it again.',
-        ['Where', 'Name', 'In the sheet'],
-        p.noEmail.map((x) => [where(x.sheet, x.line), x.name, x.typed || muted('Empty')]),
-        true,
-      ),
-      box(
-        `${plural(p.shared.length, 'email', 'emails')} shared by more than one person`,
-        'Each person gets their own pass, all sent to the same address.',
-        ['Email', 'People'],
-        p.shared.map((x) => [x.email, x.names.join(', ')]),
-        p.shared.length <= 10,
-      ),
-      box(
-        `${plural(p.repeats.length, 'row', 'rows')} listing someone twice`,
-        'The same email and name again in the same sheet. They are counted once.',
-        ['Where', 'Name', 'Email', 'First listed'],
-        p.repeats.map((r) => [where(r.sheet, r.line), r.name, r.email, `Row ${r.firstLine}`]),
-        false,
-      ),
-      box(
-        `${plural(p.invalid.length, 'row', 'rows')} left out`,
-        'Rows without a name are not imported.',
-        ['Where', 'Name', 'Email', 'Problem'],
-        p.invalid.map((r) => [where(r.sheet, r.line), r.name || muted('None'), r.email || muted('None'), r.reason]),
-        true,
-      ),
-      box(
-        `${plural(p.missing.length, 'person', 'people')} in Pravesh but not in this file`,
-        'They stay, with their pass and check-ins. An upload never removes anyone.',
-        ['Code', 'Name', 'Email'],
-        p.missing.map((e) => [regCode(e.id), e.name, e.email || muted('None')]),
-        false,
-      ),
-    ];
-    const shown = boxes.filter(Boolean);
-    return shown.length ? h('div', { class: 'stack-tight' }, shown) : null;
-  }
-
   async function doImport(btn: HTMLButtonElement, progress: HTMLElement, err: HTMLElement) {
     if (!sheet || !mapping || !checked || !people || importing) return;
     const p = plan(checked, people);
@@ -470,7 +409,7 @@ export const importView = ((root: HTMLElement) => {
     let updated = 0;
     try {
       const { uploadId } = await api<{ uploadId: number }>('/api/admin/upload/start', {
-        body: { filename, total: p.people, skipped: p.same, invalid: p.invalid.length, mapping },
+        body: { filename, total: p.people, skipped: p.same, invalid: p.invalid.length, mapping, report: toReport(p, sheet, mapping) },
       });
       for (let i = 0; i < rows.length; i += CHUNK) {
         const chunk = rows.slice(i, i + CHUNK);
@@ -537,9 +476,14 @@ export const importView = ((root: HTMLElement) => {
                   uploads.map((u) =>
                     h(
                       'tr',
-                      null,
+                      {
+                        class: 'clickable',
+                        onclick: (ev: MouseEvent) => {
+                          if (!(ev.target as Element).closest('a')) location.hash = `#/import/${u.id}`;
+                        },
+                      },
                       h('td', { class: 'nowrap' }, stamp(u.createdAt)),
-                      h('td', { class: 'break' }, u.filename),
+                      h('td', { class: 'break' }, h('a', { href: `#/import/${u.id}`, title: 'Open the report of this upload' }, u.filename)),
                       h('td', null, u.by ?? '–'),
                       h('td', { class: 'num' }, nf(u.total)),
                       h('td', { class: 'num' }, h('strong', null, nf(u.newRows))),
@@ -600,9 +544,9 @@ function filePreview(s: Sheet) {
 }
 
 /** A collapsible list under the import summary. Hidden when empty. */
-function box(title: string, note: string, head: string[], rows: (Node | string)[][], open: boolean): HTMLElement | null {
+function box(title: string, note: string, head: string[], rows: (Node | string)[][], open: boolean, limit = LIST_LIMIT): HTMLElement | null {
   if (!rows.length) return null;
-  const more = rows.length - LIST_LIMIT;
+  const more = rows.length - limit;
   return h(
     'details',
     { class: 'problems', open },
@@ -615,9 +559,132 @@ function box(title: string, note: string, head: string[], rows: (Node | string)[
         'table',
         { class: 'stack-sm' },
         h('thead', null, h('tr', null, head.map((x) => h('th', null, x)))),
-        h('tbody', null, rows.slice(0, LIST_LIMIT).map((r) => h('tr', null, r.map((c) => h('td', null, c))))),
+        h('tbody', null, rows.slice(0, limit).map((r) => h('tr', null, r.map((c) => h('td', null, c))))),
       ),
     ),
     more > 0 ? h('p', { class: 'small muted' }, `And ${nf(more)} more.`) : null,
   );
+}
+
+/** The lists behind the numbers: what changes, what was corrected, and what needs a look. */
+function reportDetails(r: UploadReport, added?: UploadDetail['added']): HTMLElement | null {
+  const muted = (t: string) => h('span', { class: 'muted' }, t);
+  const person = (id: number, name: string) => h('a', { href: `#/people/${id}` }, name);
+  const boxes: (Node | null)[] = [
+    added
+      ? box(
+          `${plural(added.length, 'person', 'people')} added by this upload`,
+          'With their name as it is now. Open someone for their pass and every scan.',
+          ['Code', 'Name', 'Email'],
+          added.map((p) => [regCode(p.id), person(p.id, p.name), p.email || muted('None')]),
+          false,
+          5000,
+        )
+      : null,
+    box(
+      `${plural(r.changes.length, 'person', 'people')} ${added ? 'updated' : 'to update'}`,
+      'The sheet changed for these people. Their pass link stays the same. A new email address gets the pass email again.',
+      ['Code', 'Name', 'What changes'],
+      r.changes.map((ch) => [regCode(ch.id), person(ch.id, ch.name), h('span', null, ch.lines.map((t, i) => [i ? h('br') : null, t]))]),
+      r.changes.length <= 10,
+    ),
+    box(
+      `${plural(r.fixed.length, 'email', 'emails')} corrected`,
+      'These had an obvious typo, fixed for the import. Correct them in the sheet too.',
+      ['Where', 'Name', 'In the sheet', 'Used'],
+      r.fixed.map((f) => [f.where, f.name, f.typed, f.email]),
+      true,
+    ),
+    box(
+      `${plural(r.noEmail.length, 'person', 'people')} without a usable email`,
+      'They are added so the desk can find them by name, but no pass email goes out. Fix the email in the sheet and upload it again.',
+      ['Where', 'Name', 'In the sheet'],
+      r.noEmail.map((x) => [x.where, x.name, x.typed || muted('Empty')]),
+      true,
+    ),
+    box(
+      `${plural(r.shared.length, 'email', 'emails')} shared by more than one person`,
+      'Each person gets their own pass, all sent to the same address.',
+      ['Email', 'People'],
+      r.shared.map((x) => [x.email, x.names.join(', ')]),
+      r.shared.length <= 10,
+    ),
+    box(
+      `${plural(r.repeats.length, 'row', 'rows')} listing someone twice`,
+      'The same email and name again in the same sheet. They are counted once.',
+      ['Where', 'Name', 'Email', 'First listed'],
+      r.repeats.map((x) => [x.where, x.name, x.email, `Row ${x.first}`]),
+      false,
+    ),
+    box(
+      `${plural(r.invalid.length, 'row', 'rows')} left out`,
+      'Rows without a name are not imported.',
+      ['Where', 'Name', 'Email', 'Problem'],
+      r.invalid.map((x) => [x.where, x.name || muted('None'), x.email || muted('None'), x.reason]),
+      true,
+    ),
+    box(
+      `${plural(r.missing.length, 'person', 'people')} in Pravesh but not in this file`,
+      'They stay, with their pass and check-ins. An upload never removes anyone.',
+      ['Code', 'Name', 'Email'],
+      r.missing.map((e) => [regCode(e.id), person(e.id, e.name), e.email || muted('None')]),
+      false,
+    ),
+    r.cut ? h('p', { class: 'small muted' }, 'Some lists were very long and are shortened here.') : null,
+  ];
+  const shown = boxes.filter(Boolean);
+  return shown.length ? h('div', { class: 'stack-tight' }, shown) : null;
+}
+
+/** An earlier upload, opened from the upload log: its numbers, its report and who it added. */
+function savedUpload(root: HTMLElement, id: number) {
+  const body = h('div', { class: 'stack' }, loading());
+  mount(root, h('p', null, h('a', { href: '#/import' }, '← Import')), pageHead('Upload'), body);
+  const load = async () => {
+    try {
+      const d = await api<UploadDetail>(`/api/admin/uploads/${id}`);
+      document.title = `${d.upload.filename} · Import`;
+      mount(body, ...savedReport(d));
+    } catch (e) {
+      mount(body, failed(e, () => void load()));
+    }
+  };
+  void load();
+}
+
+function savedReport(d: UploadDetail): Node[] {
+  const u = d.upload;
+  const r = d.report;
+  const fig = (n: number, label: string) => h('div', { class: 'fig' }, h('div', { class: 'fig-n digits' }, nf(n)), h('div', { class: 'fig-l' }, label));
+  const sheets = r && r.sheets.length > 1
+    ? h('p', { class: 'small muted' }, `Read ${plural(r.sheets.length, 'sheet')}: ${r.sheets.map((x) => `${x.name} (${nf(x.rows)})`).join(', ')}.`,
+        r.skipped.length ? ` Left out ${r.skipped.map((x) => `“${x}”`).join(', ')}.` : '')
+    : null;
+  const events = r && r.fresh
+    ? h('p', { class: 'small' }, h('span', { class: 'muted' }, 'New people by event: '),
+        KINDS.filter((k) => r.perEvent[k]).map((k, i) => [i ? ', ' : '', `${KIND_LABEL[k]} `, h('strong', null, nf(r.perEvent[k] ?? 0))]))
+    : null;
+  return [
+    h(
+      'section',
+      { class: 'panel panel-body stack' },
+      h('h2', { class: 'break' }, u.filename),
+      h('p', { class: 'muted' }, `${stamp(u.createdAt)}${u.by ? `, by ${u.by}` : ''}`),
+      sheets,
+    ),
+    h(
+      'section',
+      { class: 'panel figures-panel' },
+      h('div', { class: 'figures' }, fig(u.total, 'People in the file'), fig(u.newRows, 'Added'), fig(u.updated, 'Updated'), fig(u.skipped, 'Unchanged'), fig(u.invalid, 'Rows left out')),
+    ),
+    events,
+    r
+      ? reportDetails(r, d.added)
+      : h(
+          'div',
+          { class: 'stack-tight' },
+          h('p', { class: 'muted' }, 'This upload was made before reports were kept, so only the numbers and the people it added are shown.'),
+          reportDetails({ sheets: [], skipped: [], people: 0, fresh: 0, updated: 0, same: 0, leftOut: 0, perEvent: {}, fixed: [], noEmail: [], shared: [], repeats: [], invalid: [], changes: [], missing: [] }, d.added),
+        ),
+  ].filter((x): x is HTMLElement => x !== null);
 }
