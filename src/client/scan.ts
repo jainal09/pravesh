@@ -496,13 +496,20 @@ function openCode() {
   const input = h('input', {
     type: 'text',
     id: 'code-in',
-    inputmode: 'numeric', // number pad; a pasted pass link still works
+    inputmode: 'numeric', // number pad; letters are dropped as typed, a pasted pass link still works
     autocomplete: 'off',
     autocapitalize: 'off',
     autocorrect: 'off',
     spellcheck: 'false',
     enterkeyhint: 'go',
     placeholder: 'e.g. 0123',
+  });
+  // Digits only, as typed. A pasted pass link (or its long code) is kept as it is.
+  input.addEventListener('input', () => {
+    const v = input.value;
+    if (/\/p\/|^[A-Za-z0-9_-]{16,}$/.test(v.trim())) return;
+    const digits = v.replace(/\D/g, '').slice(0, 9);
+    if (digits !== v) input.value = digits;
   });
   const err = h('p', { class: 'code-err', role: 'alert' });
   const form = h(
