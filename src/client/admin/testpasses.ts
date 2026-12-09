@@ -1,10 +1,10 @@
 // Test passes: practice people for showing the scanner, the help desk and the pass, and for
 // training volunteers. They work like real passes but are left out of every count, email and export.
 
-import { KINDS, KIND_BIT, KIND_LABEL, api, h, isMeal, mount, toast, tips } from '../lib';
+import { KINDS, KIND_BIT, KIND_LABEL, api, fmtDay, fmtTime, h, isMeal, mount, toast, tips, utcToIst } from '../lib';
 import type { TestPerson } from '../../shared/api';
 import { checkinTags, qrSvg } from './people';
-import { confirmDialog, copyWithToast, failed, kindChips, loading, nf, openDialog, pageHead, run, type View } from './ui';
+import { checkpoints, confirmDialog, copyWithToast, dropCheckpointCache, errMsg, failed, kindChips, loading, nf, openDialog, pageHead, run, type View } from './ui';
 
 const ALL = KINDS.reduce((m, k) => m | KIND_BIT[k], 0);
 const MEALS = KIND_BIT.breakfast | KIND_BIT.lunch | KIND_BIT.high_tea;
@@ -64,6 +64,7 @@ export const testPasses: View = (root) => {
       'Practice passes for showing how check-in works and for training volunteers. They scan, check in and get turned away exactly like real passes, but they are left out of every number on the dashboard, the pass emails, the exports and the registration sheet. Reset clears what they did.',
     ),
     h('section', { class: 'panel' }, listBox),
+    practiceClock(),
     addForm,
     howTo(),
   );
@@ -189,13 +190,72 @@ function howTo() {
     h(
       'ol',
       { class: 'steps' },
+      h('li', null, 'Set the practice clock to the counter you want to try, unless it is open for real right now.'),
       h('li', null, 'Open a test pass on a phone: Show QR, then point the phone camera at it. That is the attendee’s pass.'),
       h('li', null, 'On a second phone, open the Scanner and pick a counter. Scan the pass: the screen turns green and the pass updates by itself.'),
       h('li', null, 'Scan it again at the same counter: red, already checked in, with the time.'),
-      h('li', null, `Scan “Only Conference” at a quiz-day meal (${meal}): red, the meal is for quiz participants.`),
+      h('li', null, `With the clock on a quiz-day meal (${meal}), scan “Only Conference”: red, the meal is for quiz participants.`),
+      h('li', null, 'Scan at a counter that is not open at the practice time: amber, not open now.'),
       h('li', null, 'On a laptop, open Manual check-in and search “Test”. It works with the network off too.'),
       h('li', null, 'Watch Overview: the check-ins appear under Just checked in, marked Test, and the numbers do not change.'),
-      h('li', null, 'Press Reset when you are done.'),
+      h('li', null, 'When you are done, press Reset and turn the practice clock off.'),
     ),
   );
+}
+
+/**
+ * The practice clock: test passes follow the real counter times, like real passes. To try a counter
+ * that is not open today, pick it: until turned off, test passes (only they) are checked as if it
+ * were that time. The Scanner and Manual check-in show a strip while it is on.
+ */
+function practiceClock() {
+  const sel = h('select', { 'aria-label': 'Practice clock' }, h('option', { value: '' }, 'Loading…'));
+  const state = h('p', { class: 'small muted' });
+  const box = h(
+    'section',
+    { class: 'panel panel-body stack-tight', id: 'practice-clock' },
+    h('h2', { class: 'form-title' }, 'Practice clock'),
+    h('p', { class: 'small' }, 'Test passes follow the real counter times, just like real passes. To practise a counter that is not open right now, pick it here: test passes (only they) are then checked as if it were that time, until you turn it off. Real passes always use the real time.'),
+    h('div', { class: 'row' }, sel),
+    state,
+  );
+  const show = (at: number | null) =>
+    (state.textContent = at
+      ? `On: test passes are checked as if it were ${fmtDay(utcToIst(at).date)}, ${fmtTime(at)}. The Scanner and Manual check-in show this too.`
+      : 'Off: test passes use the real time.');
+  void checkpoints(true)
+    .then((r) => {
+      const day = new Map(r.days.map((d) => [d.id, d.label]));
+      // The middle of each window, so a test pass lands well inside it.
+      const mid = (c: { start: number; end: number }) => Math.round((c.start + c.end) / 2 / 60_000) * 60_000;
+      const current = r.practiceAt ? String(r.practiceAt) : '';
+      mount(
+        sel,
+        h('option', { value: '', selected: !current }, 'Off: real time'),
+        r.checkpoints.map((c) => {
+          const at = mid(c);
+          return h('option', { value: String(at), selected: String(at) === current }, `During ${day.get(c.dayId) ?? ''}: ${c.label} (${fmtTime(at)})`);
+        }),
+        current && !r.checkpoints.some((c) => String(mid(c)) === current)
+          ? h('option', { value: current, selected: true }, `${fmtDay(utcToIst(r.practiceAt!).date)}, ${fmtTime(r.practiceAt!)}`)
+          : null,
+      );
+      show(r.practiceAt);
+    })
+    .catch(() => mount(sel, h('option', { value: '' }, 'Could not load the windows')));
+  sel.onchange = async () => {
+    const at = sel.value ? Number(sel.value) : null;
+    sel.disabled = true;
+    try {
+      await api('/api/admin/practice', { method: 'PUT', body: { at } });
+      dropCheckpointCache();
+      show(at);
+      toast(at ? 'Practice clock on' : 'Practice clock off', 'ok');
+    } catch (e) {
+      toast(errMsg(e), 'error');
+    } finally {
+      sel.disabled = false;
+    }
+  };
+  return box;
 }

@@ -3,7 +3,7 @@ import type { AppEnv } from './env';
 import type { ScanResponse } from '../shared/api';
 import { SESSION_SQL, sessionIdFrom, userFromRow } from './auth';
 import { isKind, type Kind, type LastScan, type ResultCode } from '../shared/core';
-import { T } from './db';
+import { T, PRACTICE_SQL, practiceAt } from './db';
 
 const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
@@ -79,9 +79,9 @@ export async function scan(c: Context<AppEnv>) {
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const now = Date.now();
-    const [sess, att, cp, prior, existing, elig, cat] = await db.batch([
+    const [sess, att, cp, prior, existing, elig, cat, practice] = await db.batch([
       db.prepare(SESSION_SQL).bind(sid, now),
-      db.prepare(`SELECT id, name, cancelled_at FROM attendees WHERE ${who}`).bind(key),
+      db.prepare(`SELECT id, name, cancelled_at, is_test FROM attendees WHERE ${who}`).bind(key),
       db.prepare('SELECT id, kind, label, day_id, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline FROM checkpoints WHERE id = ?1')
         .bind(checkpointId),
       db.prepare('SELECT attendee_id, checkpoint_id, server_time FROM checkins WHERE id = ?1').bind(scanId),
@@ -100,6 +100,7 @@ export async function scan(c: Context<AppEnv>) {
         `SELECT 1 AS e FROM attendees a, json_each(a.raw_json) j, checkpoints p
          WHERE a.${who} AND p.id = ?2 AND p.for_col IS NOT NULL AND j.key = p.for_col AND j.value = p.for_val LIMIT 1`,
       ).bind(key, checkpointId),
+      db.prepare(PRACTICE_SQL),
     ]);
 
     const user = userFromRow(sess.results[0] as Record<string, unknown> | undefined, sid);
@@ -108,7 +109,7 @@ export async function scan(c: Context<AppEnv>) {
     if (!point || !isKind(point.kind)) return c.json({ error: 'This checkpoint no longer exists. Reload the list.' }, 409);
 
     const base = { checkpointId: point.id, kind: point.kind, label: point.label, serverTime: now };
-    const person = att.results[0] as { id: number; name: string; cancelled_at: number | null } | undefined;
+    const person = att.results[0] as { id: number; name: string; cancelled_at: number | null; is_test: number } | undefined;
     if (!person) return c.json<ScanResponse>({ ...base, result: 'unknown' });
     if (person.cancelled_at) return c.json<ScanResponse>({ ...base, result: 'cancelled', name: person.name });
 
@@ -119,7 +120,9 @@ export async function scan(c: Context<AppEnv>) {
 
     let result: ResultCode = 'ok';
     let dup: { server_time: number; source: string; device_id: string | null; username: string | null } | undefined;
-    if (now < point.start_at || now >= point.end_at) result = 'no_window';
+    // A test pass goes by the practice clock when it is set; everyone else by the real time.
+    const clock = person.is_test ? practiceAt(practice) ?? now : now;
+    if (clock < point.start_at || clock >= point.end_at) result = 'no_window';
     else if (!point.everyone_eligible && (!elig.results.length || (point.for_col && !cat.results.length))) result = 'not_eligible';
     else if ((dup = existing.results[0] as typeof dup)) result = 'duplicate';
 

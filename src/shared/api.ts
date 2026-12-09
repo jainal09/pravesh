@@ -31,7 +31,10 @@ export interface Checkpoint {
   forVal: string | null;
   tagline: string | null; // shown on the attendee's pass after a successful scan here
 }
-export interface CheckpointsResponse { now: number; days: Day[]; checkpoints: Checkpoint[] }
+export interface CheckpointsResponse {
+  now: number; days: Day[]; checkpoints: Checkpoint[];
+  practiceAt: number | null; // the practice clock: test passes are checked as if it were this time
+}
 
 // ---------- Scanner ----------
 // POST /api/scan ScanRequest -> ScanResponse
@@ -88,9 +91,9 @@ export interface PassStatus { v: number; last?: LastScan | null }
 // Elig row:      [attendeeId, kindBit, dayId]                      day-specific eligibility (rare)
 // Check-in row:  [id, attendeeId, checkpointId, status, time, source]
 //   status: 0 ok, 1 duplicate_flagged, 2 undone; source: 0 scan, 1 manual; time = client time if known, else server time
-// Attendee rows may carry two more: 1 when cancelled, and the sheet values that windows ask for
-// ({ "Quiz Category": "Junior Quiz" }, only the columns some window uses).
-export type AttendeeRow = [number, string, string, string, string, number, (0 | 1)?, Record<string, string>?];
+// Attendee rows may carry two more: flags (1 cancelled, 2 test pass), and the sheet values that
+// windows ask for ({ "Quiz Category": "Junior Quiz" }, only the columns some window uses).
+export type AttendeeRow = [number, string, string, string, string, number, number?, Record<string, string>?];
 export type EligRow = [number, number, number];
 export type CheckinRow = [string, number, number, 0 | 1 | 2, number, 0 | 1];
 export interface ManualPull {
@@ -101,6 +104,7 @@ export interface ManualPull {
   checkins: CheckinRow[]; // all (bootstrap) or updated since `since` (sync)
   days: Day[];
   checkpoints: Checkpoint[];
+  practiceAt?: number | null; // the practice clock (see CheckpointsResponse)
 }
 export interface ManualItem {
   id: string; // client UUID
@@ -314,6 +318,8 @@ export interface UploadLog {
 // POST   /api/admin/test-people              { name, regs } -> { person: TestPerson }
 // POST   /api/admin/test-people/reset        { id?: number } -> { reset }   one test pass, or all of them
 // DELETE /api/admin/test-people/:id          -> { ok }
+// PUT    /api/admin/practice                 { at: number | null } -> { at }   the practice clock: while set, test
+//        passes (only they) are checked as if it were that time, against the real windows. null turns it off.
 export interface TestPerson {
   id: number; name: string; regs: number; passUrl: string;
   checkins: CheckinTag[]; // what they are checked in for now

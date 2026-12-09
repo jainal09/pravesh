@@ -98,3 +98,29 @@ describe('test passes', () => {
     await admin.post('/api/admin/test-people/reset', { id: real!.id }, 404);
   });
 });
+
+describe('the practice clock', () => {
+  it('checks test passes (only them) as if it were the chosen time', async () => {
+    const day = await createDay(admin, '2026-12-18', 'Conference day');
+    const later = await admin.post<Checkpoint>('/api/admin/checkpoints', {
+      dayId: day.id, kind: 'lunch', label: 'Lunch', startTime: '12:45', endTime: '14:30', everyone: false,
+    });
+    const realToken = (await admin.get(`/api/admin/registrants/${(await env.DB.prepare('SELECT id FROM attendees WHERE is_test = 0 LIMIT 1').first<{ id: number }>())!.id}`)).token;
+    const scanReal = () => admin.post<ScanResponse>('/api/scan', { scanId: uid('s'), token: realToken, checkpointId: later.id, deviceId: 'd', clientTime: Date.now() });
+    // Off: a test pass is like a real one.
+    expect((await scan(quizP, later)).result).toBe('no_window');
+    const at = later.start + 30 * 60_000;
+    expect(await admin.put('/api/admin/practice', { at })).toEqual({ at });
+    expect((await admin.get('/api/checkpoints')).practiceAt).toBe(at);
+    expect((await scan(quizP, later)).result).toBe('ok');
+    expect((await scan(quizP, later)).result).toBe('duplicate');
+    expect((await scanReal()).result).toBe('no_window');
+    const desk = await admin.get<ManualSyncResponse>('/api/manual/bootstrap');
+    expect(desk.practiceAt).toBe(at);
+    expect(desk.attendees.find((a) => a[0] === quizP.id)?.[6]).toBe(2);
+    await admin.put('/api/admin/practice', { at: null });
+    expect((await admin.get('/api/checkpoints')).practiceAt).toBeNull();
+    await admin.post('/api/admin/test-people/reset', { id: quizP.id });
+    expect((await scan(quizP, later)).result).toBe('no_window');
+  });
+});

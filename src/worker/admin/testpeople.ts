@@ -113,4 +113,14 @@ testPeople.delete('/test-people/:id', async (c) => {
   return c.json({ ok: true });
 });
 
+/** The practice clock: while set, test passes are checked as if it were that time. null turns it off. */
+testPeople.put('/practice', async (c) => {
+  const b = await readJson(c.req);
+  const at = typeof b.at === 'number' && Number.isFinite(b.at) && b.at > 0 ? Math.trunc(b.at) : null;
+  await c.env.DB.prepare(
+    "INSERT INTO meta (key, value) VALUES ('practice_at', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  ).bind(String(at ?? 0)).run();
+  return c.json({ at });
+});
+
 export default testPeople;

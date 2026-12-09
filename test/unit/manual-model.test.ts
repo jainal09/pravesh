@@ -119,6 +119,19 @@ describe('local checks', () => {
     expect(resultLine('not_eligible', 'quiz', 'Junior quiz', { forVal: 'Junior Quiz' })).toBe('Junior quiz is only for Junior Quiz');
   });
 
+  it('checks a test pass by the practice clock, and everyone else by the real time', () => {
+    const st = fillState(emptyState(), {
+      attendees: [[1, 'Test Pass', '', '', 'Test pass', KIND_BIT.lunch, 2], [2, 'Real Person', 'r@x.in', '', '', KIND_BIT.lunch]],
+      elig: [], recs: [], outbox: [], days: [], checkpoints: [], meta: {},
+    } as never);
+    const later: Checkpoint = { ...lunch, id: 30, start: T + 3 * 3600_000, end: T + 4 * 3600_000 };
+    const p = (id: number) => st.people.get(id)!;
+    expect(evaluate(st, p(1), later, T).result).toBe('no_window');
+    st.meta.practiceAt = later.start + 60_000;
+    expect(evaluate(st, p(1), later, T).result).toBe('ok');
+    expect(evaluate(st, p(2), later, T).result).toBe('no_window');
+  });
+
   it('honours everyone-eligible and day-specific eligibility', () => {
     const st = state();
     expect(evaluate(st, st.people.get(12)!, quiz, quiz.start).result).toBe('ok');

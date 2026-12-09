@@ -25,6 +25,7 @@ export interface Person {
   key: string; // folded name, for ranking and sorting
   hay: string; // folded search text
   cancelled?: boolean; // registration cancelled: refused everywhere
+  test?: boolean; // a test pass: goes by the practice clock when it is set
   cats?: Record<string, string>; // sheet values that windows ask for ({ "Quiz Category": "Junior Quiz" })
 }
 
@@ -35,6 +36,7 @@ export interface Meta {
   deviceId?: string;
   skew?: number; // server clock minus laptop clock, ms
   me?: Me;
+  practiceAt?: number | null; // the practice clock: test passes are checked as if it were this time
 }
 
 export interface State {
@@ -64,7 +66,7 @@ export const eligKey = (a: number, bit: number, day: number) => `${a}:${bit}:${d
 const pairKey = (a: number, c: number) => `${a}:${c}`;
 
 export function toPerson(r: AttendeeRow): Person {
-  const [id, name, email, phone, inst, mask, cancelled, cats] = r;
+  const [id, name, email, phone, inst, mask, flags = 0, cats] = r;
   const ph = phone ?? '';
   // "#7" and "#0007" (the registration code on the pass) both find this person.
   const parts = [name, email, ph, ph.replace(/\D/g, ''), inst, '#' + id, '#' + regCode(id)];
@@ -77,7 +79,8 @@ export function toPerson(r: AttendeeRow): Person {
     mask: mask | 0,
     key: fold(name ?? ''),
     hay: parts.map((p) => fold(String(p ?? ''))).join(SEP),
-    ...(cancelled ? { cancelled: true } : {}),
+    ...(flags & 1 ? { cancelled: true } : {}),
+    ...(flags & 2 ? { test: true } : {}),
     ...(cats && Object.keys(cats).length ? { cats } : {}),
   };
 }
@@ -170,7 +173,9 @@ export function isEligible(st: State, p: Person, cp: Checkpoint): boolean {
 /** Same order as the server: window, then eligibility, then duplicate. */
 export function evaluate(st: State, p: Person, cp: Checkpoint, now: number): { result: LocalResult; prev?: Rec } {
   if (p.cancelled) return { result: 'cancelled' };
-  if (now < cp.start || now >= cp.end) return { result: 'no_window' };
+  // A test pass goes by the practice clock when it is set; everyone else by the real time.
+  const clock = p.test && st.meta.practiceAt ? st.meta.practiceAt : now;
+  if (clock < cp.start || clock >= cp.end) return { result: 'no_window' };
   if (!isEligible(st, p, cp)) return { result: 'not_eligible' };
   const prev = okIndex(st).get(pairKey(p.id, cp.id));
   return prev ? { result: 'duplicate', prev } : { result: 'ok' };

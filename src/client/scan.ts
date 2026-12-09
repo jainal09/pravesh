@@ -50,6 +50,8 @@ let isAdmin = false;
 let codeOpen = false;
 let lastText = '';
 let lastSeen = 0;
+let resumedAt = 0;
+let sameHintAt = 0;
 
 const now = () => Date.now() + skew;
 
@@ -135,6 +137,7 @@ async function loadCheckpoints() {
   loadedAt = Date.now();
   days = r.days;
   list = r.checkpoints;
+  showPractice(r.practiceAt);
   const keep = sel ? list.find((c) => c.id === sel?.id) : undefined;
   sel = keep ?? defaultCheckpoint(list, now(), lastUsed()) ?? null;
   renderHeader();
@@ -293,7 +296,15 @@ camera.onCode = (text) => {
   const same = text === lastText && t - lastSeen < SAME_QR_MS;
   lastText = text;
   lastSeen = t;
-  if (same || busy) return;
+  if (busy) return;
+  if (same) {
+    // The pass just scanned is still in front of the camera: say why nothing happens.
+    if (t - resumedAt > 1500 && t - sameHintAt > 6000) {
+      sameHintAt = t;
+      toast('Same pass still in view. Move it away to scan it again.', 'info', 2500);
+    }
+    return;
+  }
   const token = tokenFromQr(text);
   if (!token) {
     toast('Not a pass QR code', 'warn', 2000);
@@ -355,8 +366,19 @@ function cancelRetry() {
 }
 
 function resume() {
-  lastSeen = Date.now();
+  lastSeen = resumedAt = Date.now();
   setBusy(false);
+}
+
+/** A strip under the sign while the practice clock is on (Test passes page). */
+function showPractice(at: number | null) {
+  let el = document.getElementById('practice');
+  if (!at) return el?.remove();
+  if (!el) {
+    el = h('div', { id: 'practice', class: 'practice', role: 'status' });
+    $('#cp').after(el);
+  }
+  el.textContent = `Practice clock on: test passes are checked as if it were ${fmtDay(utcToIst(at).date)}, ${fmtTime(at)}. Real passes use the real time.`;
 }
 
 /** Who to check in: the pass token from a QR, or a registration code typed in. */
@@ -422,11 +444,12 @@ async function submit(who: Who) {
 
 // ---------- Results ----------
 
+/** "Open 07:45–09:20" (+ the day when it is not today). The times never break across lines. */
 function noWindowLine(r: ScanResponse) {
-  const line = resultLine('no_window', r.kind, r.label, { s: r.start, e: r.end });
-  if (!r.start) return line;
+  if (!r.start || !r.end) return 'Not open at this time';
+  const times = `${fmtTime(r.start)}\u2060–\u2060${fmtTime(r.end)}`;
   const date = utcToIst(r.start).date;
-  return date === todayIst(now()) ? line : `${line} on ${fmtDay(date).replace(/ /g, '\u00a0')}`;
+  return date === todayIst(now()) ? `Open today ${times}` : `Open ${times} on ${fmtDay(date).replace(/ /g, '\u00a0')}`;
 }
 
 function view(r: ScanResponse, code?: number): ResultView {
@@ -449,7 +472,7 @@ function view(r: ScanResponse, code?: number): ResultView {
     case 'cancelled':
       return { tone: 'error', title: 'Registration cancelled', name: r.name, detail: 'Send them to the help desk.', ms: 3000 };
     case 'no_window':
-      return { tone: 'warn', title: 'Not open now', name: r.name, detail: noWindowLine(r), ms: 2500 };
+      return { tone: 'warn', title: `${r.label} is not open now`, name: r.name, detail: noWindowLine(r), ms: 2500 };
     default:
       return code
         ? { tone: 'error', title: 'Code not found', detail: `No one has registration code ${regCode(code)}. Check the number, or send them to the help desk.`, ms: 3000 }

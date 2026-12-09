@@ -131,7 +131,11 @@ function renderTop() {
   );
   syncBtn.disabled = s.busy || phase !== 'ready';
   syncBtn.setAttribute('aria-busy', String(s.busy));
-  mount(syncBtn, s.busy ? [h('span', { class: 'spin', 'aria-hidden': 'true' }), 'Syncing'] : 'Sync');
+  syncBtn.title = pend ? `${num(pend)} waiting to be sent. Sync sends them now.` : 'Everything is sent. Sync also fetches the latest list.';
+  mount(
+    syncBtn,
+    s.busy ? [h('span', { class: 'spin', 'aria-hidden': 'true' }), 'Syncing'] : ['Sync', pend ? h('span', { class: 'm-pendn', 'aria-label': `${num(pend)} waiting` }, num(pend)) : null],
+  );
   eventEl.textContent = st.meta.me?.eventName ?? '';
   // Back to the dashboard for admins. The role is cached with the data, so this works offline too.
   dashEl.classList.toggle('hidden', st.meta.me?.role !== 'admin');
@@ -150,6 +154,12 @@ function renderBanners() {
         h('a', { href: '/login?next=%2Fmanual', target: '_blank', rel: 'noopener' }, 'Log in to sync'),
         h('span', null, ', then press Sync.'),
       ),
+    );
+  }
+  if (st.meta.practiceAt) {
+    out.push(
+      h('div', { class: 'notice notice-warn banner' }, ic('clock'),
+        `Practice clock on: test passes are checked as if it were ${fmtDay(utcToIst(st.meta.practiceAt).date)}, ${fmtTime(st.meta.practiceAt)}. Real passes use the real time.`),
     );
   }
   const skew = st.meta.skew ?? 0;
@@ -525,7 +535,10 @@ async function checkIn(p: Person) {
     } else if (result === 'not_eligible') {
       v = { tone: 'error', title: resultLine('not_eligible', cp.kind, cp.label, { forKind: cp.forKind, forVal: cp.forVal }), name: p.name, detail: `${cp.label} · ${dayText(cp)}`, ms: 4000 };
     } else {
-      v = { tone: 'warn', title: resultLine('no_window', cp.kind, cp.label, { s: cp.start, e: cp.end }), name: p.name, detail: `${dayText(cp)} · now ${fmtTime(at)}`, ms: 4000 };
+      v = {
+        tone: 'warn', title: `${cp.label} is not open now`, name: p.name,
+        detail: `Open ${fmtTime(cp.start)}\u2060–\u2060${fmtTime(cp.end)}, ${dayText(cp)}. It is now ${fmtTime(at)}.`, ms: 4000,
+      };
     }
     sound.error();
   }

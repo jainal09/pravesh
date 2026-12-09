@@ -288,3 +288,4 @@ body.scan {
 .scan > .tips { flex: none; margin: 0; padding: 8px 12px; background: #000; }
 .scan > .tips .tip-help { color: #fff; }
 .pn-help { color: #fff; font-size: var(--t-sm); text-align: center; }
+.practice { flex: none; padding: 8px 14px; background: #ffcf33; color: #000; font-size: var(--t-sm); font-weight: 600; }

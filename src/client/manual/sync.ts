@@ -64,7 +64,7 @@ export function createSync(st: State, changed: (data: boolean) => void) {
   async function apply(res: ManualPull & Partial<ManualSyncResponse>, t0: number, t1: number, full: boolean): Promise<number> {
     const acked = await serial(async () => {
       const plan = planPull(st, full ? { ...res, full: true } : res);
-      const meta: Meta = { lastSync: res.serverTime, lastAttendeeId: plan.lastAttendeeId };
+      const meta: Meta = { lastSync: res.serverTime, lastAttendeeId: plan.lastAttendeeId, practiceAt: res.practiceAt ?? null };
       if (full) meta.bootAt = res.serverTime;
       if (t1 - t0 < 5000) meta.skew = Math.round(res.serverTime - (t0 + t1) / 2);
       await persistPlan(plan, meta);

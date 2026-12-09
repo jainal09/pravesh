@@ -26,6 +26,9 @@ export const placeholders = (n: number, offset = 0) => Array.from({ length: n },
 export const T = (a: string) => `(CASE WHEN ${a}.source = 'manual' THEN COALESCE(${a}.client_time, ${a}.server_time) ELSE ${a}.server_time END)`;
 
 export const DAYS_SQL = 'SELECT id, date, label FROM event_days ORDER BY date';
+/** The practice clock (Test passes page): test passes are checked as if it were this time. */
+export const PRACTICE_SQL = "SELECT value FROM meta WHERE key = 'practice_at'";
+export const practiceAt = (r: D1Result | undefined): number | null => Number((r?.results[0] as { value?: string } | undefined)?.value) || null;
 export const CHECKPOINTS_SQL =
   'SELECT id, day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline FROM checkpoints ORDER BY start_at, id';
 
