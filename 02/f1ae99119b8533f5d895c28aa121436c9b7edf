@@ -1,0 +1,61 @@
+src/client/lib.ts
+  s_c9f4a9039a87dd::t_8d18900194ff47 238-312
+src/client/scan.ts
+  s_c9f4a9039a87dd::t_ef0fdacbfd187a 6,202,578-583
+src/client/admin/import.ts
+  s_c9f4a9039a87dd::t_fd1fa0efa0e52f 5,105-108
+scripts/build.mjs
+  s_c9f4a9039a87dd::t_634b8c116250e7 27
+src/client/admin/addperson.ts
+  s_c9f4a9039a87dd::t_fd1fa0efa0e52f 6,20
+src/client/help.css
+  s_c9f4a9039a87dd::t_47feb42aec4298 20-21
+  s_c9f4a9039a87dd::t_634b8c116250e7 1-19,22-41
+src/pages/help.html
+  s_c9f4a9039a87dd::t_b01e4fff16a152 1-50,59-172
+  s_c9f4a9039a87dd::t_47feb42aec4298 51-58
+src/client/base.css
+  s_c9f4a9039a87dd::t_8d18900194ff47 280-292
+src/client/admin/accounts.ts
+  s_c9f4a9039a87dd::t_fd1fa0efa0e52f 3,48-49
+src/client/manual.ts
+  s_c9f4a9039a87dd::t_ef0fdacbfd187a 8,234-237,240
+src/client/scan.css
+  s_c9f4a9039a87dd::t_ef0fdacbfd187a 286-290
+src/client/admin/people.ts
+  s_c9f4a9039a87dd::t_fd1fa0efa0e52f 3,116,124-127
+src/client/admin.css
+  s_c9f4a9039a87dd::t_ef0fdacbfd187a 57
+src/client/admin/email.ts
+  s_c9f4a9039a87dd::t_fd1fa0efa0e52f 3,16,19
+src/client/admin.ts
+  s_c9f4a9039a87dd::t_fd1fa0efa0e52f 51
+src/client/help.ts
+  s_c9f4a9039a87dd::t_634b8c116250e7 1-38
+src/client/admin/teams.ts
+  s_c9f4a9039a87dd::t_fd1fa0efa0e52f 4,18,31
+src/client/manual.css
+  s_c9f4a9039a87dd::t_ef0fdacbfd187a 195-197
+src/client/admin/windows.ts
+  s_c9f4a9039a87dd::t_fd1fa0efa0e52f 3,110-113
+src/client/admin/testpasses.ts
+  s_c9f4a9039a87dd::t_fd1fa0efa0e52f 4,60
+src/client/admin/overview.ts
+  s_c9f4a9039a87dd::t_fd1fa0efa0e52f 3,18-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "02f1ae99119b8533f5d895c28aa121436c9b7edf",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
