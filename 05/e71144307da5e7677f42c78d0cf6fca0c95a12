@@ -1,0 +1,47 @@
+src/client/admin/people.ts
+  s_c9f4a9039a87dd::t_56e956f3d92245 299
+src/pages/index.html
+  s_c9f4a9039a87dd::t_56e956f3d92245 52
+src/pages/help.html
+  s_c9f4a9039a87dd::t_56e956f3d92245 44,57,97
+src/worker/checkin.ts
+  s_c9f4a9039a87dd::t_56e956f3d92245 148
+src/pages/admin.html
+  s_c9f4a9039a87dd::t_56e956f3d92245 17
+README.md
+  s_c9f4a9039a87dd::t_b041377954a4ff 67,69,130
+  s_c9f4a9039a87dd::t_c8f08f572887b6 173
+src/client/manual.ts
+  s_c9f4a9039a87dd::t_56e956f3d92245 625
+  s_c9f4a9039a87dd::t_b041377954a4ff 236
+src/pages/manual.html
+  s_c9f4a9039a87dd::t_56e956f3d92245 7,15,26
+src/pages/scan.html
+  s_c9f4a9039a87dd::t_56e956f3d92245 37
+src/client/scan.ts
+  s_c9f4a9039a87dd::t_56e956f3d92245 208,223,232,234,343
+src/client/admin/overview.ts
+  s_c9f4a9039a87dd::t_56e956f3d92245 234,288
+test/worker/manual.test.ts
+  s_c9f4a9039a87dd::t_b041377954a4ff 117
+src/client/admin/testpasses.ts
+  s_c9f4a9039a87dd::t_56e956f3d92245 196
+src/client/admin/accounts.ts
+  s_c9f4a9039a87dd::t_56e956f3d92245 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "05e71144307da5e7677f42c78d0cf6fca0c95a12",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
