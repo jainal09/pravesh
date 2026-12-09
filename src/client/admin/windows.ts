@@ -209,8 +209,13 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
   };
 
   const zero = haveRegs ? cps.filter((c) => stat.get(c.id)?.eligible === 0 && !c.everyone) : [];
-  // Each window allows one check-in per person, so two windows for one meal on a day mean two meals.
-  const twice = KINDS.filter(isMeal).filter((k) => cps.filter((c) => c.kind === k).length > 1);
+  // Each window allows one check-in per person, so two windows for one meal open at the same time
+  // (two counters) mean two meals. Separate breaks, like morning and afternoon tea, are fine.
+  const overlapping = (k: Kind) => {
+    const list = cps.filter((c) => c.kind === k);
+    return list.filter((a) => list.some((b) => b !== a && a.start < b.end && b.start < a.end));
+  };
+  const twice = KINDS.filter(isMeal).filter((k) => overlapping(k).length > 1);
   const isToday = day.date === todayIst(now);
 
   return h(
@@ -234,7 +239,7 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
             h(
               'div',
               null,
-              h('strong', null, `! ${day.label} has ${cps.filter((c) => c.kind === k).length} ${KIND_LABEL[k].toLowerCase()} windows.`),
+              h('strong', null, `! ${day.label} has ${overlapping(k).length} ${KIND_LABEL[k].toLowerCase()} windows open at the same time.`),
               ' Each window lets a person in once, so someone could eat at each of them. For several counters, keep one window and open the scanner on several phones.',
             ),
           ),
