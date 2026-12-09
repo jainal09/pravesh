@@ -198,3 +198,5 @@ li.desk-empty { display: block; color: var(--muted); padding: 14px; }
 
 .work > .tips { margin: 10px 0 0; }
 .q-hint .spacer { flex: 1; }
+.pr-go-off { opacity: 0.55; }
+.cp-none .cp-pick select { border-color: var(--accent-ink); box-shadow: 0 0 0 2px var(--accent-tint); }

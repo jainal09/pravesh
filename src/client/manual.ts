@@ -306,7 +306,7 @@ function renderCp() {
     mount(els.cpBody,
       h('div', { class: 'cp-kicker' }, 'Checking in for'),
       h('div', { class: 'cp-label' }, 'Choose your counter'),
-      h('div', { class: 'cp-meta' }, 'More than one counter is open now. Pick yours in the list, so nobody is checked in at the wrong one.'));
+      h('div', { class: 'cp-meta' }, whyChoose(list)));
     return;
   }
   if (!cp) {
@@ -425,8 +425,8 @@ function row(p: Person, i: number, cp?: Checkpoint): HTMLElement {
       sub ? h('div', { class: 'pr-sub' }, sub) : null),
     state,
     h('button', {
-      class: `btn btn-sm pr-go${isSel ? ' btn-primary' : ''}`, type: 'button', tabindex: '-1',
-      disabled: !cp,
+      class: `btn btn-sm pr-go${isSel ? ' btn-primary' : ''}${cp ? '' : ' pr-go-off'}`, type: 'button', tabindex: '-1',
+      title: cp ? undefined : 'Choose your counter first',
       onclick: (e: Event) => {
         e.stopPropagation();
         sel = i;
@@ -478,11 +478,38 @@ function renderInfo() {
 
 // ---------- Check in ----------
 
+/** Why the laptop asks instead of picking a counter itself. */
+function whyChoose(list: Checkpoint[]): string {
+  const now = sync.clock();
+  const open = list.filter((c) => c.start <= now && now < c.end);
+  if (open.length > 1) return `${open.length} counters are open now. Pick yours in the Counter list, so nobody is checked in at the wrong one.`;
+  const next = list.filter((c) => c.start > now).sort((a, b) => a.start - b.start);
+  const together = next.filter((c) => c.start === next[0]?.start);
+  if (together.length > 1) {
+    const names = together.map((c) => c.label);
+    const all = names.length === 2 ? `${names[0]} and ${names[1]} both open` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} all open`;
+    return `${all} at ${fmtTime(together[0].start)}, ${dayText(together[0])}. Pick your counter in the Counter list.`;
+  }
+  return 'Pick your counter in the Counter list.';
+}
+
+/** Bring the Counter list into view and make it blink, when someone tries to check in without one. */
+function pointAtCounter() {
+  const el = els.cpSel;
+  el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  el.classList.remove('tip-flash');
+  void el.offsetWidth;
+  el.classList.add('tip-flash');
+  setTimeout(() => el.classList.remove('tip-flash'), 1600);
+  el.focus({ preventScroll: true });
+}
+
 async function checkIn(p: Person) {
   if (busy) return;
   const picked = current();
   if (!picked) {
-    toast('Pick your counter first.', 'warn');
+    toast('Choose your counter first, in the Counter list.', 'warn');
+    pointAtCounter();
     return;
   }
   busy = true;
