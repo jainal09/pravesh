@@ -1,24 +1,28 @@
-// Registration import. The browser parses the Excel file and sends compact JSON rows in chunks.
-// Existing emails are never updated: rows go in with INSERT OR IGNORE on the unique email.
+// Registration import. The browser parses the Excel file, matches its rows to the people already
+// imported and sends compact JSON: new people in chunks, then the people whose row changed.
+// Nobody is ever deleted by an upload. A person is identified by match_key (see personKey).
 
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import type { ColumnMapping, UploadLog } from '../../shared/api';
-import { EMAIL_RE, KIND_BIT, KINDS, normEmail } from '../../shared/core';
-import { chunk, idParam, parseJson, placeholders, readJson, str } from '../db';
+import type { ColumnMapping, PersonRow, UploadLog } from '../../shared/api';
+import { KIND_BIT, KINDS, clipRaw, fixEmail, nameKey, personKey } from '../../shared/core';
+import { idParam, parseJson, readJson, str } from '../db';
 import { HttpError, clampInt, newToken } from '../util';
 
 const MAX_ROWS = 100;
-const MAX_PREVIEW = 5000;
-const ROW_PARAMS = 7; // email, name, phone, institution, token, reg_mask, raw_json
-const ROWS_PER_INSERT = Math.floor((100 - 2) / ROW_PARAMS); // ?1 upload id and ?2 time are shared
 const ALL_BITS = KINDS.reduce((m, k) => m | KIND_BIT[k], 0);
+/** The five kinds as a table: (kind, bit). */
+const KIND_TABLE = `(VALUES ${KINDS.map((k) => `('${k}', ${KIND_BIT[k]})`).join(', ')})`;
+const BIT_OF_KIND = `CASE kind ${KINDS.map((k) => `WHEN '${k}' THEN ${KIND_BIT[k]}`).join(' ')} ELSE 0 END`;
+/** Element i of each item of the JSON array bound to `?n`. */
+const col = (i: number) => `json_extract(j.value, '$[${i}]')`;
 
 export const toUploadLog = (r: Record<string, unknown>): UploadLog => ({
   id: r.id as number,
   filename: r.filename as string,
   total: r.total as number,
   newRows: r.new_rows as number,
+  updated: (r.updated as number) ?? 0,
   skipped: r.skipped as number,
   invalid: r.invalid as number,
   createdAt: r.created_at as number,
@@ -27,31 +31,36 @@ export const toUploadLog = (r: Record<string, unknown>): UploadLog => ({
 
 const UPLOAD_SQL = 'SELECT u.*, a.username FROM uploads u LEFT JOIN admins a ON a.id = u.admin_id';
 
-interface CleanRow { email: string; name: string; phone: string | null; institution: string | null; regs: number; raw: string }
+interface CleanRow { key: string; email: string; name: string; phone: string | null; institution: string | null; regs: number; raw: string }
 
 /** Keeps the whole sheet row, within sane limits. */
 function cleanRaw(v: unknown): string {
-  const out: Record<string, string> = {};
-  if (v && typeof v === 'object' && !Array.isArray(v)) {
-    let n = 0;
-    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
-      if (++n > 150) break;
-      if (val === null || val === undefined) continue;
-      out[k.slice(0, 200)] = String(val).slice(0, 2000);
-    }
-  }
-  const json = JSON.stringify(out);
+  const json = JSON.stringify(clipRaw(v));
   return json.length > 32_000 ? '{}' : json;
 }
 
+/** A row as the browser sent it, checked again. An email that is not an address is stored as ''. */
 function cleanRow(r: unknown): CleanRow | null {
   if (!r || typeof r !== 'object') return null;
   const o = r as Record<string, unknown>;
-  const email = typeof o.email === 'string' ? normEmail(o.email) : '';
+  const email = typeof o.email === 'string' ? fixEmail(o.email).email : '';
   const name = str(o.name, 200).replace(/\s+/g, ' ');
-  if (!name || email.length > 254 || !EMAIL_RE.test(email)) return null;
+  if (!nameKey(name)) return null;
+  const phone = str(o.phone, 50) || null;
   const regs = typeof o.regs === 'number' && Number.isFinite(o.regs) ? Math.trunc(o.regs) & ALL_BITS : 0;
-  return { email, name, phone: str(o.phone, 50) || null, institution: str(o.institution, 200) || null, regs, raw: cleanRaw(o.raw) };
+  return { key: personKey(email, name, phone), email, name, phone, institution: str(o.institution, 200) || null, regs, raw: cleanRaw(o.raw) };
+}
+
+function rowsOf(b: Record<string, unknown>): unknown[] {
+  if (!Array.isArray(b.rows)) throw new HttpError(400, 'rows must be an array.');
+  if (b.rows.length > MAX_ROWS) throw new HttpError(400, `Send at most ${MAX_ROWS} rows at a time.`);
+  return b.rows;
+}
+
+function uploadIdOf(b: Record<string, unknown>): number {
+  const id = Number(b.uploadId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(400, 'Missing uploadId.');
+  return id;
 }
 
 const upload = new Hono<AppEnv>();
@@ -61,19 +70,14 @@ upload.get('/upload/mapping', async (c) => {
   return c.json({ mapping: parseJson<ColumnMapping | null>(row?.mapping_json, null) });
 });
 
-/** Which of these emails are already imported (email index lookups only). */
-upload.post('/upload/preview', async (c) => {
-  const b = await readJson(c.req);
-  if (!Array.isArray(b.emails)) throw new HttpError(400, 'emails must be an array.');
-  if (b.emails.length > MAX_PREVIEW) throw new HttpError(400, `Preview at most ${MAX_PREVIEW} emails at a time.`);
-  const emails = [...new Set((b.emails as unknown[]).filter((e): e is string => typeof e === 'string').map(normEmail))]
-    .filter((e) => e && e.length <= 254);
-  if (!emails.length) return c.json({ existing: [] });
-  const db = c.env.DB;
-  const res = await db.batch(
-    chunk(emails).map((part) => db.prepare(`SELECT email FROM attendees WHERE email IN (${placeholders(part.length)})`).bind(...part)),
-  );
-  return c.json({ existing: res.flatMap((r) => (r.results as { email: string }[]).map((x) => x.email)) });
+/** Everyone already imported, so the browser can tell new people from changed and unchanged ones. */
+upload.get('/upload/people', async (c) => {
+  const people = await c.env.DB.prepare(
+    `SELECT id, email, name, COALESCE(phone, ''), COALESCE(institution, ''), reg_mask, COALESCE(raw_json, '{}')
+     FROM attendees ORDER BY id`,
+  ).raw<PersonRow>();
+  c.header('cache-control', 'no-store');
+  return c.json({ people });
 });
 
 upload.post('/upload/start', async (c) => {
@@ -108,38 +112,80 @@ upload.post('/upload/start', async (c) => {
 
 upload.post('/upload/rows', async (c) => {
   const b = await readJson(c.req);
-  const uploadId = Number(b.uploadId);
-  if (!Number.isSafeInteger(uploadId) || uploadId <= 0) throw new HttpError(400, 'Missing uploadId.');
-  if (!Array.isArray(b.rows)) throw new HttpError(400, 'rows must be an array.');
-  if (b.rows.length > MAX_ROWS) throw new HttpError(400, `Send at most ${MAX_ROWS} rows at a time.`);
-  const rows = (b.rows as unknown[]).map(cleanRow).filter((r): r is CleanRow => r !== null);
-  if (!rows.length) return c.json({ inserted: 0, skipped: b.rows.length });
+  const uploadId = uploadIdOf(b);
+  const sent = rowsOf(b);
+  const rows = sent.map(cleanRow).filter((r): r is CleanRow => r !== null);
+  if (!rows.length) return c.json({ inserted: 0, skipped: sent.length });
 
   const db = c.env.DB;
   const now = Date.now();
-  const inserts = chunk(rows, ROWS_PER_INSERT).map((part) => {
-    const values = part.map((_, i) => `(${placeholders(ROW_PARAMS, 2 + i * ROW_PARAMS)})`).join(', ');
-    const params = part.flatMap((r) => [r.email, r.name, r.phone, r.institution, newToken(), r.regs, r.raw]);
-    // Selecting from VALUES lets the WHERE refuse rows for an upload that does not exist.
-    return db.prepare(
-      `INSERT OR IGNORE INTO attendees (email, name, phone, institution, token, reg_mask, raw_json, upload_id, created_at)
-       SELECT column1, column2, column3, column4, column5, column6, column7, ?1, ?2 FROM (VALUES ${values})
-       WHERE EXISTS (SELECT 1 FROM uploads WHERE id = ?1)`,
-    ).bind(uploadId, now, ...params);
-  });
+  const json = JSON.stringify(rows.map((r) => [r.key, r.email, r.name, r.phone, r.institution, newToken(), r.regs, r.raw]));
+  // match_key is unique, so a chunk sent twice (a retry) adds nobody the second time.
+  // Selecting through the WHERE refuses rows for an upload that does not exist.
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO attendees (match_key, email, name, phone, institution, token, reg_mask, raw_json, upload_id, created_at)
+     SELECT ${[0, 1, 2, 3, 4, 5, 6, 7].map(col).join(', ')}, ?1, ?2 FROM json_each(?3) j
+     WHERE EXISTS (SELECT 1 FROM uploads WHERE id = ?1)`,
+  ).bind(uploadId, now, json);
   // The rows just inserted are exactly those with this upload id and this timestamp (attendees_upload index).
   const justAdded = 'FROM attendees WHERE upload_id = ?1 AND created_at = ?2';
-  const elig = KINDS.map((k) =>
-    db.prepare(`INSERT OR IGNORE INTO eligibility (attendee_id, kind, day) SELECT id, '${k}', 0 ${justAdded} AND (reg_mask & ${KIND_BIT[k]}) != 0`)
-      .bind(uploadId, now),
-  );
-  const counters = [
+  const res = await db.batch([
+    insert,
+    db.prepare(
+      `INSERT OR IGNORE INTO eligibility (attendee_id, kind, day)
+       SELECT a.id, k.column1, 0 FROM attendees a, ${KIND_TABLE} k
+       WHERE a.upload_id = ?1 AND a.created_at = ?2 AND (a.reg_mask & k.column2) != 0`,
+    ).bind(uploadId, now),
     db.prepare(`UPDATE meta SET value = CAST(value AS INTEGER) + (SELECT COUNT(*) ${justAdded}) WHERE key = 'attendees_total'`).bind(uploadId, now),
     db.prepare(`UPDATE uploads SET new_rows = new_rows + (SELECT COUNT(*) ${justAdded}) WHERE id = ?1`).bind(uploadId, now),
-  ];
-  const res = await db.batch([...inserts, ...elig, ...counters]);
-  const inserted = res.slice(0, inserts.length).reduce((n, r) => n + (r.meta.changes ?? 0), 0);
-  return c.json({ inserted, skipped: b.rows.length - inserted });
+  ]);
+  const inserted = res[0].meta.changes ?? 0;
+  return c.json({ inserted, skipped: sent.length - inserted });
+});
+
+/**
+ * People whose row changed in the sheet. Their registrations follow the sheet. A new email address
+ * clears "emailed", so the pass goes out again to the corrected address.
+ */
+upload.post('/upload/update', async (c) => {
+  const b = await readJson(c.req);
+  const uploadId = uploadIdOf(b);
+  const rows: (CleanRow & { id: number })[] = [];
+  for (const r of rowsOf(b)) {
+    const id = (r as { id?: unknown } | null)?.id;
+    const clean = cleanRow(r);
+    if (clean && Number.isSafeInteger(id) && (id as number) > 0) rows.push({ ...clean, id: id as number });
+  }
+  if (!rows.length) return c.json({ updated: 0 });
+
+  const db = c.env.DB;
+  const now = Date.now();
+  const json = JSON.stringify(rows.map((r) => [r.id, r.key, r.email, r.name, r.phone, r.institution, r.regs, r.raw]));
+  const ids = '(SELECT json_extract(value, \'$[0]\') FROM json_each(?1))';
+  const [upd] = await db.batch([
+    // OR IGNORE: a row whose new key belongs to someone else is left as it was.
+    db.prepare(
+      `UPDATE OR IGNORE attendees SET match_key = u.k, email = u.e, name = u.n, phone = u.p, institution = u.i,
+         reg_mask = u.m, raw_json = u.r, updated_at = ?2,
+         emailed_at = CASE WHEN attendees.email = u.e THEN attendees.emailed_at END,
+         emailed_via = CASE WHEN attendees.email = u.e THEN attendees.emailed_via END,
+         mail_round = attendees.mail_round + (attendees.email != u.e AND attendees.emailed_at IS NOT NULL)
+       FROM (SELECT ${col(0)} AS id, ${col(1)} AS k, ${col(2)} AS e, ${col(3)} AS n, ${col(4)} AS p, ${col(5)} AS i,
+               ${col(6)} AS m, ${col(7)} AS r FROM json_each(?1) j) AS u
+       WHERE attendees.id = u.id AND EXISTS (SELECT 1 FROM uploads WHERE id = ?3)`,
+    ).bind(json, now, uploadId),
+    db.prepare(
+      `DELETE FROM eligibility WHERE day = 0 AND attendee_id IN ${ids}
+         AND ((SELECT reg_mask FROM attendees a WHERE a.id = eligibility.attendee_id) & (${BIT_OF_KIND})) = 0`,
+    ).bind(json),
+    db.prepare(
+      `INSERT OR IGNORE INTO eligibility (attendee_id, kind, day)
+       SELECT a.id, k.column1, 0 FROM attendees a, ${KIND_TABLE} k WHERE a.id IN ${ids} AND (a.reg_mask & k.column2) != 0`,
+    ).bind(json),
+  ]);
+  const updated = upd.meta.changes ?? 0;
+  if (updated) await db.prepare('UPDATE uploads SET updated = updated + ?2 WHERE id = ?1').bind(uploadId, updated).run();
+  return c.json({ updated });
 });
 
 /** Recomputes the cached counts once the last chunk is in, and returns the log entry. */
@@ -156,14 +202,17 @@ upload.post('/upload/finish', async (c) => {
        WHERE key = 'elig_counts'`,
     ),
     db.prepare("UPDATE meta SET value = (SELECT COUNT(*) FROM attendees) WHERE key = 'attendees_total'"),
+    // A corrected email address clears "emailed", so count again.
+    db.prepare("UPDATE meta SET value = (SELECT COUNT(*) FROM attendees WHERE emailed_at IS NOT NULL) WHERE key = 'attendees_emailed'"),
+    // total = people in the file; skipped = those already here and unchanged.
     db.prepare(
       `UPDATE uploads SET new_rows = (SELECT COUNT(*) FROM attendees WHERE upload_id = ?1),
-         skipped = MAX(total - invalid - (SELECT COUNT(*) FROM attendees WHERE upload_id = ?1), 0)
+         skipped = MAX(total - updated - (SELECT COUNT(*) FROM attendees WHERE upload_id = ?1), 0)
        WHERE id = ?1`,
     ).bind(uploadId),
     db.prepare(`${UPLOAD_SQL} WHERE u.id = ?1`).bind(uploadId),
   ]);
-  const row = res[4].results[0] as Record<string, unknown> | undefined;
+  const row = res[5].results[0] as Record<string, unknown> | undefined;
   if (!row) throw new HttpError(404, 'Upload not found.');
   return c.json({ upload: toUploadLog(row) });
 });

@@ -24,7 +24,10 @@ const mail = new Hono<AppEnv>();
 mail.get('/email', async (c) => {
   const db = c.env.DB;
   const [meta, batches] = await db.batch([
-    db.prepare("SELECT key, value FROM meta WHERE key IN ('attendees_total', 'attendees_emailed', 'mailer_seen', 'mailer_sent')"),
+    db.prepare(
+      `SELECT key, value FROM meta WHERE key IN ('attendees_total', 'attendees_emailed', 'mailer_seen', 'mailer_sent')
+       UNION ALL SELECT 'no_email', COUNT(*) FROM attendees WHERE email = ''`,
+    ),
     db.prepare(`${BATCH_SQL} ORDER BY b.id DESC LIMIT 100`),
   ]);
   const m = Object.fromEntries((meta.results as { key: string; value: string }[]).map((r) => [r.key, Number(r.value) || 0]));
@@ -34,7 +37,8 @@ mail.get('/email', async (c) => {
   return c.json<EmailSummary>({
     total,
     emailed,
-    notEmailed: Math.max(total - emailed, 0),
+    notEmailed: Math.max(total - emailed - (m.no_email ?? 0), 0),
+    noEmail: m.no_email ?? 0,
     batches: (batches.results as Record<string, unknown>[]).map(toBatch),
     mailer: { configured: !!c.env.MAILER_KEY, lastSeen: m.mailer_seen || null, lastSent: m.mailer_sent || null },
   });
@@ -50,7 +54,7 @@ mail.post('/email/batches', async (c) => {
     db.prepare('INSERT INTO email_batches (admin_id, scope, count, created_at) VALUES (?1, ?2, 0, ?3)').bind(c.get('user').id, scope, Date.now()),
     db.prepare(
       `INSERT INTO email_batch_items (batch_id, attendee_id)
-       SELECT ${thisBatch}, id FROM attendees ${scope === 'new' ? 'WHERE emailed_at IS NULL' : ''}`,
+       SELECT ${thisBatch}, id FROM attendees WHERE email != '' ${scope === 'new' ? 'AND emailed_at IS NULL' : ''}`,
     ),
     db.prepare(`UPDATE email_batches SET count = (SELECT COUNT(*) FROM email_batch_items WHERE batch_id = ${thisBatch}) WHERE id = ${thisBatch}`),
     db.prepare(`${BATCH_SQL} WHERE b.id = ${thisBatch}`),

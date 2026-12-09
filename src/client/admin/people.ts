@@ -133,9 +133,15 @@ function list(root: HTMLElement, params: URLSearchParams) {
                   },
                 },
                 h('td', { class: 'p-name' }, h('a', { href: `#/people/${p.id}` }, p.name)),
-                h('td', { class: 'p-email' }, p.email),
+                h('td', { class: 'p-email' }, p.email || h('span', { class: 'warn-text' }, 'No email')),
                 h('td', null, kindChips(p.regs)),
-                h('td', null, p.emailed ? h('span', null, h('span', { 'aria-hidden': 'true', class: 'ok-mark' }, icon.check + ' '), 'Yes') : h('span', { class: 'muted' }, 'Not yet')),
+                h(
+                  'td',
+                  null,
+                  p.emailed
+                    ? h('span', null, h('span', { 'aria-hidden': 'true', class: 'ok-mark' }, icon.check + ' '), 'Yes')
+                    : h('span', { class: 'muted' }, p.email ? 'Not yet' : 'No'),
+                ),
                 h('td', { class: 'p-ck' }, checkinTags(p.checkins)),
               ),
             ),
@@ -379,6 +385,9 @@ function rawPanel(raw: Record<string, string>) {
 // ---------- Email status and "Send again" ----------
 
 function emailedFact(d: RegistrantDetail, reload: () => void) {
+  if (!d.email) {
+    return h('span', { class: 'warn-text' }, 'No usable email in the registration sheet. Fix it there and upload the sheet again; the pass email then goes out.');
+  }
   if (!d.emailedAt) return h('span', { class: 'muted' }, 'Not yet · in the queue for the mailer sheet and the next CSV export');
   const again = h('button', { class: 'btn btn-sm', type: 'button' }, 'Send again');
   again.onclick = async () => {

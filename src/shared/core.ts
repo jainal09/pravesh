@@ -148,3 +148,72 @@ export function normEmail(s: string): string {
 }
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// ---- People in the registration sheet ----
+
+// Misspellings of the big mail providers seen in hand-typed sheets. Only exact domains are fixed.
+const DOMAIN_FIX: Record<string, string> = {
+  gmail: 'gmail.com', gmailcom: 'gmail.com', 'gmail.con': 'gmail.com', 'gmail.co': 'gmail.com', 'gmail.cm': 'gmail.com',
+  'gmail.om': 'gmail.com', 'gmail.comm': 'gmail.com', 'gmail.cmo': 'gmail.com', 'gmail.coom': 'gmail.com',
+  'gamil.com': 'gmail.com', 'gmial.com': 'gmail.com', 'gmal.com': 'gmail.com', 'gmaill.com': 'gmail.com',
+  'gnail.com': 'gmail.com', 'gmali.com': 'gmail.com', 'gmil.com': 'gmail.com', 'gmai.com': 'gmail.com',
+  'yahoo.con': 'yahoo.com', 'yahoo.co.on': 'yahoo.co.in', yahoocom: 'yahoo.com',
+  'hotmail.con': 'hotmail.com', 'outlook.con': 'outlook.com', 'icloud.con': 'icloud.com',
+};
+
+/**
+ * An email typed into a sheet, cleaned up: spaces dropped, lowercased, and an obvious provider
+ * typo fixed ("gmail.con", "@ gamil.com", "@gmail"). email is '' when it still is not an address.
+ */
+export function fixEmail(raw: string): { email: string; fixed: boolean } {
+  const plain = normEmail(raw);
+  let e = plain.replace(/^mailto:/, '').replace(/\s+/g, '').replace(/[.,;]+$/, '');
+  const at = e.lastIndexOf('@');
+  if (at > 0) {
+    const domain = e.slice(at + 1);
+    if (DOMAIN_FIX[domain]) e = e.slice(0, at + 1) + DOMAIN_FIX[domain];
+  }
+  if (!EMAIL_RE.test(e) || e.length > 254) return { email: '', fixed: false };
+  return { email: e, fixed: e !== plain };
+}
+
+const TITLES = new Set(['dr', 'prof', 'mr', 'mrs', 'ms', 'miss', 'pt']);
+
+/** A name for matching: no case, accents, punctuation or titles ("Dr.", "(PT)"), words in any order. */
+export function nameKey(name: string): string {
+  return fold(name)
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .split(' ')
+    .filter((w) => w && !TITLES.has(w))
+    .sort()
+    .join(' ');
+}
+
+/** The last 10 digits of a phone number ("+91 98250 13007" -> "9825013007"), or '' if too short. */
+export function phoneKey(phone: string | null | undefined): string {
+  const d = (phone ?? '').replace(/\D/g, '');
+  return d.length >= 8 ? d.slice(-10) : '';
+}
+
+/** The whole sheet row as stored with a person, within sane limits (150 columns, 2000 characters a cell). */
+export function clipRaw(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (v && typeof v === 'object' && !Array.isArray(v)) {
+    let n = 0;
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+      if (++n > 150) break;
+      if (val === null || val === undefined) continue;
+      out[k.slice(0, 200)] = String(val).slice(0, 2000);
+    }
+  }
+  return out;
+}
+
+/**
+ * One person in the registration sheet. Several people can share an email (a team captain often
+ * types theirs for the whole team), so the key is the email plus the name; without an email the
+ * name and phone. Stored as attendees.match_key, which is unique.
+ */
+export function personKey(email: string, name: string, phone?: string | null): string {
+  return email ? `${email}\n${nameKey(name)}` : `\n${nameKey(name)}\n${phoneKey(phone)}`;
+}

@@ -1,9 +1,10 @@
-// Excel import: column mapping, value parsing and row checks. Pure functions, no DOM,
-// so they run in unit tests. SheetJS is passed in by the caller (it is loaded lazily).
+// Excel import: reading the workbook, column mapping, value parsing, and turning rows into people
+// matched against those already imported. Pure functions, no DOM, so they run in unit tests.
+// SheetJS is passed in by the caller (it is loaded lazily).
 
 import type * as XLSX from 'xlsx';
-import { EMAIL_RE, KINDS, KIND_BIT, KIND_LABEL, fold, isKind, normEmail, type Kind } from '../../shared/core';
-import type { ColumnMapping, FieldKey, FieldMap, ImportRow } from '../../shared/api';
+import { EMAIL_RE, KINDS, KIND_BIT, KIND_LABEL, clipRaw, fixEmail, fold, isKind, isMeal, nameKey, phoneKey, type Kind } from '../../shared/core';
+import type { ColumnMapping, FieldKey, FieldMap, ImportRow, PersonRow } from '../../shared/api';
 
 export const FIELD_KEYS: FieldKey[] = ['name', 'email', 'phone', 'institution', ...KINDS];
 export const TEXT_FIELDS = ['name', 'email', 'phone', 'institution'] as const;
@@ -22,27 +23,72 @@ export const isRegField = (k: FieldKey): k is Kind => isKind(k);
 // ---------- Sheet ----------
 
 export interface SheetRow {
-  line: number; // row number in the spreadsheet (1-based), for error messages
+  line: number; // row number in its sheet (1-based), for messages
+  sheet: string; // the sheet it came from
   cells: string[];
 }
+export interface SheetPart { name: string; rows: number }
 export interface Sheet {
   name: string;
   headers: string[];
   headerLine: number;
   rows: SheetRow[]; // blank rows dropped
+  parts: SheetPart[]; // the sheets read, in workbook order
+  skipped: string[]; // sheets left out: no name and email columns (a summary or index sheet)
 }
 
 type Xlsx = Pick<typeof XLSX, 'read' | 'utils'>;
 
-/** Read the first sheet of a workbook. Pass a string for CSV text, bytes for anything else. */
+/**
+ * Read a workbook. Every sheet with a name and an email column is read, and their rows are put
+ * together under one set of columns: a registration file is often split by event or by college,
+ * and the same person can be listed in more than one sheet (checkRows counts them once).
+ * Pass a string for CSV text, bytes for anything else.
+ */
 export function readWorkbook(X: Xlsx, data: ArrayBuffer | Uint8Array | string): Sheet {
   const wb = typeof data === 'string' ? X.read(data, { type: 'string' }) : X.read(data, { type: 'array' });
-  const name = wb.SheetNames[0] ?? '';
-  const ws = wb.Sheets[name];
-  if (!ws || !ws['!ref']) return { name, headers: [], headerLine: 0, rows: [] };
-  const first = X.utils.decode_range(ws['!ref']).s.r + 1;
-  const aoa = X.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: false, defval: '', blankrows: true });
-  return toSheet(aoa, first, name);
+  const sheets: Sheet[] = [];
+  for (const name of wb.SheetNames) {
+    const ws = wb.Sheets[name];
+    if (!ws || !ws['!ref']) continue;
+    const first = X.utils.decode_range(ws['!ref']).s.r + 1;
+    const aoa = X.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: false, defval: '', blankrows: true });
+    const s = toSheet(aoa, first, name);
+    if (s.headers.length) sheets.push(s);
+  }
+  return combine(sheets, wb.SheetNames[0] ?? '');
+}
+
+/** Put the sheets that list people together; the others are reported as skipped. */
+export function combine(sheets: Sheet[], firstName = ''): Sheet {
+  const withPeople = sheets.filter((s) => {
+    const f = guessMapping(s).fields;
+    return s.rows.length > 0 && f.name.column !== null && f.email.column !== null;
+  });
+  const use = withPeople.length ? withPeople : sheets.slice(0, 1);
+  if (!use.length) return { name: firstName, headers: [], headerLine: 0, rows: [], parts: [], skipped: [] };
+  const skipped = sheets.filter((s) => !use.includes(s)).map((s) => s.name);
+  if (use.length === 1) return { ...use[0], skipped };
+
+  const headers: string[] = [];
+  for (const s of use) for (const h of s.headers) if (!headers.includes(h)) headers.push(h);
+  const rows: SheetRow[] = [];
+  for (const s of use) {
+    const at = s.headers.map((h) => headers.indexOf(h));
+    for (const r of s.rows) {
+      const cells = headers.map(() => '');
+      r.cells.forEach((c, i) => (cells[at[i]] = c));
+      rows.push({ line: r.line, sheet: r.sheet, cells });
+    }
+  }
+  return {
+    name: use[0].name,
+    headers,
+    headerLine: use[0].headerLine,
+    rows,
+    parts: use.map((s) => ({ name: s.name, rows: s.rows.length })),
+    skipped,
+  };
 }
 
 const cellText = (v: unknown) => (v === null || v === undefined ? '' : String(v).replace(/\r\n?/g, '\n').trim());
@@ -57,7 +103,7 @@ export function colName(i: number): string {
 /** Rows of cells -> header row + data rows. The header is the first non-blank row. */
 export function toSheet(aoa: unknown[][], firstLine = 1, name = ''): Sheet {
   const hi = aoa.findIndex((r) => Array.isArray(r) && r.some((c) => cellText(c) !== ''));
-  if (hi < 0) return { name, headers: [], headerLine: 0, rows: [] };
+  if (hi < 0) return { name, headers: [], headerLine: 0, rows: [], parts: [], skipped: [] };
   let width = 0;
   for (let i = hi; i < aoa.length; i++) width = Math.max(width, aoa[i]?.length ?? 0);
 
@@ -75,9 +121,9 @@ export function toSheet(aoa: unknown[][], firstLine = 1, name = ''): Sheet {
   for (let i = hi + 1; i < aoa.length; i++) {
     const src = aoa[i] ?? [];
     const cells = headers.map((_, c) => cellText(src[c]));
-    if (cells.some((c) => c !== '')) rows.push({ line: firstLine + i, cells });
+    if (cells.some((c) => c !== '')) rows.push({ line: firstLine + i, sheet: name, cells });
   }
-  return { name, headers, headerLine: firstLine + hi, rows };
+  return { name, headers, headerLine: firstLine + hi, rows, parts: [{ name, rows: rows.length }], skipped: [] };
 }
 
 // ---------- Cell values ----------
@@ -106,6 +152,7 @@ export function containsItem(cell: string, match: string): boolean {
 
 /** Whether a registration cell means "registered". */
 export function cellFlag(cell: string, f: FieldMap): boolean {
+  if (f.mode === 'all') return true;
   if (f.mode === 'contains') return containsItem(cell, f.match ?? '');
   return yesNo(cell) === true;
 }
@@ -195,6 +242,11 @@ const items = (cell: string) =>
 
 interface KindGuess { col: Col; mode: 'yesno' | 'contains'; match?: string; score: number }
 
+/** How many different events a column's short items name. A column naming several ("Quiz + Conference") is the registration column. */
+function kindsNamed(c: Col): number {
+  return KINDS.filter((k) => c.values.some((v) => items(v).some((it) => KIND_RE[k].test(it)))).length;
+}
+
 function guessKind(kind: Kind, cols: Col[]): { i: number; mode: 'yesno' | 'contains'; match?: string } {
   const re = KIND_RE[kind];
   let top: KindGuess | null = null;
@@ -220,7 +272,8 @@ function guessKind(kind: Kind, cols: Col[]): { i: number; mode: 'yesno' | 'conta
     if (headerHit && (c.values.length === 0 || yn >= 0.8)) cand = { col: c, mode: 'yesno', score: 100 + yn };
     else if (hits >= 3 || (hits > 0 && frac(hits, c.values.length) >= 0.05)) {
       const word = [...wording].sort((a, b) => b[1] - a[1])[0][0];
-      cand = { col: c, mode: 'contains', match: word.charAt(0).toUpperCase() + word.slice(1), score: 50 + frac(hits, c.values.length) };
+      const several = kindsNamed(c) > 1 ? 1 : 0;
+      cand = { col: c, mode: 'contains', match: word.charAt(0).toUpperCase() + word.slice(1), score: 50 + several + frac(hits, c.values.length) };
     } else if (headerHit) cand = { col: c, mode: 'yesno', score: 10 + yn };
     if (cand && (!top || cand.score > top.score)) top = cand;
   }
@@ -245,7 +298,8 @@ export function guessMapping(sheet: Sheet): ColumnMapping {
   take('institution', best(free(), scoreInstitution, 0));
   for (const k of KINDS) {
     const { i, mode, match } = guessKind(k, free());
-    m.fields[k] = i < 0 ? { column: null, mode } : mode === 'contains' ? { column: sheet.headers[i], mode, match } : { column: sheet.headers[i], mode };
+    if (i < 0) m.fields[k] = { column: null, mode: isMeal(k) ? 'all' : mode }; // meals come with the registration
+    else m.fields[k] = mode === 'contains' ? { column: sheet.headers[i], mode, match } : { column: sheet.headers[i], mode };
   }
   return m;
 }
@@ -276,21 +330,37 @@ export function mappingReady(sheet: Sheet, m: ColumnMapping): boolean {
   return has('name') && has('email');
 }
 
-// ---------- Rows ----------
+// ---------- Rows -> people ----------
 
-export type InvalidKind = 'no_email' | 'bad_email' | 'no_name';
-export interface InvalidRow { line: number; kind: InvalidKind; reason: string; name: string; email: string }
-export interface RepeatRow { line: number; email: string; name: string; firstLine: number }
-export type CheckedRow = ImportRow & { line: number };
+export interface InvalidRow { line: number; sheet: string; reason: string; name: string; email: string }
+export interface RepeatRow { line: number; sheet: string; name: string; email: string; firstLine: number }
+export interface FixedEmail { line: number; sheet: string; name: string; typed: string; email: string }
+export interface NoEmail { line: number; sheet: string; name: string; typed: string }
+export interface SharedEmail { email: string; names: string[] }
+/** One person from the file: their first row, with the registrations of all their rows. */
+export type CheckedRow = ImportRow & { line: number; sheet: string; nk: string; pk: string };
 export interface Checked {
-  total: number; // non-blank rows in the file
-  valid: CheckedRow[]; // first occurrence of each email
-  invalid: InvalidRow[];
-  repeats: RepeatRow[]; // same email again in this file (skipped)
+  total: number; // non-blank rows read
+  valid: CheckedRow[]; // one per person, in file order
+  invalid: InvalidRow[]; // rows left out
+  repeats: RepeatRow[]; // the same person again in the same sheet (counted once)
+  fixed: FixedEmail[]; // emails with an obvious typo, corrected
+  noEmail: NoEmail[]; // people imported without a usable email
+  shared: SharedEmail[]; // emails used by more than one person
   unclear: Partial<Record<Kind, number>>; // yes/no cells that were not understood
 }
 
-/** Apply a mapping to every row: validate, dedupe within the file, build ImportRows. */
+const looksLikeEmail = (s: string) => s.includes('@') && fixEmail(s).email !== '';
+
+/**
+ * Apply a mapping to every row and work out who the people are.
+ * - Rows with the same email and name (in any order, ignoring case and titles) are one person,
+ *   whichever sheets they are in. Their registrations are combined.
+ * - Different names on one email are different people: each gets their own pass.
+ * - An obvious email typo is fixed ("gmail.con"). A row with no usable email is still imported,
+ *   so the desk can find them, and matched to a row of the same name and phone if there is one.
+ * - Rows without a name are left out (a name that is an email address joins that email's person).
+ */
 export function checkRows(sheet: Sheet, m: ColumnMapping): Checked {
   const idx = (k: FieldKey) => {
     const col = m.fields[k]?.column;
@@ -301,49 +371,83 @@ export function checkRows(sheet: Sheet, m: ColumnMapping): Checked {
   const iEmail = idx('email');
   const iPhone = idx('phone');
   const iInst = idx('institution');
-  const regCols = KINDS.map((k) => [k, idx(k), m.fields[k]] as const).filter(([, i]) => i >= 0);
+  const regCols = KINDS.map((k) => [k, idx(k), m.fields[k]] as const).filter(([, i, f]) => i >= 0 || f?.mode === 'all');
 
-  const out: Checked = { total: sheet.rows.length, valid: [], invalid: [], repeats: [], unclear: {} };
-  const firstLine = new Map<string, number>();
-  for (const r of sheet.rows) {
-    const name = at(r, iName).replace(/\s+/g, ' ');
-    const rawEmail = at(r, iEmail);
-    const email = normEmail(rawEmail);
-    let bad: [InvalidKind, string] | null = null;
-    if (!email) bad = ['no_email', name ? 'Missing email' : 'Missing name and email'];
-    else if (!EMAIL_RE.test(email)) bad = ['bad_email', `Not an email address: "${rawEmail}"`];
-    else if (!name) bad = ['no_name', 'Missing name'];
-    if (bad) {
-      out.invalid.push({ line: r.line, kind: bad[0], reason: bad[1], name, email: rawEmail });
-      continue;
-    }
-    const prev = firstLine.get(email);
-    if (prev !== undefined) {
-      out.repeats.push({ line: r.line, email, name, firstLine: prev });
-      continue;
-    }
-    firstLine.set(email, r.line);
+  const out: Checked = { total: sheet.rows.length, valid: [], invalid: [], repeats: [], fixed: [], noEmail: [], shared: [], unclear: {} };
 
+  interface Row { r: SheetRow; order: number; name: string; nk: string; typed: string; email: string; fixed: boolean; phone: string; pk: string; inst: string; regs: number }
+  const rows: Row[] = sheet.rows.map((r, order) => {
     let regs = 0;
     for (const [k, i, f] of regCols) {
       const cell = at(r, i);
       if (cellFlag(cell, f)) regs |= KIND_BIT[k];
       else if (f.mode === 'yesno' && yesNo(cell) === null) out.unclear[k] = (out.unclear[k] ?? 0) + 1;
     }
+    let name = at(r, iName).replace(/\s+/g, ' ').slice(0, 200).trim();
+    if (looksLikeEmail(name)) name = '';
+    const typed = at(r, iEmail);
+    const { email, fixed } = fixEmail(typed);
+    const phone = at(r, iPhone).slice(0, 50).trim();
+    return { r, order, name, nk: nameKey(name), typed, email, fixed, phone, pk: phoneKey(phone), inst: at(r, iInst).slice(0, 200).trim(), regs };
+  });
+
+  // repeatsIn: the sheet a repeat was first reported from. A sheet that copies another (one per
+  // college, say) repeats the same people, and that is not worth reporting twice.
+  interface Person { row: CheckedRow; order: number; seen: Map<string, number>; repeatsIn?: string }
+  const people = new Map<string, Person>();
+  const byEmail = new Map<string, Person[]>();
+  const byNamePhone = new Map<string, Person>();
+
+  const join = (p: Person, x: Row) => {
+    p.row.regs |= x.regs;
+    if (!p.row.phone && x.phone) p.row.phone = x.phone;
+    if (!p.row.institution && x.inst) p.row.institution = x.inst;
+    const first = p.seen.get(x.r.sheet);
+    if (first === undefined) p.seen.set(x.r.sheet, x.r.line);
+    else if ((p.repeatsIn ??= x.r.sheet) === x.r.sheet) {
+      out.repeats.push({ line: x.r.line, sheet: x.r.sheet, name: x.name || p.row.name, email: x.typed, firstLine: first });
+    }
+  };
+  const add = (key: string, x: Row) => {
+    const had = people.get(key);
+    if (had) return join(had, x);
     const raw: Record<string, string> = {};
-    sheet.headers.forEach((h, i) => (raw[h] = r.cells[i]));
-    const row: CheckedRow = { line: r.line, email, name, regs, raw };
-    const phone = at(r, iPhone);
-    const inst = at(r, iInst);
-    if (phone) row.phone = phone;
-    if (inst) row.institution = inst;
-    out.valid.push(row);
+    sheet.headers.forEach((h, i) => (raw[h] = x.r.cells[i] ?? ''));
+    const row: CheckedRow = { line: x.r.line, sheet: x.r.sheet, nk: x.nk, pk: x.pk, email: x.email, name: x.name, regs: x.regs, raw: clipRaw(raw) };
+    if (x.phone) row.phone = x.phone;
+    if (x.inst) row.institution = x.inst;
+    const p: Person = { row, order: x.order, seen: new Map([[x.r.sheet, x.r.line]]) };
+    people.set(key, p);
+    if (x.email) byEmail.set(x.email, [...(byEmail.get(x.email) ?? []), p]);
+    if (x.pk && !byNamePhone.has(`${x.nk}|${x.pk}`)) byNamePhone.set(`${x.nk}|${x.pk}`, p);
+    if (x.fixed) out.fixed.push({ line: x.r.line, sheet: x.r.sheet, name: x.name, typed: x.typed, email: x.email });
+    if (!x.email) out.noEmail.push({ line: x.r.line, sheet: x.r.sheet, name: x.name, typed: x.typed });
+  };
+
+  // People with an email first, so a row missing it can join them.
+  for (const x of rows) if (x.nk && x.email) add(`${x.email}\n${x.nk}`, x);
+  for (const x of rows) {
+    if (!x.nk || x.email) continue;
+    const twin = x.pk ? byNamePhone.get(`${x.nk}|${x.pk}`) : undefined;
+    if (twin) join(twin, x);
+    else add(`\n${x.nk}\n${x.pk}`, x);
   }
+  for (const x of rows) {
+    if (x.nk) continue;
+    const same = x.email ? byEmail.get(x.email) : undefined;
+    if (same?.length === 1) join(same[0], x);
+    else if (x.name || x.typed || x.phone) out.invalid.push({ line: x.r.line, sheet: x.r.sheet, reason: 'Missing name', name: x.name, email: x.typed });
+    else out.invalid.push({ line: x.r.line, sheet: x.r.sheet, reason: 'No name, email or phone', name: '', email: '' });
+  }
+
+  out.valid = [...people.values()].sort((a, b) => a.order - b.order).map((p) => p.row);
+  for (const [email, list] of byEmail) if (list.length > 1) out.shared.push({ email, names: list.map((p) => p.row.name) });
+  out.repeats.sort((a, b) => sheet.parts.findIndex((s) => s.name === a.sheet) - sheet.parts.findIndex((s) => s.name === b.sheet) || a.line - b.line);
   return out;
 }
 
-/** Strip the line number before sending. */
-export const toImportRow = ({ line: _line, ...row }: CheckedRow): ImportRow => row;
+/** Strip the matching fields before sending. */
+export const toImportRow = ({ line: _l, sheet: _s, nk: _n, pk: _p, ...row }: CheckedRow): ImportRow => row;
 
 /** How many rows are registered for each kind. */
 export function kindCounts(rows: { regs: number }[]): Record<Kind, number> {
@@ -352,44 +456,172 @@ export function kindCounts(rows: { regs: number }[]): Record<Kind, number> {
   return out;
 }
 
-// ---------- Preview ----------
+// ---------- Matching against the people already imported ----------
+
+export interface Existing {
+  id: number; email: string; name: string; phone: string; institution: string; regs: number;
+  raw: Record<string, string>; nk: string; pk: string;
+}
+export type ChangeKind = 'name' | 'email' | 'phone' | 'institution' | 'regs' | 'details';
+export interface Change { id: number; row: CheckedRow; before: Existing; what: ChangeKind[] }
 
 export interface Plan {
-  total: number;
-  already: number;
-  fresh: CheckedRow[];
+  total: number; // rows read
+  people: number; // people in the file
+  same: number; // already imported and unchanged
+  fresh: CheckedRow[]; // to add
+  changes: Change[]; // to update
+  missing: Existing[]; // imported earlier but not in this file (kept)
   invalid: InvalidRow[];
   repeats: RepeatRow[];
+  fixed: FixedEmail[];
+  noEmail: NoEmail[];
+  shared: SharedEmail[];
 }
 
-export function plan(c: Checked, existing: Iterable<string>): Plan {
-  const ex = existing instanceof Set ? (existing as Set<string>) : new Set(existing);
-  const fresh = c.valid.filter((r) => !ex.has(r.email));
-  return { total: c.total, already: c.valid.length - fresh.length, fresh, invalid: c.invalid, repeats: c.repeats };
+export function toExisting([id, email, name, phone, institution, regs, raw]: PersonRow): Existing {
+  let obj: Record<string, string> = {};
+  try {
+    const v = JSON.parse(raw) as unknown;
+    if (v && typeof v === 'object') obj = v as Record<string, string>;
+  } catch {
+    /* keep {} */
+  }
+  return { id, email, name, phone, institution, regs, raw: obj, nk: nameKey(name), pk: phoneKey(phone) };
+}
+
+function sameRaw(a: Record<string, string>, b: Record<string, string>): boolean {
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => b[k] === a[k]);
+}
+
+const shareAWord = (a: string, b: string) => {
+  const w = new Set(a.split(' '));
+  return b.split(' ').some((x) => x && w.has(x));
+};
+
+/**
+ * Who in the file is already imported. A person matches someone imported earlier with
+ * 1. the same email and name; else
+ * 2. the same email, when it is the only person on that email on both sides, the names share
+ *    a word and the phones do not differ (a corrected name); else
+ * 3. the same name and phone, or the same name and college for someone imported without an
+ *    email (a corrected email).
+ */
+export function plan(c: Checked, existing: PersonRow[]): Plan {
+  const ex = existing.map(toExisting);
+  const group = <K>(list: Existing[], key: (e: Existing) => K | '') => {
+    const m = new Map<K, Existing[]>();
+    for (const e of list) {
+      const k = key(e);
+      if (k !== '') m.set(k as K, [...(m.get(k as K) ?? []), e]);
+    }
+    return m;
+  };
+  const exByEmail = group(ex, (e) => e.email);
+  const exByName = group(ex, (e) => e.nk);
+  const fileByEmail = new Map<string, number>();
+  for (const r of c.valid) if (r.email) fileByEmail.set(r.email, (fileByEmail.get(r.email) ?? 0) + 1);
+
+  const taken = new Set<number>();
+  const found = new Map<CheckedRow, Existing>();
+  const take = (r: CheckedRow, e: Existing | undefined) => {
+    if (!e) return;
+    taken.add(e.id);
+    found.set(r, e);
+  };
+  const free = (list: Existing[] | undefined) => (list ?? []).filter((e) => !taken.has(e.id));
+
+  for (const r of c.valid) if (r.email) take(r, free(exByEmail.get(r.email)).find((e) => e.nk === r.nk));
+  for (const r of c.valid) {
+    if (found.has(r) || !r.email || fileByEmail.get(r.email) !== 1 || exByEmail.get(r.email)?.length !== 1) continue;
+    const e = free(exByEmail.get(r.email))[0];
+    if (e && shareAWord(e.nk, r.nk) && (!e.pk || !r.pk || e.pk === r.pk)) take(r, e);
+  }
+  for (const r of c.valid) {
+    if (found.has(r)) continue;
+    const cands = free(exByName.get(r.nk)).filter((e) => (r.pk && e.pk === r.pk) || (!e.email && e.institution === (r.institution ?? '')));
+    if (cands.length === 1) take(r, cands[0]);
+  }
+
+  const fresh: CheckedRow[] = [];
+  const changes: Change[] = [];
+  let same = 0;
+  for (const r of c.valid) {
+    const e = found.get(r);
+    if (!e) {
+      fresh.push(r);
+      continue;
+    }
+    const what: ChangeKind[] = [];
+    if (r.name !== e.name) what.push('name');
+    if (r.email !== e.email) what.push('email');
+    if ((r.phone ?? '') !== e.phone) what.push('phone');
+    if ((r.institution ?? '') !== e.institution) what.push('institution');
+    if (r.regs !== e.regs) what.push('regs');
+    if (!sameRaw(r.raw, e.raw)) what.push('details');
+    if (what.length) changes.push({ id: e.id, row: r, before: e, what });
+    else same++;
+  }
+  return {
+    total: c.total,
+    people: c.valid.length,
+    same,
+    fresh,
+    changes,
+    missing: ex.filter((e) => !taken.has(e.id)),
+    invalid: c.invalid,
+    repeats: c.repeats,
+    fixed: c.fixed,
+    noEmail: c.noEmail,
+    shared: c.shared,
+  };
 }
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
 
-const INVALID_TEXT: Record<InvalidKind, string> = { no_email: 'missing email', bad_email: 'bad email', no_name: 'missing name' };
-
-/** "312 rows in file · 287 already imported · 25 new · 2 invalid (missing email)". `strong` marks the new count. */
+/** "327 people in the file · 310 unchanged · 12 new · 5 to update · 2 rows left out". `strong` marks what will happen. */
 export function summaryParts(p: Plan): { text: string; strong?: boolean }[] {
   const parts: { text: string; strong?: boolean }[] = [
-    { text: plural(p.total, 'row in file', 'rows in file') },
-    { text: `${p.already.toLocaleString('en-IN')} already imported` },
+    { text: `${plural(p.people, 'person', 'people')} in the file` },
+    { text: `${p.same.toLocaleString('en-IN')} unchanged` },
     { text: `${p.fresh.length.toLocaleString('en-IN')} new`, strong: true },
+    { text: `${p.changes.length.toLocaleString('en-IN')} to update`, strong: p.changes.length > 0 },
   ];
-  if (p.invalid.length) {
-    const by = new Map<InvalidKind, number>();
-    for (const r of p.invalid) by.set(r.kind, (by.get(r.kind) ?? 0) + 1);
-    const why =
-      by.size === 1
-        ? INVALID_TEXT[[...by.keys()][0]]
-        : [...by].map(([k, n]) => `${n} ${INVALID_TEXT[k]}`).join(', ');
-    parts.push({ text: `${p.invalid.length.toLocaleString('en-IN')} invalid (${why})` });
-  }
-  if (p.repeats.length) parts.push({ text: `${plural(p.repeats.length, 'repeated email', 'repeated emails')}` });
+  if (p.invalid.length) parts.push({ text: `${plural(p.invalid.length, 'row', 'rows')} left out` });
   return parts;
 }
 
 export const summaryText = (p: Plan) => summaryParts(p).map((x) => x.text).join(' · ');
+
+/**
+ * What changes for one person, in words: "Email: a@x.com → b@x.com", "Registrations: + Quiz".
+ * Columns in `mapped` are already described by the lines above, so other columns list only the rest.
+ */
+export function describeChange(ch: Change, mapped: ReadonlySet<string> = new Set()): string[] {
+  const { row: r, before: b } = ch;
+  const arrow = (from: string, to: string) => `${from || 'none'} → ${to || 'none'}`;
+  const lines = ch.what.map((w): string => {
+    switch (w) {
+      case 'name': return `Name: ${arrow(b.name, r.name)}`;
+      case 'email': return `Email: ${arrow(b.email, r.email)}`;
+      case 'phone': return `Phone: ${arrow(b.phone, r.phone ?? '')}`;
+      case 'institution': return `College: ${arrow(b.institution, r.institution ?? '')}`;
+      case 'regs': {
+        const add = KINDS.filter((k) => r.regs & KIND_BIT[k] && !(b.regs & KIND_BIT[k])).map((k) => `+ ${KIND_LABEL[k]}`);
+        const del = KINDS.filter((k) => b.regs & KIND_BIT[k] && !(r.regs & KIND_BIT[k])).map((k) => `− ${KIND_LABEL[k]}`);
+        return `Registrations: ${[...add, ...del].join(', ')}`;
+      }
+      case 'details': {
+        const keys = [...new Set([...Object.keys(r.raw), ...Object.keys(b.raw)])].filter((k) => (r.raw[k] ?? '') !== (b.raw[k] ?? '') && !mapped.has(k));
+        if (!keys.length) return '';
+        return keys.length === 1 ? `${keys[0]}: ${arrow(b.raw[keys[0]] ?? '', r.raw[keys[0]] ?? '')}` : `Other columns: ${keys.join(', ')}`;
+      }
+    }
+  });
+  return lines.filter(Boolean);
+}
+
+/** The columns a mapping reads. */
+export const mappedColumns = (m: ColumnMapping): Set<string> =>
+  new Set(Object.values(m.fields).map((f) => f.column).filter((c): c is string => !!c));

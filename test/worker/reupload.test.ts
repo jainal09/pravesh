@@ -1,0 +1,140 @@
+// The registration sheet is uploaded again and again: new people are added, changed rows update
+// their person, nobody is removed. Several people can share an email; some have none.
+import { SELF, env } from 'cloudflare:test';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { EmailSummary, ImportRow, MailerPending, ManualSyncResponse, PersonRow, RegistrantDetail } from '../../src/shared/api';
+import { KIND_BIT } from '../../src/shared/core';
+import { BASE, adminClient, importRows, meta, type Client } from './helpers';
+
+const conf = KIND_BIT.conference | KIND_BIT.breakfast | KIND_BIT.lunch | KIND_BIT.high_tea;
+const quiz = conf | KIND_BIT.quiz;
+const row = (name: string, email: string, regs: number, phone = ''): ImportRow => ({
+  name, email, regs, phone, institution: 'North College', raw: { 'Participant Name': name, 'Email Address': email },
+});
+
+const sheet: ImportRow[] = [
+  row('Isha Kapoor', 'team.north@gmail.com', quiz, '9000000003'),
+  row('Kabir Sethi', 'team.north@gmail.com', quiz, '9000000004'),
+  row('Dr. Meher Ali (PT)', '', quiz, '9000000005'), // no usable email in the sheet
+  row('Asha Verma', 'asha.v@gmail.com', conf, '9000000001'),
+];
+
+let c: Client;
+let people: PersonRow[];
+const byName = (n: string) => people.find((p) => p[2] === n)!;
+const load = async () => (people = (await c.get<{ people: PersonRow[] }>('/api/admin/upload/people')).people);
+/** The mailer sheet asking who still needs their pass email. */
+async function pending(): Promise<MailerPending> {
+  const res = await SELF.fetch(`${BASE}/api/mailer/pending?limit=500`, { headers: { authorization: 'Bearer test-mailer-key-0123456789' } });
+  expect(res.status).toBe(200);
+  return res.json();
+}
+
+beforeAll(async () => {
+  c = await adminClient('reup', 'correct horse battery');
+  const r = await importRows(c, sheet, 'QuizCon_2026.xlsx');
+  expect(r.inserted).toBe(4);
+  await load();
+});
+
+describe('people in the registration sheet', () => {
+  it('gives each person on a shared email their own pass', async () => {
+    const team = people.filter((p) => p[1] === 'team.north@gmail.com');
+    expect(team.map((p) => p[2])).toEqual(['Isha Kapoor', 'Kabir Sethi']);
+    const tokens = await env.DB.prepare("SELECT COUNT(DISTINCT token) AS n FROM attendees WHERE email = 'team.north@gmail.com'").first<{ n: number }>();
+    expect(tokens!.n).toBe(2);
+  });
+
+  it('keeps someone without an email, out of the pass email queue', async () => {
+    expect(byName('Dr. Meher Ali (PT)')[1]).toBe('');
+    const s = await c.get<EmailSummary>('/api/admin/email');
+    expect(s).toMatchObject({ total: 4, emailed: 0, notEmailed: 3, noEmail: 1 });
+    const { batch } = await c.post('/api/admin/email/batches', { scope: 'new' });
+    expect(batch.count).toBe(3);
+  });
+
+  it('updates changed people: registrations, a corrected email, a corrected name', async () => {
+    const asha = byName('Asha Verma')[0];
+    const meher = byName('Dr. Meher Ali (PT)')[0];
+    const isha = byName('Isha Kapoor')[0];
+    // Asha was emailed before her address was corrected.
+    await env.DB.prepare("UPDATE attendees SET emailed_at = 1, emailed_via = 'mailer' WHERE id = ?1").bind(asha).run();
+
+    const { uploadId } = await c.post('/api/admin/upload/start', { filename: 'QuizCon_2026 (1).xlsx', total: 5, skipped: 1, invalid: 0, mapping: null });
+    const add = await c.post('/api/admin/upload/rows', { uploadId, rows: [row('Rohan Mehta', 'rohan@gmail.com', conf)] });
+    expect(add.inserted).toBe(1);
+    const upd = await c.post('/api/admin/upload/update', {
+      uploadId,
+      rows: [
+        { ...row('Asha Verma', 'asha.verma@gmail.com', quiz, '9000000001'), id: asha },
+        { ...row('Dr. Meher Ali (PT)', 'meher.ali@gmail.com', quiz, '9000000005'), id: meher },
+        { ...row('Isha Kapur', 'team.north@gmail.com', quiz, '9000000003'), id: isha },
+      ],
+    });
+    expect(upd).toEqual({ updated: 3 });
+    const { upload } = await c.post('/api/admin/upload/finish', { uploadId });
+    expect(upload).toMatchObject({ total: 5, newRows: 1, updated: 3, skipped: 1 });
+
+    const d = await c.get<RegistrantDetail>(`/api/admin/registrants/${asha}`);
+    expect(d).toMatchObject({ email: 'asha.verma@gmail.com', regs: quiz, emailedAt: null });
+    expect(d.eligibility.map((e) => e.kind).sort()).toEqual(['breakfast', 'conference', 'high_tea', 'lunch', 'quiz']);
+    const round = await env.DB.prepare('SELECT mail_round FROM attendees WHERE id = ?1').bind(asha).first<{ mail_round: number }>();
+    expect(round!.mail_round).toBe(1);
+    expect((await c.get<RegistrantDetail>(`/api/admin/registrants/${isha}`)).name).toBe('Isha Kapur');
+
+    expect(JSON.parse(await meta('reg_counts'))).toMatchObject({ quiz: 4, conference: 5 });
+    expect(await meta('attendees_total')).toBe('5');
+    expect(await meta('attendees_emailed')).toBe('0');
+    const s = await c.get<EmailSummary>('/api/admin/email');
+    expect(s).toMatchObject({ total: 5, notEmailed: 5, noEmail: 0 });
+  });
+
+  it('drops a registration the sheet no longer has', async () => {
+    await load();
+    const isha = byName('Isha Kapur')[0];
+    const { uploadId } = await c.post('/api/admin/upload/start', { filename: 'x.xlsx', total: 1, skipped: 0, invalid: 0, mapping: null });
+    await c.post('/api/admin/upload/update', { uploadId, rows: [{ ...row('Isha Kapur', 'team.north@gmail.com', conf), id: isha }] });
+    await c.post('/api/admin/upload/finish', { uploadId });
+    const d = await c.get<RegistrantDetail>(`/api/admin/registrants/${isha}`);
+    expect(d.eligibility.map((e) => e.kind)).not.toContain('quiz');
+    expect(JSON.parse(await meta('elig_counts')).quiz).toEqual({ '0': 3 });
+  });
+
+  it('sends the corrections to offline laptops on their next sync', async () => {
+    const laptop = await adminClient('desk', 'correct horse battery');
+    const boot = await laptop.get('/api/manual/bootstrap');
+    const since = boot.serverTime as number;
+    const lastId = Math.max(...boot.attendees.map((a: number[]) => a[0]));
+    // Push the earlier updates past the 5 s overlap a sync allows for clock drift.
+    await env.DB.prepare('UPDATE attendees SET updated_at = MIN(updated_at, ?1)').bind(since - 10_000).run();
+    const quiet = await laptop.post<ManualSyncResponse>('/api/manual/sync', { since, lastAttendeeId: lastId, items: [] });
+    expect(quiet.attendees).toEqual([]);
+
+    await load();
+    const rohan = byName('Rohan Mehta')[0];
+    const { uploadId } = await c.post('/api/admin/upload/start', { filename: 'y.xlsx', total: 1, skipped: 0, invalid: 0, mapping: null });
+    await c.post('/api/admin/upload/update', { uploadId, rows: [{ ...row('Rohan Mehta', 'rohan@gmail.com', quiz), id: rohan }] });
+    const next = await laptop.post<ManualSyncResponse>('/api/manual/sync', { since, lastAttendeeId: lastId, items: [] });
+    expect(next.attendees.map((a) => [a[0], a[5]])).toEqual([[rohan, quiz]]);
+  });
+
+  it('a retried chunk adds nobody twice', async () => {
+    const { uploadId } = await c.post('/api/admin/upload/start', { filename: 'z.xlsx', total: 1, skipped: 0, invalid: 0, mapping: null });
+    const rows = [row('Neha Joshi', 'neha@gmail.com', conf)];
+    expect((await c.post('/api/admin/upload/rows', { uploadId, rows })).inserted).toBe(1);
+    expect((await c.post('/api/admin/upload/rows', { uploadId, rows })).inserted).toBe(0);
+  });
+});
+
+describe('the mailer sheet', () => {
+  it('skips people without an email, and does not count them as still to send', async () => {
+    const { uploadId } = await c.post('/api/admin/upload/start', { filename: 'w.xlsx', total: 1, skipped: 0, invalid: 0, mapping: null });
+    await c.post('/api/admin/upload/rows', { uploadId, rows: [row('Tara Nair', 'tara.nair', conf, '9000000009')] });
+    await c.post('/api/admin/upload/finish', { uploadId });
+    const t = await env.DB.prepare("SELECT email FROM attendees WHERE name = 'Tara Nair'").first<{ email: string }>();
+    expect(t!.email).toBe('');
+    const p = await pending();
+    expect(p.people.map((x) => x.name)).not.toContain('Tara Nair');
+    expect(p.remaining).toBe(p.people.length);
+  });
+});

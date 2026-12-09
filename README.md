@@ -85,8 +85,8 @@ For organisers: how many have arrived, for what, and who is still to come.
   registered for and what they have **checked in for, by day**. Open a person for their full
   form, their pass and every scan, including rejected ones.
 - **Windows:** the days and the time each counter is open. A change takes effect on the next scan.
-- **Import:** drop in the Google Forms export. Columns are matched once and remembered, and an
-  upload only ever adds new people, so the same file can be uploaded again safely.
+- **Import:** drop in the registration workbook, every sheet of it, as often as it changes. New
+  people are added, and people whose row changed are updated. Nobody is removed.
 - **Duplicates, Accounts, Data:** review flagged check-ins, add volunteers, export CSVs, and
   delete all personal data after the event.
 
@@ -117,8 +117,14 @@ each device remembers its choice.
 
 ## How it works
 
-- **Registrations** come from a Google Form exported to Excel. The dashboard reads the file in the
-  browser, maps the columns and imports only new rows, deduplicated by email.
+- **Registrations** come from an Excel workbook that the organisers keep up to date and upload
+  again whenever it changes. The dashboard reads it in the browser:
+  - It reads every sheet that lists people, so one sheet per event or per college works, and
+    someone listed twice counts once.
+  - It guesses the columns and remembers them.
+  - It fixes obvious email typos (`gmail.con`).
+  - It gives each person on a shared email their own pass.
+  - Then it shows what will be added and updated before anything changes.
 - **Checkpoints** are time windows per day: breakfast, conference, quiz, lunch, high tea. A person
   can check in once per window, and a second scan shows the original time and who scanned it.
 - **The scanner is online only**, and the server decides every result. **Manual check-in works

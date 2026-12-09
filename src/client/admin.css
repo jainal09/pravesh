@@ -252,7 +252,10 @@ tr.is-past .w-name { color: var(--ink-2); }
 .per-event { font-size: var(--t-sm); }
 .problems { border: 1px solid var(--rule); border-radius: var(--radius); padding: 8px 12px; }
 .problems .table-wrap { margin-top: 8px; }
+.problems > p { margin: 6px 0 0; }
+.stack-tight > * + * { margin-top: 8px; }
 .problems table td { vertical-align: middle; }
+.problems table td:first-child { white-space: nowrap; }
 .progress { max-width: 480px; }
 .progress .bar { margin-top: 6px; height: 8px; }
 

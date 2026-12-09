@@ -27,11 +27,12 @@ const checkinCols = `c.id, c.attendee_id, c.checkpoint_id, c.status, ${T('c')} A
 /** The reads behind every pull. `since` null means everything (bootstrap). */
 function pullStatements(db: D1Database, since: number | null, lastAttendeeId: number): D1PreparedStatement[] {
   return [
+    // New people, plus anyone a re-upload of the sheet changed since the last pull.
     db.prepare(
       `SELECT a.id, a.name, a.email, a.phone, a.institution,
          COALESCE((SELECT SUM(${BIT_CASE}) FROM eligibility e WHERE e.attendee_id = a.id AND e.day = 0), 0) AS m
-       FROM attendees a WHERE a.id > ?1 ORDER BY a.id`,
-    ).bind(lastAttendeeId),
+       FROM attendees a WHERE a.id > ?1 OR a.updated_at > ?2 ORDER BY a.id`,
+    ).bind(lastAttendeeId, since === null ? Number.MAX_SAFE_INTEGER : since - OVERLAP_MS),
     // Day-specific eligibility is rare; the kind index keeps this to just those rows.
     db.prepare(`SELECT attendee_id, kind, day FROM eligibility WHERE kind IN (${KIND_LIST}) AND day > 0 AND attendee_id > ?1`).bind(lastAttendeeId),
     since === null

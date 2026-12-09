@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { RegistrantDetail, RegistrantPage, Stats } from '../../src/shared/api';
+import type { PersonRow, RegistrantDetail, RegistrantPage, Stats } from '../../src/shared/api';
 import { KIND_BIT, type Kind } from '../../src/shared/core';
 import { adminClient, importRows, meta, person, type Client } from './helpers';
 
@@ -38,11 +38,12 @@ describe('Excel import (acceptance 1)', () => {
     expect(uploads.map((u: { newRows: number }) => u.newRows)).toEqual([10, 0, 60]);
   });
 
-  it('previews which emails already exist (normalized)', async () => {
-    const { existing } = await c.post('/api/admin/upload/preview', {
-      emails: ['  PERSON1@example.com ', 'person70@example.com', 'new.person@example.com'],
-    });
-    expect(existing.sort()).toEqual(['person1@example.com', 'person70@example.com']);
+  it('lists everyone already imported, for matching in the browser', async () => {
+    const { people } = await c.get<{ people: PersonRow[] }>('/api/admin/upload/people');
+    expect(people).toHaveLength(70);
+    const p1 = people.find((p) => p[1] === 'person1@example.com')!;
+    expect(p1.slice(1, 6)).toEqual(['person1@example.com', 'Person 001', '9000000001', 'Test College', KIND_BIT.lunch]);
+    expect(JSON.parse(p1[6])).toMatchObject({ 'Full name': 'Person 001' });
   });
 
   it('remembers the column mapping', async () => {
@@ -50,14 +51,14 @@ describe('Excel import (acceptance 1)', () => {
     expect(mapping.fields.email.column).toBe('Email address');
   });
 
-  it('skips invalid rows and keeps the first of duplicate emails in one chunk', async () => {
+  it('skips rows without a name and counts the same person once in one chunk', async () => {
     const { uploadId } = await c.post('/api/admin/upload/start', { filename: 'bad.xlsx', total: 3, skipped: 0, invalid: 0, mapping: null });
     const r = await c.post('/api/admin/upload/rows', {
       uploadId,
       rows: [
-        { email: 'not-an-email', name: 'X', regs: 0, raw: {} },
+        { email: 'x@example.com', name: '  ', regs: 0, raw: {} },
         { email: 'dup@example.com', name: 'First Dup', regs: KIND_BIT.quiz, raw: {} },
-        { email: 'DUP@example.com', name: 'Second Dup', regs: 0, raw: {} },
+        { email: 'DUP@example.com', name: 'dup  FIRST', regs: 0, raw: {} },
       ],
     });
     expect(r).toEqual({ inserted: 1, skipped: 2 });

@@ -198,30 +198,40 @@ export interface DuplicateItem extends CheckinRef {
 }
 
 // Excel import (parsed in the browser)
+// The sheet is uploaded again and again: new people are added, people whose row changed are updated,
+// nobody is deleted. The browser matches rows to people (several people can share an email).
 // GET  /api/admin/upload/mapping   -> { mapping: ColumnMapping | null }
-// POST /api/admin/upload/preview   { emails: string[] } -> { existing: string[] }   (normalized emails already imported)
+// GET  /api/admin/upload/people    -> { people: PersonRow[] }   everyone already imported
 // POST /api/admin/upload/start     UploadStart -> { uploadId }   (also saves the mapping)
-// POST /api/admin/upload/rows      { uploadId, rows: ImportRow[] /* max 100 */ } -> { inserted, skipped }
+// POST /api/admin/upload/rows      { uploadId, rows: ImportRow[] /* max 100 */ } -> { inserted, skipped }   new people
+// POST /api/admin/upload/update    { uploadId, rows: UpdateRow[] /* max 100 */ } -> { updated }   changed people
 // POST /api/admin/upload/finish    { uploadId } -> { upload: UploadLog }
 // GET  /api/admin/uploads          -> { uploads: UploadLog[] }   newest first
 export type FieldKey = 'name' | 'email' | 'phone' | 'institution' | Kind;
 export interface FieldMap {
   column: string | null; // header text
-  mode: 'text' | 'yesno' | 'contains';
+  mode: 'text' | 'yesno' | 'contains' | 'all'; // all: everyone in the file, no column needed
   match?: string; // contains: the item to look for, e.g. "Quiz" in "Quiz, Conference"
 }
 export interface ColumnMapping { fields: Record<FieldKey, FieldMap> }
 export interface UploadStart { filename: string; total: number; skipped: number; invalid: number; mapping: ColumnMapping }
 export interface ImportRow {
-  email: string; // normalized
+  email: string; // cleaned and lowercased; '' when the sheet has no usable address
   name: string;
   phone?: string;
   institution?: string;
   regs: number; // KIND_BIT mask
   raw: Record<string, string>; // the whole row, header -> cell text
 }
+export interface UpdateRow extends ImportRow { id: number }
+/** [id, email, name, phone, institution, regs, raw_json] */
+export type PersonRow = [number, string, string, string, string, number, string];
 export interface UploadLog {
-  id: number; filename: string; total: number; newRows: number; skipped: number; invalid: number;
+  id: number; filename: string;
+  total: number; // people in the file
+  newRows: number; updated: number;
+  skipped: number; // already in Pravesh and unchanged
+  invalid: number; // rows left out (no name)
   createdAt: number; by: string | null;
 }
 
@@ -240,7 +250,12 @@ export interface MailerStatus {
   lastSeen: number | null; // last time the sheet asked for pending people
   lastSent: number | null; // last time the sheet marked people as sent
 }
-export interface EmailSummary { total: number; emailed: number; notEmailed: number; batches: EmailBatch[]; mailer: MailerStatus }
+export interface EmailSummary {
+  total: number; emailed: number;
+  notEmailed: number; // still to email, people without an address left out
+  noEmail: number; // no usable address in the sheet
+  batches: EmailBatch[]; mailer: MailerStatus;
+}
 
 // ---------- Mailer: the "Conference Mailer" Google Sheet (mailer/Code.gs) ----------
 // Sends pass emails from the organiser's own Google account. Auth: "Authorization: Bearer <MAILER_KEY>",

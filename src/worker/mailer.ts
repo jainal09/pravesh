@@ -43,8 +43,12 @@ mailer.get('/pending', async (c) => {
   const limit = clampInt(c.req.query('limit'), 1, 500, 100);
   const db = c.env.DB;
   const [meta, rows] = await db.batch([
-    db.prepare("SELECT key, value FROM meta WHERE key IN ('event_name', 'attendees_total', 'attendees_emailed')"),
-    db.prepare('SELECT id, name, email, token, mail_round FROM attendees WHERE emailed_at IS NULL ORDER BY id LIMIT ?1').bind(limit),
+    db.prepare(
+      `SELECT key, value FROM meta WHERE key IN ('event_name', 'attendees_total', 'attendees_emailed')
+       UNION ALL SELECT 'no_email', COUNT(*) FROM attendees WHERE email = ''`,
+    ),
+    // People without a usable address in the sheet are left out until it is fixed and uploaded again.
+    db.prepare("SELECT id, name, email, token, mail_round FROM attendees WHERE emailed_at IS NULL AND email != '' ORDER BY id LIMIT ?1").bind(limit),
     setMeta(db, 'mailer_seen', String(Date.now())),
   ]);
   const m = Object.fromEntries((meta.results as { key: string; value: string }[]).map((r) => [r.key, r.value]));
@@ -58,7 +62,7 @@ mailer.get('/pending', async (c) => {
   }));
   return c.json<MailerPending>({
     eventName: m.event_name ?? '',
-    remaining: Math.max((Number(m.attendees_total) || 0) - (Number(m.attendees_emailed) || 0), 0),
+    remaining: Math.max((Number(m.attendees_total) || 0) - (Number(m.attendees_emailed) || 0) - (Number(m.no_email) || 0), 0),
     people,
   });
 });

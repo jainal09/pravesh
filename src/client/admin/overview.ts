@@ -113,7 +113,7 @@ const dayOf = (w: Pick<WindowStat, 'dayId' | 'date'>, days: Map<number, Day>) =>
 function notices(s: Stats, days: Map<number, Day>) {
   const out: Node[] = [];
   if (!s.total) {
-    out.push(h('div', { class: 'notice notice-warn' }, 'No registrations yet. ', h('a', { href: '#/import' }, 'Import the Google Forms export'), '.'));
+    out.push(h('div', { class: 'notice notice-warn' }, 'No registrations yet. ', h('a', { href: '#/import' }, 'Import the registration sheet'), '.'));
   }
   if (!s.windows.length) {
     out.push(h('div', { class: 'notice notice-warn' }, 'No check-in windows yet. ', h('a', { href: '#/windows' }, 'Add the event days and windows'), '.'));

@@ -45,6 +45,15 @@ export const email: View = (root) => {
         'section',
         { class: 'panel figures-panel' },
         h('div', { class: 'figures' }, fig(s.total, 'Registered'), fig(s.emailed, 'Emailed'), fig(s.notEmailed, 'Not emailed yet')),
+        s.noEmail
+          ? h(
+              'p',
+              { class: 'small warn-text' },
+              `! ${s.noEmail === 1 ? '1 person has' : `${s.noEmail} people have`} no usable email in the registration sheet, so no pass email can go out. `,
+              h('a', { href: '#/import' }, 'Fix it in the sheet and upload it again'),
+              '.',
+            )
+          : null,
       ),
     );
     mount(
