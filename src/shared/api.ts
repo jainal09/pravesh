@@ -64,6 +64,7 @@ export interface ScanResponse {
 // Unknown token -> 404.
 export interface PassData {
   token: string;
+  test?: boolean; // a test pass, for practice
   id: number; // shown as the registration code (regCode)
   name: string;
   institution: string | null; // college, as imported
@@ -122,6 +123,7 @@ export interface WindowStat {
 export interface RecentCheckin {
   id: string; attendeeId: number; name: string; checkpointId: number; kind: Kind; label: string;
   time: number; source: 'scan' | 'manual'; by: string; // admin username, or device id
+  test?: boolean; // a test pass
 }
 export interface Usage { day: string /* UTC date */; req: number; pass: number; poll: number; scan: number; sync: number }
 export interface Stats {
@@ -237,6 +239,18 @@ export interface UploadLog {
   skipped: number; // already in Pravesh and unchanged
   invalid: number; // rows left out (no name)
   createdAt: number; by: string | null;
+}
+
+// Test passes: practice people for demos and volunteer training. They work like real attendees at the
+// scanner, the help desk and on the pass, but are left out of every count, email, export and import.
+// GET    /api/admin/test-people              -> { people: TestPerson[] }
+// POST   /api/admin/test-people              { name, regs } -> { person: TestPerson }
+// POST   /api/admin/test-people/reset        { id?: number } -> { reset }   one test pass, or all of them
+// DELETE /api/admin/test-people/:id          -> { ok }
+export interface TestPerson {
+  id: number; name: string; regs: number; passUrl: string;
+  checkins: CheckinTag[]; // what they are checked in for now
+  attempts: number; // turned-away scans recorded
 }
 
 // Email (mail merge)

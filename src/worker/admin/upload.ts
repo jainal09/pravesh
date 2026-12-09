@@ -74,7 +74,7 @@ upload.get('/upload/mapping', async (c) => {
 upload.get('/upload/people', async (c) => {
   const people = await c.env.DB.prepare(
     `SELECT id, email, name, COALESCE(phone, ''), COALESCE(institution, ''), reg_mask, COALESCE(raw_json, '{}')
-     FROM attendees ORDER BY id`,
+     FROM attendees WHERE is_test = 0 ORDER BY id`,
   ).raw<PersonRow>();
   c.header('cache-control', 'no-store');
   return c.json({ people });
@@ -172,7 +172,7 @@ upload.post('/upload/update', async (c) => {
          mail_round = attendees.mail_round + (attendees.email != u.e AND attendees.emailed_at IS NOT NULL)
        FROM (SELECT ${col(0)} AS id, ${col(1)} AS k, ${col(2)} AS e, ${col(3)} AS n, ${col(4)} AS p, ${col(5)} AS i,
                ${col(6)} AS m, ${col(7)} AS r FROM json_each(?1) j) AS u
-       WHERE attendees.id = u.id AND EXISTS (SELECT 1 FROM uploads WHERE id = ?3)`,
+       WHERE attendees.id = u.id AND attendees.is_test = 0 AND EXISTS (SELECT 1 FROM uploads WHERE id = ?3)`,
     ).bind(json, now, uploadId),
     db.prepare(
       `DELETE FROM eligibility WHERE day = 0 AND attendee_id IN ${ids}
@@ -188,22 +188,30 @@ upload.post('/upload/update', async (c) => {
   return c.json({ updated });
 });
 
+/** Recompute the cached registration counts the dashboard reads. Real people only, never test passes. */
+export function countStatements(db: D1Database): D1PreparedStatement[] {
+  const regJson = `json_object(${KINDS.map((k) => `'${k}', COALESCE(SUM((reg_mask & ${KIND_BIT[k]}) != 0), 0)`).join(', ')})`;
+  return [
+    db.prepare(`UPDATE meta SET value = (SELECT ${regJson} FROM attendees WHERE is_test = 0) WHERE key = 'reg_counts'`),
+    db.prepare(
+      `UPDATE meta SET value = COALESCE((SELECT json_group_object(kind, json(o)) FROM
+         (SELECT kind, json_group_object(day, n) AS o FROM
+           (SELECT e.kind, e.day, COUNT(*) AS n FROM eligibility e JOIN attendees a ON a.id = e.attendee_id
+            WHERE a.is_test = 0 GROUP BY e.kind, e.day) GROUP BY kind)), '{}')
+       WHERE key = 'elig_counts'`,
+    ),
+    db.prepare("UPDATE meta SET value = (SELECT COUNT(*) FROM attendees WHERE is_test = 0) WHERE key = 'attendees_total'"),
+    // A corrected email address clears "emailed", so count again.
+    db.prepare("UPDATE meta SET value = (SELECT COUNT(*) FROM attendees WHERE emailed_at IS NOT NULL AND is_test = 0) WHERE key = 'attendees_emailed'"),
+  ];
+}
+
 /** Recomputes the cached counts once the last chunk is in, and returns the log entry. */
 upload.post('/upload/finish', async (c) => {
   const uploadId = idParam(String((await readJson(c.req)).uploadId));
   const db = c.env.DB;
-  const regJson = `json_object(${KINDS.map((k) => `'${k}', COALESCE(SUM((reg_mask & ${KIND_BIT[k]}) != 0), 0)`).join(', ')})`;
   const res = await db.batch([
-    db.prepare(`UPDATE meta SET value = (SELECT ${regJson} FROM attendees) WHERE key = 'reg_counts'`),
-    db.prepare(
-      `UPDATE meta SET value = COALESCE((SELECT json_group_object(kind, json(o)) FROM
-         (SELECT kind, json_group_object(day, n) AS o FROM
-           (SELECT kind, day, COUNT(*) AS n FROM eligibility GROUP BY kind, day) GROUP BY kind)), '{}')
-       WHERE key = 'elig_counts'`,
-    ),
-    db.prepare("UPDATE meta SET value = (SELECT COUNT(*) FROM attendees) WHERE key = 'attendees_total'"),
-    // A corrected email address clears "emailed", so count again.
-    db.prepare("UPDATE meta SET value = (SELECT COUNT(*) FROM attendees WHERE emailed_at IS NOT NULL) WHERE key = 'attendees_emailed'"),
+    ...countStatements(db),
     // total = people in the file; skipped = those already here and unchanged.
     db.prepare(
       `UPDATE uploads SET new_rows = (SELECT COUNT(*) FROM attendees WHERE upload_id = ?1),

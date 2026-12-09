@@ -13,7 +13,7 @@ const data = new Hono<AppEnv>();
 data.get('/export/registrations.csv', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.token, a.emailed_at, a.first_checkin_at, a.created_at, u.filename
-     FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id ORDER BY a.name COLLATE NOCASE, a.id`,
+     FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id WHERE a.is_test = 0 ORDER BY a.name COLLATE NOCASE, a.id`,
   ).all<Record<string, unknown>>();
   const header = ['id', 'name', 'email', 'phone', 'institution', ...KINDS, 'pass_url', 'emailed_at', 'first_checkin_at', 'imported_at', 'upload_file'];
   const rows = results.map((r) => [
@@ -32,10 +32,10 @@ data.get('/export/checkins.csv', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT ${T('c')} AS at, d.date, p.label, p.kind, a.name, a.email, 'checkin' AS type, c.status AS result, c.source, c.device_id,
             ad.username, c.note, c.id
-     FROM checkins c ${joins('c')}
+     FROM checkins c ${joins('c')} WHERE a.is_test = 0
      UNION ALL
      SELECT s.at, d.date, p.label, p.kind, a.name, a.email, 'attempt', s.result, s.source, s.device_id, ad.username, NULL, s.id
-     FROM scans s ${joins('s')}
+     FROM scans s ${joins('s')} WHERE a.is_test = 0
      ORDER BY at`,
   ).all<Record<string, unknown>>();
   const header = ['time', 'day', 'window', 'kind', 'name', 'email', 'type', 'result', 'source', 'device', 'admin', 'note', 'id'];

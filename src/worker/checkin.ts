@@ -22,6 +22,9 @@ interface CheckpointRow {
   for_kind: string | null;
 }
 
+/** SQL: the attendee with id `param` is a real person, not a test pass. */
+export const REAL = (param: string) => `(SELECT is_test FROM attendees WHERE id = ${param}) = 0`;
+
 /** Statements that record a winning check-in and keep the counters in step. */
 export function okWrites(db: D1Database, p: {
   id: string; attendeeId: number; checkpointId: number; source: 'scan' | 'manual';
@@ -32,10 +35,11 @@ export function okWrites(db: D1Database, p: {
       `INSERT INTO checkins (id, attendee_id, checkpoint_id, source, device_id, admin_id, client_time, server_time, status, updated_at)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'ok', ?8)`,
     ).bind(p.id, p.attendeeId, p.checkpointId, p.source, p.deviceId, p.adminId, p.clientTime, p.now),
-    db.prepare('UPDATE checkpoints SET ok_count = ok_count + 1 WHERE id = ?1').bind(p.checkpointId),
+    // Test passes check in like anyone else but are left out of the counts.
+    db.prepare(`UPDATE checkpoints SET ok_count = ok_count + 1 WHERE id = ?1 AND ${REAL('?2')}`).bind(p.checkpointId, p.attendeeId),
     db.prepare(
       `UPDATE meta SET value = CAST(value AS INTEGER) + 1
-       WHERE key = 'people_checked_in' AND (SELECT first_checkin_at FROM attendees WHERE id = ?1) IS NULL`,
+       WHERE key = 'people_checked_in' AND (SELECT first_checkin_at FROM attendees WHERE id = ?1) IS NULL AND ${REAL('?1')}`,
     ).bind(p.attendeeId),
   ];
   // Same clock as T() in db.ts: server time for scans, the laptop's time for manual check-ins.

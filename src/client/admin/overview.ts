@@ -234,6 +234,7 @@ function recent(list: RecentCheckin[], now: number) {
                   'td',
                   { class: 'r-name' },
                   h('a', { class: 'person-link', href: `#/people/${r.attendeeId}` }, r.name),
+                  r.test ? [' ', h('span', { class: 'chip chip-sm', title: 'A test pass. Not counted.' }, 'Test')] : null,
                   h('div', { class: 'r-sub small muted' }, `${r.label}, ${via(r)}`),
                 ),
                 h('td', { class: 'num muted r-time', title: when(r.time, now) }, fmtTime(r.time)),

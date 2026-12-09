@@ -17,7 +17,8 @@ export async function readMeta(db: D1Database): Promise<Record<string, string>> 
   return Object.fromEntries(results.map((r) => [r.key, r.value]));
 }
 
-const recentCols = (c: string) => `${c}.id, ${c}.attendee_id, a.name, ${c}.checkpoint_id, p.kind, p.label, ${T(c)} AS t, ${c}.source, ${c}.device_id, ad.username`;
+const recentCols = (c: string) =>
+  `${c}.id, ${c}.attendee_id, a.name, a.is_test, ${c}.checkpoint_id, p.kind, p.label, ${T(c)} AS t, ${c}.source, ${c}.device_id, ad.username`;
 const recentJoins = 'JOIN attendees a ON a.id = c.attendee_id JOIN checkpoints p ON p.id = c.checkpoint_id LEFT JOIN admins ad ON ad.id = c.admin_id';
 
 /** Latest 20 winning check-ins overall. For ok rows updated_at equals server_time, so its index gives the order. */
@@ -35,6 +36,7 @@ const toRecent = (r: Record<string, unknown>): RecentCheckin => ({
   time: r.t as number,
   source: r.source === 'manual' ? 'manual' : 'scan',
   by: (r.username as string | null) ?? (r.device_id as string | null) ?? '',
+  test: r.is_test ? true : undefined,
 });
 
 export function kindCounts(json: string | undefined): Record<Kind, number> {

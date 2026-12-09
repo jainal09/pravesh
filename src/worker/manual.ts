@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from './env';
 import type { AttendeeRow, CheckinRow, EligRow, ManualPull, ManualSyncResponse } from '../shared/api';
 import { KIND_BIT, KINDS, isKind } from '../shared/core';
-import { okWrites } from './checkin';
+import { REAL, okWrites } from './checkin';
 import {
   CHECKPOINTS_SQL, DAYS_SQL, T, chunk, isUniqueError, placeholders, readJson, toCheckpoint, toDay, userBatch,
   type CheckpointDbRow,
@@ -198,8 +198,8 @@ manual.post('/sync', async (c) => {
         writes.push(
           db.prepare(
             `UPDATE checkpoints SET ok_count = ok_count - 1
-             WHERE id = ?2 AND EXISTS (SELECT 1 FROM checkins WHERE id = ?1 AND status = 'ok')`,
-          ).bind(cur.id, it.checkpointId),
+             WHERE id = ?2 AND EXISTS (SELECT 1 FROM checkins WHERE id = ?1 AND status = 'ok') AND ${REAL('?3')}`,
+          ).bind(cur.id, it.checkpointId, it.attendeeId),
           db.prepare(`UPDATE checkins SET status = 'duplicate_flagged', updated_at = ?2 WHERE id = ?1 AND status = 'ok'`).bind(cur.id, now),
         );
         ok();

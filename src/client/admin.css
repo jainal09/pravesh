@@ -214,6 +214,14 @@ tr.is-past .w-name { color: var(--ink-2); }
 .inline-form .field-btn { min-width: 0; }
 .inline-form .form-error, .inline-form .form-hint { flex-basis: 100%; margin: 0; }
 .day-notice { margin: 12px 16px 0; }
+
+/* ---------- Test passes ---------- */
+.field-label { display: block; font-size: var(--t-sm); font-weight: 600; margin-bottom: 6px; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 16px; min-height: 40px; align-items: center; }
+.tests .row-actions { white-space: normal; }
+.tests .row-actions .btn { margin: 2px 0; }
+.steps { margin: 0; padding-left: 1.4em; max-width: 72ch; }
+.steps li + li { margin-top: 6px; }
 .wedit { min-width: 980px; table-layout: fixed; }
 .wedit .c-kind { width: 130px; }
 .wedit .c-time { width: 96px; }

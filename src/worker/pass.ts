@@ -56,7 +56,7 @@ pass.get('/p/:token', async (c) => {
   const db = c.env.DB;
   const [att, meals] = await db.batch([
     db.prepare(
-      `SELECT id, name, institution, reg_mask, scan_v, last_scan, (SELECT value FROM meta WHERE key = 'event_name') AS event_name
+      `SELECT id, name, institution, reg_mask, is_test, scan_v, last_scan, (SELECT value FROM meta WHERE key = 'event_name') AS event_name
        FROM attendees WHERE token = ?1`,
     ).bind(token),
     db.prepare(
@@ -65,12 +65,13 @@ pass.get('/p/:token', async (c) => {
     ),
   ]);
   const row = att.results[0] as
-    | { id: number; name: string; institution: string | null; reg_mask: number; scan_v: number; last_scan: string | null; event_name: string | null }
+    | { id: number; name: string; institution: string | null; reg_mask: number; is_test: number; scan_v: number; last_scan: string | null; event_name: string | null }
     | undefined;
   if (!row) return new Response(NOT_FOUND_HTML, { status: 404, headers: passHeaders });
 
   const data: PassData = {
     token,
+    test: row.is_test ? true : undefined,
     id: row.id,
     name: row.name,
     institution: row.institution?.trim() || null,

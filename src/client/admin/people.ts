@@ -174,7 +174,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
 // ---------- Detail ----------
 
 /** "Day 1" followed by the events they checked in for that day, as tags in each event's colour. */
-function checkinTags(list: CheckinTag[]) {
+export function checkinTags(list: CheckinTag[]) {
   if (!list.length) return h('span', { class: 'muted' }, 'Not yet');
   const byDay = new Map<string, CheckinTag[]>();
   for (const c of list) byDay.set(c.day, [...(byDay.get(c.day) ?? []), c]);
@@ -409,7 +409,7 @@ function emailedFact(d: RegistrantDetail, reload: () => void) {
 
 // ---------- QR (help desk: someone lost the email) ----------
 
-async function qrSvg(text: string): Promise<Element> {
+export async function qrSvg(text: string): Promise<Element> {
   const { default: qrcode } = await import('qrcode-generator');
   const qr = qrcode(0, 'M');
   qr.addData(text);

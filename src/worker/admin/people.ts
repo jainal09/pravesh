@@ -6,6 +6,7 @@ import type { CheckinTag, DuplicateItem, HistoryItem, RegistrantDetail, Registra
 import { KIND_BIT, idFromCode, isKind } from '../../shared/core';
 import { T, idParam, parseJson, str } from '../db';
 import { passUrl } from '../pass';
+import { REAL } from '../checkin';
 import { HttpError, clampInt } from '../util';
 
 const PAGE_SIZE = 50;
@@ -74,7 +75,7 @@ people.get('/registrants', async (c) => {
     // Walks the name index for one page; the total comes from the counters.
     const [meta, res] = await db.batch([
       db.prepare("SELECT key, value FROM meta WHERE key IN ('attendees_total', 'reg_counts')"),
-      db.prepare(`SELECT ${cols} FROM attendees a ${byEvent ? 'WHERE ' + byEvent : ''} ${order(1)}`)
+      db.prepare(`SELECT ${cols} FROM attendees a WHERE a.is_test = 0 ${byEvent ? 'AND ' + byEvent : ''} ${order(1)}`)
         .bind(PAGE_SIZE, offset),
     ]);
     const m = Object.fromEntries((meta.results as { key: string; value: string }[]).map((r) => [r.key, r.value]));
@@ -86,7 +87,7 @@ people.get('/registrants', async (c) => {
     // A substring search reads the whole (small) table once; the window function gives the total in the same pass.
     // A registration code ("0123", "#123") also matches that person's id.
     const code = idFromCode(q) ?? 0;
-    const where = `WHERE (a.name LIKE ?1 ESCAPE '\\' OR a.email LIKE ?1 ESCAPE '\\' OR a.id = ${code}) ${byEvent ? 'AND ' + byEvent : ''}`;
+    const where = `WHERE a.is_test = 0 AND (a.name LIKE ?1 ESCAPE '\\' OR a.email LIKE ?1 ESCAPE '\\' OR a.id = ${code}) ${byEvent ? 'AND ' + byEvent : ''}`;
     const like = likePattern(q);
     rows = (await db.prepare(`SELECT ${cols}, COUNT(*) OVER () AS total FROM attendees a ${where} ${order(2)}`)
       .bind(like, PAGE_SIZE, offset).all()).results as Record<string, unknown>[];
@@ -213,10 +214,11 @@ people.post('/checkins/:id/undo', async (c) => {
   // Counters first, each guarded on the row still being the winner, then the status change.
   const stillOk = 'EXISTS (SELECT 1 FROM checkins WHERE id = ?1 AND status = \'ok\')';
   await db.batch([
-    db.prepare(`UPDATE checkpoints SET ok_count = MAX(ok_count - 1, 0) WHERE id = ?2 AND ${stillOk}`).bind(id, row.checkpoint_id),
+    db.prepare(`UPDATE checkpoints SET ok_count = MAX(ok_count - 1, 0) WHERE id = ?2 AND ${stillOk} AND ${REAL('?3')}`)
+      .bind(id, row.checkpoint_id, row.attendee_id),
     db.prepare(
       `UPDATE meta SET value = MAX(CAST(value AS INTEGER) - 1, 0)
-       WHERE key = 'people_checked_in' AND ${stillOk}
+       WHERE key = 'people_checked_in' AND ${stillOk} AND ${REAL('?2')}
          AND NOT EXISTS (SELECT 1 FROM checkins WHERE attendee_id = ?2 AND status = 'ok' AND id != ?1)`,
     ).bind(id, row.attendee_id),
     db.prepare(

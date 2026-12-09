@@ -27,7 +27,8 @@ function loadData(): PassData | null {
   try {
     if (d?.token) {
       const s: Saved = {
-        token: d.token, id: d.id, name: d.name, institution: d.institution ?? null, regs: d.regs, meals: d.meals, eventName: d.eventName, passUrl: d.passUrl,
+        token: d.token, test: d.test, id: d.id, name: d.name, institution: d.institution ?? null, regs: d.regs, meals: d.meals,
+        eventName: d.eventName, passUrl: d.passUrl,
       };
       localStorage.setItem(key, JSON.stringify(s));
     } else {
@@ -250,6 +251,7 @@ if (!data) {
 } else {
   document.title = `${data.name} · ${data.eventName}`;
   $('ev').textContent = data.eventName;
+  if (data.test) $('pk').textContent = 'Test pass';
   $('nm').textContent = data.name;
   if (data.institution) {
     $('co').textContent = data.institution;

@@ -12,6 +12,7 @@ import { email } from './admin/email';
 import { duplicates } from './admin/duplicates';
 import { accounts } from './admin/accounts';
 import { data } from './admin/data';
+import { testPasses } from './admin/testpasses';
 
 type Loader = () => Promise<View>;
 
@@ -23,6 +24,7 @@ const SECTIONS: { key: string; label: string; view: View | Loader; lazy?: boolea
   { key: 'import', label: 'Import', view: () => import('./admin/import').then((m) => m.importView), lazy: true },
   { key: 'email', label: 'Email', view: email },
   { key: 'duplicates', label: 'Duplicates', view: duplicates },
+  { key: 'test', label: 'Test passes', view: testPasses },
   { key: 'accounts', label: 'Accounts', view: accounts },
   { key: 'data', label: 'Data', view: data },
 ];
