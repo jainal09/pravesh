@@ -1,0 +1,42 @@
+src/worker/checkin.ts
+  s_c9f4a9039a87dd::t_dd5621aa16df03 25,85,128-129
+src/worker/db.ts
+  s_c9f4a9039a87dd::t_dd5621aa16df03 30,43,60
+src/shared/core.ts
+  s_c9f4a9039a87dd::t_dd5621aa16df03 83
+test/unit/manual-model.test.ts
+  s_c9f4a9039a87dd::t_a76746ad032658 18-20
+migrations/0009_window_tagline.sql
+  s_c9f4a9039a87dd::t_31c1fe1681b814 1-3
+src/client/pass.css
+  s_c9f4a9039a87dd::t_dd5621aa16df03 196
+src/client/admin/windows.ts
+  s_c9f4a9039a87dd::t_a76746ad032658 306,333,338-341,360-361,367,383,389,391,409,417,429,477,493
+src/shared/api.ts
+  s_c9f4a9039a87dd::t_dd5621aa16df03 32,167
+src/worker/admin/windows.ts
+  s_c9f4a9039a87dd::t_dd5621aa16df03 13,103,121-124,138-143,157,159-162
+  s_c9f4a9039a87dd::t_a76746ad032658 119-120
+src/client/pass.ts
+  s_c9f4a9039a87dd::t_dd5621aa16df03 113-114
+test/worker/quizday.test.ts
+  s_c9f4a9039a87dd::t_d45c6895724a7b 82-97
+src/client/admin.css
+  s_c9f4a9039a87dd::t_a76746ad032658 242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1371b23c8554e09f50eb46013197639332643c0f",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
