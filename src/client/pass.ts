@@ -95,8 +95,8 @@ function when(t: number) {
   return (date === todayIst() ? '' : fmtDay(date) + ' ') + fmtTime(t);
 }
 
-/** Fresh results get the big solid state; older ones a quiet "Last scan" line. */
-function showLast(l: LastScan | null | undefined, fresh: boolean) {
+/** A quiet "Last scan" line under the pass. A new result pops up over the pass instead (popResult). */
+function showLast(l: LastScan | null | undefined) {
   const st = $('st');
   if (!l) {
     st.className = 'st';
@@ -105,21 +105,27 @@ function showLast(l: LastScan | null | undefined, fresh: boolean) {
   }
   const tone: Tone = l.r === 'ok' ? 'ok' : l.r === 'no_window' ? 'warn' : 'err';
   const main = resultLine(l.r, l.k, l.l, { at: l.at, s: l.s, e: l.e, forKind: l.f, forVal: l.v });
-  const meta = (fresh ? 'Scanned at ' : 'Last scan at ') + when(l.t);
-  st.className = `st st-${tone}${fresh ? ' st-new' : ''}`;
+  const meta = 'Last scan at ' + when(l.t);
+  st.className = `st st-${tone}`;
   st.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[tone]}"/></svg>`;
   const box = document.createElement('div');
   box.appendChild(el('b', main));
-  // The counter's tag line, after a successful scan: "A refreshing break to rejuvenate your mind…"
-  if (l.r === 'ok' && l.q) box.appendChild(el('q', l.q));
   box.appendChild(el('span', meta));
   st.appendChild(box);
-  if (fresh) st.scrollIntoView?.({ block: 'nearest' });
 }
 
 const isFresh = (l: LastScan | null | undefined) => !!l && Date.now() - l.t < FRESH_MS;
 
 let popTimer = 0;
+// The last result already shown as a pop-up on this phone, so reopening the pass does not repeat it.
+const SEEN_KEY = 'pv_seen_' + location.pathname.split('/')[2];
+function seen(l: LastScan): boolean {
+  try {
+    return localStorage.getItem(SEEN_KEY) === String(l.t);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * A scan that arrives while the pass is open pops up over it: the result, the counter's tag line,
@@ -127,7 +133,12 @@ let popTimer = 0;
  */
 function popResult(l: LastScan) {
   const d = $('pop') as HTMLDialogElement;
-  if (typeof d.showModal !== 'function') return; // very old browsers: the box below still shows it
+  if (typeof d.showModal !== 'function') return; // very old browsers: the line below still shows it
+  try {
+    localStorage.setItem(SEEN_KEY, String(l.t));
+  } catch {
+    /* storage blocked */
+  }
   const tone: Tone = l.r === 'ok' ? 'ok' : l.r === 'no_window' ? 'warn' : 'err';
   d.className = `pop pop-${tone}`;
   d.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[tone]}"/></svg>`;
@@ -191,7 +202,7 @@ function startPolling(d: PassData) {
       if (s.v !== v) {
         v = s.v;
         if (s.last !== undefined) {
-          showLast(s.last, isFresh(s.last));
+          showLast(s.last);
           if (s.last && isFresh(s.last)) popResult(s.last);
           if (s.last) {
             afterResult = true;
@@ -320,7 +331,9 @@ if (!data) {
   fitQr(svgEl, size);
   addEventListener('resize', () => fitQr(svgEl, size));
 
-  showLast(data.last, isFresh(data.last));
+  showLast(data.last);
+  // Opened soon after a scan that has not popped up on this phone yet: show it now, once.
+  if (data.last && isFresh(data.last) && !seen(data.last)) popResult(data.last);
   // Tapping outside the pop-up card closes it.
   $('pop').addEventListener('click', (e) => {
     const d = e.currentTarget as HTMLDialogElement;

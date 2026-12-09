@@ -193,20 +193,11 @@ h1 { margin: 0; font-size: clamp(32px, 11vw, 44px); line-height: 1.05; overflow-
 .st svg { width: 26px; height: 26px; flex: none; }
 .st b { display: block; font-size: 16px; line-height: 1.3; }
 .st span { display: block; font-size: 13px; opacity: 0.85; }
-.st q { display: block; margin: 6px 0 4px; font-size: 15px; line-height: 1.4; font-style: italic; }
 
 .st-ok { color: var(--ok-ink); background: var(--ok-tint); border-color: var(--ok); }
 .st-err { color: var(--err-ink); background: var(--err-tint); border-color: var(--err); }
 .st-warn { color: var(--warn-ink); background: var(--warn-tint); border-color: var(--warn); }
 
-/* A result that just arrived: solid, large, readable at arm's length. */
-.st-new { color: #fff; padding: 16px; animation: in 0.2s ease-out; }
-.st-new.st-ok { background: var(--ok); }
-.st-new.st-err { background: var(--err); }
-.st-new.st-warn { background: var(--warn); }
-.st-new svg { width: 36px; height: 36px; }
-.st-new b { font: 700 22px / 1.2 var(--sign); }
-.st-new span { font-size: 14px; opacity: 0.92; }
 @keyframes in { from { opacity: 0.3; } to { opacity: 1; } }
 
 .rf {
@@ -226,9 +217,6 @@ h1 { margin: 0; font-size: clamp(32px, 11vw, 44px); line-height: 1.05; overflow-
 
 .foot { margin: 14px 4px 0; font-size: 14px; color: var(--ink-2); }
 
-@media (prefers-reduced-motion: reduce) {
-  .st-new { animation: none; }
-}
 
 /* A scan that just arrived, popped up over the pass. */
 .pop { width: min(90vw, 400px); max-width: none; margin: auto; padding: 24px 22px 18px; border: 0; border-radius: 12px; color: #fff; background: var(--ok); }
@@ -248,3 +236,4 @@ h1 { margin: 0; font-size: clamp(32px, 11vw, 44px); line-height: 1.05; overflow-
 /* Test passes: a yellow pill with a flask in the bar, instead of "Entry pass". */
 .pbar .test-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 11px 3px 8px; border-radius: 999px; background: #ffcf33; color: #000; font-size: 14px; font-weight: 700; }
 .test-pill svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { .pop[open] { animation: none; } }
