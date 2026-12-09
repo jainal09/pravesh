@@ -1,0 +1,29 @@
+src/shared/api.ts
+  s_c9f4a9039a87dd::t_bc3bdd7512155c 160-163
+  s_c9f4a9039a87dd::t_1093e349698875 165,172-177
+src/client/admin/people.ts
+  s_c9f4a9039a87dd::t_229d1a60b383a6 4-6,32-41,45-48,72,75-76,83-106,110-128,134-136,162-163,172,187-191,206-210,306-309,315
+test/worker/filters.test.ts
+  s_c9f4a9039a87dd::t_a37b6b66e24e39 1-75
+src/worker/admin/people.ts
+  s_c9f4a9039a87dd::t_bc3bdd7512155c 5-7,15,33,65-72,77-78,81,85-89,93,106,108-127,130,152-186
+  s_c9f4a9039a87dd::t_f0e3e570ccc5f3 187-188
+src/client/admin.css
+  s_c9f4a9039a87dd::t_229d1a60b383a6 177-183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3800198a48621d0a505d99ff00a97fed92e32b81",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
