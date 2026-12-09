@@ -1,0 +1,22 @@
+src/client/admin.css
+  s_c9f4a9039a87dd::t_83b153d6b2f322 242
+src/client/admin/windows.ts
+  s_c9f4a9039a87dd::t_83b153d6b2f322 439-440
+  s_c9f4a9039a87dd::t_9b4ff705665234 306,333-354,360,429,441-444
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "90e2e767f91fa06dcb154ee891237cfeebc76cc8",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
