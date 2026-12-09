@@ -1,7 +1,9 @@
 // Registrants: paginated list with search and event filter, and the per-person detail view.
 
 import { KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, regCode, toast, utcToIst, type Kind } from '../lib';
-import type { CheckinTag, Checkpoint, CheckpointsResponse, Day, HistoryItem, RegistrantDetail, RegistrantPage } from '../../shared/api';
+import type {
+  CheckinTag, Checkpoint, CheckpointsResponse, Day, HistoryItem, RegistrantDetail, RegistrantFacets, RegistrantPage, RegistrantStatus,
+} from '../../shared/api';
 import {
   checkpoints,
   confirmDialog,
@@ -27,9 +29,23 @@ export const people: View = (root, ctx) => (ctx.id ? detail(root, ctx.id) : list
 
 // ---------- List ----------
 
+/** The registrants list of one college. */
+export const collegeHash = (college: string) => `#/people?${new URLSearchParams({ college })}`;
+
+const STATUS: Record<RegistrantStatus, string> = {
+  in: 'Checked in',
+  out: 'Not checked in yet',
+  no_email: 'No usable email',
+  not_emailed: 'Pass not emailed yet',
+};
+
 function list(root: HTMLElement, params: URLSearchParams) {
   let q = params.get('q') ?? '';
   let event = params.get('event') ?? '';
+  let college = params.get('college') ?? '';
+  let status = params.get('status') ?? '';
+  // Sheet columns: f.Batch=IV BPT
+  const sheet = new Map([...params].filter(([k, v]) => k.startsWith('f.') && v).map(([k, v]) => [k.slice(2), v]));
   let page = Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1);
   let req = 0;
   let debounce = 0;
@@ -53,23 +69,71 @@ function list(root: HTMLElement, params: URLSearchParams) {
     'select',
     {
       'aria-label': 'Event',
+      class: event ? 'is-set' : '',
       onchange: () => {
         event = filter.value;
+        filter.classList.toggle('is-set', !!event);
+        clear.classList.toggle('hidden', !anyFilter());
         page = 1;
         void load();
       },
     },
     kindOptions(event, 'All events'),
   );
+  const changed = () => {
+    page = 1;
+    void load();
+  };
+  /** A filter select: "All …" first, then each value with how many people have it. */
+  const pick = (label: string, all: string, current: string, values: { value: string; n?: number; text?: string }[], set: (v: string) => void) => {
+    const sel = h(
+      'select',
+      { 'aria-label': label, title: label, class: current ? 'is-set' : '' },
+      h('option', { value: '' }, all),
+      values.map((v) => h('option', { value: v.value, selected: v.value === current }, `${v.text ?? v.value}${v.n !== undefined ? ` (${nf(v.n)})` : ''}`)),
+    );
+    sel.onchange = () => {
+      sel.classList.toggle('is-set', !!sel.value);
+      set(sel.value);
+      changed();
+      clear.classList.toggle('hidden', !anyFilter());
+    };
+    return sel;
+  };
+  const statusSel = pick('Status', 'Any status', status, (Object.keys(STATUS) as RegistrantStatus[]).map((k) => ({ value: k, text: STATUS[k] })), (v) => (status = v));
+  const facetBox = h('span', { class: 'toolbar-facets' });
+  const anyFilter = () => !!(q || event || college || status || sheet.size);
+  const clear = h('a', { href: '#/people', class: `small${anyFilter() ? '' : ' hidden'}` }, 'Clear filters');
   const count = h('span', { class: 'muted small', 'aria-live': 'polite' });
   const box = h('div', { class: 'panel' }, loading());
   const pager = h('div', { class: 'pager' });
-  mount(root, pageHead('Registrants', count), h('div', { class: 'toolbar' }, h('div', { class: 'toolbar-search' }, search), filter), box, pager);
+  mount(
+    root,
+    pageHead('Registrants', count),
+    h('div', { class: 'toolbar' }, h('div', { class: 'toolbar-search' }, search), filter, facetBox, statusSel, clear),
+    box,
+    pager,
+  );
+
+  // Colleges and the sheet's category columns (Registration Type, Quiz Category, Batch), from the data.
+  void api<RegistrantFacets>('/api/admin/registrants/facets')
+    .then((f) => {
+      const cats = f.categories.map((c) =>
+        pick(c.column, `Any ${c.column.toLowerCase()}`, sheet.get(c.column) ?? '', c.values, (v) => (v ? sheet.set(c.column, v) : sheet.delete(c.column))),
+      );
+      // A college from a link that the list no longer has still shows as chosen.
+      const colleges = college && !f.colleges.some((x) => x.value === college) ? [...f.colleges, { value: college, n: 0 }] : f.colleges;
+      mount(facetBox, f.colleges.length ? pick('College', 'All colleges', college, colleges, (v) => (college = v)) : null, cats);
+    })
+    .catch(() => {});
 
   function query(withPage: boolean) {
     const qs = new URLSearchParams();
     if (q) qs.set('q', q);
     if (event) qs.set('event', event);
+    if (college) qs.set('college', college);
+    if (status) qs.set('status', status);
+    for (const [k, v] of sheet) qs.set(`f.${k}`, v);
     if (withPage || page > 1) qs.set('page', String(page));
     return qs.toString();
   }
@@ -95,7 +159,8 @@ function list(root: HTMLElement, params: URLSearchParams) {
   }
 
   function render(r: RegistrantPage) {
-    const filtered = q || event;
+    const filtered = anyFilter();
+    clear.classList.toggle('hidden', !filtered);
     count.textContent = filtered ? `${nf(r.total)} found` : `${nf(r.total)} registered`;
     if (!r.rows.length) {
       mount(
@@ -104,7 +169,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
           'p',
           { class: 'panel-body muted' },
           filtered
-            ? `Nobody matches${q ? ` “${q}”` : ''}${event ? ` for ${KIND_LABEL[event as Kind] ?? event}` : ''}.`
+            ? `Nobody matches${q ? ` “${q}”` : ''}${event ? ` for ${KIND_LABEL[event as Kind] ?? event}` : ''}${college || status || sheet.size ? ' with these filters' : ''}.`
             : ['No registrations yet. ', h('a', { href: '#/import' }, 'Import the Excel export'), '.'],
         ),
       );
@@ -119,7 +184,11 @@ function list(root: HTMLElement, params: URLSearchParams) {
         h(
           'table',
           { class: 'people stack-sm' },
-          h('thead', null, h('tr', null, h('th', null, 'Name'), h('th', null, 'Email'), h('th', null, 'Registered for'), h('th', null, 'Emailed'), h('th', null, 'Checked in'))),
+          h(
+            'thead',
+            null,
+            h('tr', null, h('th', null, 'Name'), h('th', null, 'Email'), h('th', null, 'College'), h('th', null, 'Registered for'), h('th', null, 'Emailed'), h('th', null, 'Checked in')),
+          ),
           h(
             'tbody',
             null,
@@ -134,6 +203,11 @@ function list(root: HTMLElement, params: URLSearchParams) {
                 },
                 h('td', { class: 'p-name' }, h('a', { href: `#/people/${p.id}` }, p.name)),
                 h('td', { class: 'p-email' }, p.email || h('span', { class: 'warn-text' }, 'No email')),
+                h(
+                  'td',
+                  { class: 'p-college' },
+                  p.institution ? h('a', { href: collegeHash(p.institution), title: `Everyone from ${p.institution}` }, p.institution) : h('span', { class: 'muted' }, '–'),
+                ),
                 h('td', null, kindChips(p.regs)),
                 h(
                   'td',
@@ -229,13 +303,16 @@ function detail(root: HTMLElement, id: string) {
 
   function render(d: RegistrantDetail, cps: CheckpointsResponse | null) {
     const days = new Map<string, Day>((cps?.days ?? []).map((x) => [x.date, x]));
-    const sub = [d.email, d.phone, d.institution].filter(Boolean).join(' · ');
+    const sub = [d.email, d.phone].filter(Boolean).join(' · ');
+    const collegeLink = d.institution
+      ? h('a', { href: collegeHash(d.institution), title: `Everyone from ${d.institution}` }, d.institution)
+      : null;
     const okCount = d.history.filter((x) => x.result === 'ok').length;
     return [
       h(
         'div',
         { class: 'person-head' },
-        h('div', null, h('h1', null, d.name), h('p', { class: 'muted' }, sub)),
+        h('div', null, h('h1', null, d.name), h('p', { class: 'muted' }, sub, sub && collegeLink ? ' · ' : '', collegeLink)),
         h(
           'div',
           { class: 'page-tools' },

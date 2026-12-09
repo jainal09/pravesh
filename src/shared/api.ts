@@ -157,16 +157,24 @@ export interface CheckpointInput {
 }
 
 // Registrants
-// GET /api/admin/registrants?q=&event=<kind>&page=<1..> -> RegistrantPage   (50 per page, sorted by name)
-//     q matches name or email, or a registration code ("0123", "#123")
+// GET /api/admin/registrants?q=&event=<kind>&college=&status=<RegistrantStatus>&f.<column>=<value>&page=<1..>
+//     -> RegistrantPage   (50 per page, sorted by name). All filters combine.
+//     q matches name or email, or a registration code ("0123", "#123"). f.<column> matches a sheet column exactly.
+// GET /api/admin/registrants/facets -> RegistrantFacets
 export interface RegistrantSummary {
-  id: number; name: string; email: string; regs: number;
+  id: number; name: string; email: string; institution: string | null; regs: number;
   checkedIn: boolean; emailed: boolean;
   checkins: CheckinTag[]; // what they checked in for, by day then time
 }
 /** One check-in in the registrants list: "Lunch on Day 1 at 12:41". */
 export interface CheckinTag { day: string /* day label, or the date */; kind: Kind; label: string; at: number }
 export interface RegistrantPage { page: number; pageSize: number; total: number; rows: RegistrantSummary[] }
+/** Ways to narrow the registrants list, from the data itself: colleges, and sheet columns with a few values. */
+export interface RegistrantFacets {
+  colleges: { value: string; n: number }[];
+  categories: { column: string; values: { value: string; n: number }[] }[]; // e.g. Batch, Quiz Category
+}
+export type RegistrantStatus = 'in' | 'out' | 'no_email' | 'not_emailed';
 
 // GET /api/admin/registrants/:id -> RegistrantDetail
 export interface HistoryItem {

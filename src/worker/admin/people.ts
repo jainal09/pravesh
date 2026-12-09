@@ -2,7 +2,9 @@
 
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import type { CheckinTag, DuplicateItem, HistoryItem, RegistrantDetail, RegistrantPage, RegistrantSummary } from '../../shared/api';
+import type {
+  CheckinTag, ColumnMapping, DuplicateItem, HistoryItem, RegistrantDetail, RegistrantFacets, RegistrantPage, RegistrantStatus, RegistrantSummary,
+} from '../../shared/api';
 import { KIND_BIT, idFromCode, isKind } from '../../shared/core';
 import { T, idParam, parseJson, str } from '../db';
 import { passUrl } from '../pass';
@@ -10,6 +12,7 @@ import { REAL } from '../checkin';
 import { HttpError, clampInt } from '../util';
 
 const PAGE_SIZE = 50;
+const MAX_VALUES = 40; // a sheet column with more different values is not a category
 const CHECKIN_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const enc = new TextEncoder();
 
@@ -27,6 +30,7 @@ const toSummary = (r: Record<string, unknown>, checkins: CheckinTag[] = []): Reg
   id: r.id as number,
   name: r.name as string,
   email: r.email as string,
+  institution: (r.institution as string | null) ?? null,
   regs: r.reg_mask as number,
   checkedIn: r.first_checkin_at !== null,
   emailed: r.emailed_at !== null,
@@ -58,20 +62,35 @@ async function checkinsFor(db: D1Database, rows: Record<string, unknown>[]): Pro
 
 const people = new Hono<AppEnv>();
 
+const STATUS_SQL: Record<RegistrantStatus, string> = {
+  in: 'a.first_checkin_at IS NOT NULL',
+  out: 'a.first_checkin_at IS NULL',
+  no_email: "a.email = ''",
+  not_emailed: "a.emailed_at IS NULL AND a.email != ''",
+};
+const MAX_FILTERS = 6;
+
 people.get('/registrants', async (c) => {
   const db = c.env.DB;
   const q = (c.req.query('q') ?? '').trim().replace(/\s+/g, ' ');
   const event = c.req.query('event');
+  const college = (c.req.query('college') ?? '').trim().slice(0, 200);
+  const status = c.req.query('status') ?? '';
   const page = clampInt(c.req.query('page'), 1, 100_000, 1);
   const offset = (page - 1) * PAGE_SIZE;
-  const cols = 'a.id, a.name, a.email, a.reg_mask, a.first_checkin_at, a.emailed_at';
+  const cols = 'a.id, a.name, a.email, a.institution, a.reg_mask, a.first_checkin_at, a.emailed_at';
   // Page clause; `n` is the number of the LIMIT parameter.
   const order = (n: number) => `ORDER BY a.name COLLATE NOCASE, a.id LIMIT ?${n} OFFSET ?${n + 1}`;
   const byEvent = isKind(event) ? `(a.reg_mask & ${KIND_BIT[event]}) != 0` : '';
+  // Sheet columns: f.Batch=IV BPT
+  const sheetFilters = [...new URL(c.req.url).searchParams]
+    .filter(([k, v]) => k.startsWith('f.') && k.length > 2 && v !== '')
+    .slice(0, MAX_FILTERS)
+    .map(([k, v]) => [k.slice(2, 202), v.slice(0, 500)] as const);
 
   let rows: Record<string, unknown>[];
   let total: number;
-  if (!q) {
+  if (!q && !college && !(status in STATUS_SQL) && !sheetFilters.length) {
     // Walks the name index for one page; the total comes from the counters.
     const [meta, res] = await db.batch([
       db.prepare("SELECT key, value FROM meta WHERE key IN ('attendees_total', 'reg_counts')"),
@@ -84,16 +103,31 @@ people.get('/registrants', async (c) => {
       ? Number(parseJson<Record<string, number>>(m.reg_counts, {})[event]) || 0
       : Number(m.attendees_total) || 0;
   } else {
-    // A substring search reads the whole (small) table once; the window function gives the total in the same pass.
+    // A search or filter reads the whole (small) table once; the window function gives the total in the same pass.
     // A registration code ("0123", "#123") also matches that person's id.
-    const code = idFromCode(q) ?? 0;
-    const where = `WHERE a.is_test = 0 AND (a.name LIKE ?1 ESCAPE '\\' OR a.email LIKE ?1 ESCAPE '\\' OR a.id = ${code}) ${byEvent ? 'AND ' + byEvent : ''}`;
-    const like = likePattern(q);
-    rows = (await db.prepare(`SELECT ${cols}, COUNT(*) OVER () AS total FROM attendees a ${where} ${order(2)}`)
-      .bind(like, PAGE_SIZE, offset).all()).results as Record<string, unknown>[];
+    const where = ['a.is_test = 0'];
+    const params: unknown[] = [];
+    const param = (v: unknown) => {
+      params.push(v);
+      return `?${params.length}`;
+    };
+    if (q) {
+      const like = param(likePattern(q));
+      where.push(`(a.name LIKE ${like} ESCAPE '\\' OR a.email LIKE ${like} ESCAPE '\\' OR a.id = ${idFromCode(q) ?? 0})`);
+    }
+    if (byEvent) where.push(byEvent);
+    if (college) where.push(`a.institution = ${param(college)}`);
+    if (status in STATUS_SQL) where.push(STATUS_SQL[status as RegistrantStatus]);
+    for (const [col, val] of sheetFilters) {
+      where.push(`EXISTS (SELECT 1 FROM json_each(a.raw_json) j WHERE j.key = ${param(col)} AND j.value = ${param(val)})`);
+    }
+    const cond = `WHERE ${where.join(' AND ')}`;
+    const n = params.length;
+    rows = (await db.prepare(`SELECT ${cols}, COUNT(*) OVER () AS total FROM attendees a ${cond} ${order(n + 1)}`)
+      .bind(...params, PAGE_SIZE, offset).all()).results as Record<string, unknown>[];
     if (rows.length) total = rows[0].total as number;
     else if (page === 1) total = 0;
-    else total = (await db.prepare(`SELECT COUNT(*) AS n FROM attendees a ${where}`).bind(like).first<{ n: number }>())?.n ?? 0;
+    else total = (await db.prepare(`SELECT COUNT(*) AS n FROM attendees a ${cond}`).bind(...params).first<{ n: number }>())?.n ?? 0;
   }
   const checkins = await checkinsFor(db, rows);
   c.header('cache-control', 'no-store');
@@ -113,6 +147,43 @@ people.post('/registrants/:id/resend', async (c) => {
   ]);
   if (!upd.meta.changes) throw new HttpError(404, 'Registrant not found.');
   return c.json({ ok: true });
+});
+
+/**
+ * What the list can be narrowed by: the colleges, and the sheet's columns with a few repeating values
+ * (Registration Type, Quiz Category, Batch). Name, email, phone and college columns are left out.
+ */
+people.get('/registrants/facets', async (c) => {
+  const db = c.env.DB;
+  const [colleges, values, sample, map] = await db.batch([
+    db.prepare(
+      `SELECT institution AS value, COUNT(*) AS n FROM attendees
+       WHERE is_test = 0 AND institution IS NOT NULL AND institution != '' GROUP BY institution ORDER BY institution COLLATE NOCASE`,
+    ),
+    db.prepare(
+      `WITH v AS (SELECT j.key AS k, j.value AS v, COUNT(*) AS n FROM attendees a, json_each(a.raw_json) j
+                  WHERE a.is_test = 0 AND j.type = 'text' AND j.value != '' GROUP BY j.key, j.value),
+            keep AS (SELECT k FROM v GROUP BY k HAVING COUNT(*) BETWEEN 2 AND ${MAX_VALUES} AND MAX(n) > 1)
+       SELECT v.k, v.v, v.n FROM v JOIN keep USING (k) ORDER BY v.k, v.v COLLATE NOCASE`,
+    ),
+    db.prepare('SELECT raw_json FROM attendees WHERE is_test = 0 ORDER BY id LIMIT 1'),
+    db.prepare('SELECT mapping_json FROM column_mappings WHERE id = 1'),
+  ]);
+  const mapping = parseJson<ColumnMapping | null>((map.results[0] as { mapping_json?: string } | undefined)?.mapping_json, null);
+  const skip = new Set((['name', 'email', 'phone', 'institution'] as const).map((k) => mapping?.fields?.[k]?.column).filter(Boolean));
+  const byCol = new Map<string, { value: string; n: number }[]>();
+  for (const r of values.results as { k: string; v: string; n: number }[]) {
+    if (skip.has(r.k)) continue;
+    byCol.set(r.k, [...(byCol.get(r.k) ?? []), { value: r.v, n: r.n }]);
+  }
+  // In the sheet's column order.
+  const order = Object.keys(parseJson<Record<string, unknown>>((sample.results[0] as { raw_json?: string } | undefined)?.raw_json, {}));
+  const rank = (k: string) => (order.indexOf(k) + 1 || 1e6);
+  c.header('cache-control', 'no-store');
+  return c.json<RegistrantFacets>({
+    colleges: colleges.results as RegistrantFacets['colleges'],
+    categories: [...byCol].sort((x, y) => rank(x[0]) - rank(y[0])).map(([column, vals]) => ({ column, values: vals })),
+  });
 });
 
 people.get('/registrants/:id', async (c) => {
