@@ -114,7 +114,7 @@ describe('two offline laptops (acceptance 7)', () => {
     const r = await laptopA.post<ScanResponse>('/api/scan', {
       scanId: uid('s'), token: await tokenOf('person1@example.com'), checkpointId: lunch.id, deviceId: 'phone', clientTime: Date.now(),
     });
-    expect(r).toMatchObject({ result: 'duplicate', at: T0, by: 'deskB (help desk)' });
+    expect(r).toMatchObject({ result: 'duplicate', at: T0, by: 'deskB (manual check-in)' });
   });
 
   it('lets an earlier manual check-in take over from a scanner check-in', async () => {

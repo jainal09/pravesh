@@ -231,7 +231,7 @@ function windowsTable(s: Stats, days: Map<number, Day>) {
   );
 }
 
-const via = (r: RecentCheckin) => `${r.source === 'manual' ? 'help desk' : 'scanner'} ${r.by}`;
+const via = (r: RecentCheckin) => `${r.source === 'manual' ? 'manual check-in' : 'scanner'} ${r.by}`;
 
 function recent(list: RecentCheckin[], now: number) {
   return h(
@@ -285,7 +285,7 @@ function usage(u: Usage) {
           ['Pass pages', u.pass],
           ['Pass polls', u.poll],
           ['Scans', u.scan],
-          ['Help desk syncs', u.sync],
+          ['Manual check-in syncs', u.sync],
         ].map(([k, v]) => h('div', null, h('dt', null, k as string), h('dd', { class: 'num' }, nf(v as number)))),
       ),
       h('p', { class: 'small muted' }, 'The free plan allows this many every day; the count starts again at 05:30 IST. Page files like the logo do not count. Approximate.'),

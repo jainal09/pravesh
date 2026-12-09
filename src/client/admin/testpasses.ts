@@ -193,7 +193,7 @@ function howTo() {
       h('li', null, 'On a second phone, open the Scanner and pick a counter. Scan the pass: the screen turns green and the pass updates by itself.'),
       h('li', null, 'Scan it again at the same counter: red, already checked in, with the time.'),
       h('li', null, `Scan “Only Conference” at a quiz-day meal (${meal}): red, the meal is for quiz participants.`),
-      h('li', null, 'On a laptop, open Check in by name and search “Test”. It works with the network off too.'),
+      h('li', null, 'On a laptop, open Manual check-in and search “Test”. It works with the network off too.'),
       h('li', null, 'Watch Overview: the check-ins appear under Just checked in, marked Test, and the numbers do not change.'),
       h('li', null, 'Press Reset when you are done.'),
     ),

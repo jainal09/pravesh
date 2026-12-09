@@ -622,7 +622,7 @@ function onChange(data: boolean) {
 }
 
 function fatal(msg: string) {
-  mount(main, h('div', { class: 'boot' }, h('h1', null, 'Check in by name cannot start'), h('p', { class: 'muted' }, msg)));
+  mount(main, h('div', { class: 'boot' }, h('h1', null, 'Manual check-in cannot start'), h('p', { class: 'muted' }, msg)));
 }
 
 async function boot() {

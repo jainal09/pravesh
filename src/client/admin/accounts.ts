@@ -5,7 +5,7 @@ import type { Account, Role } from '../../shared/api';
 import { app, confirmDialog, failed, loading, openDialog, pageHead, run, secretBox, stamp, status, type View } from './ui';
 
 const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', volunteer: 'Volunteer' };
-const ROLE_HELP = 'Volunteers can use the Scanner and Check in by name only. Admins can do everything.';
+const ROLE_HELP = 'Volunteers can use the Scanner and Manual check-in only. Admins can do everything.';
 
 export const accounts: View = (root) => {
   const list = h('div', null, loading());

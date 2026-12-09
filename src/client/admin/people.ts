@@ -296,7 +296,7 @@ export function checkinTags(list: CheckinTag[]) {
   );
 }
 
-const SOURCE = { scan: 'Scanner', manual: 'Help desk' } as const;
+const SOURCE = { scan: 'Scanner', manual: 'Manual check-in' } as const;
 
 function resultChip(r: HistoryItem['result']) {
   switch (r) {
