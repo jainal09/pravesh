@@ -14,7 +14,7 @@ const esc = (s: string) =>
 /** Keep the wording in step with DEFAULT_BODY in mailer/Code.gs. */
 export function renderPassEmail(p: { name: string; eventName: string; passUrl: string; code?: string }): PassEmail {
   const event = p.eventName || 'the event';
-  const subject = `Your entry pass for ${event}`;
+  const subject = `Your entry pass for ${event}: ${p.name}`;
   const codeLine = p.code ? ` If the QR code does not scan, tell the volunteer your registration code: ${p.code}.` : '';
   const text = [
     `Dear ${p.name},`,

@@ -24,6 +24,8 @@ export interface Person {
   mask: number; // day-independent eligibility (KIND_BIT)
   key: string; // folded name, for ranking and sorting
   hay: string; // folded search text
+  cancelled?: boolean; // registration cancelled: refused everywhere
+  cats?: Record<string, string>; // sheet values that windows ask for ({ "Quiz Category": "Junior Quiz" })
 }
 
 export interface Meta {
@@ -62,7 +64,7 @@ export const eligKey = (a: number, bit: number, day: number) => `${a}:${bit}:${d
 const pairKey = (a: number, c: number) => `${a}:${c}`;
 
 export function toPerson(r: AttendeeRow): Person {
-  const [id, name, email, phone, inst, mask] = r;
+  const [id, name, email, phone, inst, mask, cancelled, cats] = r;
   const ph = phone ?? '';
   // "#7" and "#0007" (the registration code on the pass) both find this person.
   const parts = [name, email, ph, ph.replace(/\D/g, ''), inst, '#' + id, '#' + regCode(id)];
@@ -75,6 +77,8 @@ export function toPerson(r: AttendeeRow): Person {
     mask: mask | 0,
     key: fold(name ?? ''),
     hay: parts.map((p) => fold(String(p ?? ''))).join(SEP),
+    ...(cancelled ? { cancelled: true } : {}),
+    ...(cats && Object.keys(cats).length ? { cats } : {}),
   };
 }
 
@@ -140,7 +144,7 @@ function rank(p: Person, f: string, terms: string[], idq: number): number {
 
 // ---------- Local checks ----------
 
-export type LocalResult = 'ok' | 'duplicate' | 'not_eligible' | 'no_window';
+export type LocalResult = 'ok' | 'duplicate' | 'not_eligible' | 'no_window' | 'cancelled';
 
 export function okIndex(st: State): Map<string, Rec> {
   if (st.ok) return st.ok;
@@ -155,23 +159,28 @@ export function okIndex(st: State): Map<string, Rec> {
 }
 
 export function isEligible(st: State, p: Person, cp: Checkpoint): boolean {
+  if (p.cancelled) return false;
   if (cp.everyone) return true;
   const bit = KIND_BIT[cp.forKind ?? cp.kind];
-  return (p.mask & bit) !== 0 || st.eligDay.has(eligKey(p.id, bit, cp.dayId)) || st.eligDay.has(eligKey(p.id, bit, 0));
+  const registered = (p.mask & bit) !== 0 || st.eligDay.has(eligKey(p.id, bit, cp.dayId)) || st.eligDay.has(eligKey(p.id, bit, 0));
+  // A window for one sheet value (Quiz Category = Junior Quiz).
+  return registered && (!cp.forCol || p.cats?.[cp.forCol] === cp.forVal);
 }
 
 /** Same order as the server: window, then eligibility, then duplicate. */
 export function evaluate(st: State, p: Person, cp: Checkpoint, now: number): { result: LocalResult; prev?: Rec } {
+  if (p.cancelled) return { result: 'cancelled' };
   if (now < cp.start || now >= cp.end) return { result: 'no_window' };
   if (!isEligible(st, p, cp)) return { result: 'not_eligible' };
   const prev = okIndex(st).get(pairKey(p.id, cp.id));
   return prev ? { result: 'duplicate', prev } : { result: 'ok' };
 }
 
-export type PersonStatus = { k: 'in'; at: number } | { k: 'no' } | { k: 'yes' };
+export type PersonStatus = { k: 'in'; at: number } | { k: 'no' } | { k: 'yes' } | { k: 'cancelled' };
 
 /** What the search list shows for a person at the selected checkpoint. */
 export function statusFor(st: State, p: Person, cp: Checkpoint): PersonStatus {
+  if (p.cancelled) return { k: 'cancelled' };
   const prev = okIndex(st).get(pairKey(p.id, cp.id));
   if (prev) return { k: 'in', at: prev.t };
   return isEligible(st, p, cp) ? { k: 'yes' } : { k: 'no' };
@@ -181,8 +190,7 @@ export function countFor(st: State, cp: Checkpoint): { ok: number; eligible: num
   let ok = 0;
   for (const r of okIndex(st).values()) if (r.c === cp.id) ok++;
   let eligible = 0;
-  if (cp.everyone) eligible = st.list.length;
-  else for (const p of st.list) if (isEligible(st, p, cp)) eligible++;
+  for (const p of st.list) if (isEligible(st, p, cp)) eligible++;
   return { ok, eligible };
 }
 

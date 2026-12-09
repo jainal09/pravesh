@@ -193,21 +193,34 @@ upload.post('/upload/update', async (c) => {
   return c.json({ updated });
 });
 
-/** Recompute the cached registration counts the dashboard reads. Real people only, never test passes. */
+/** SQL: someone the counts include: not a test pass, not cancelled. `a` is the attendees alias. */
+export const COUNTED = (a = 'a') => `${a}.is_test = 0 AND ${a}.cancelled_at IS NULL`;
+
+const BIT_OF = (col: string) => `(CASE ${col} ${KINDS.map((k) => `WHEN '${k}' THEN ${KIND_BIT[k]}`).join(' ')} ELSE 0 END)`;
+
+/** How many people each window for one sheet value (Quiz Category = Junior Quiz) lets in. */
+export const FOR_COUNT_SQL = `UPDATE checkpoints SET for_count = (
+  SELECT COUNT(*) FROM attendees a
+  WHERE ${COUNTED()} AND (a.reg_mask & ${BIT_OF('COALESCE(checkpoints.for_kind, checkpoints.kind)')}) != 0
+    AND EXISTS (SELECT 1 FROM json_each(a.raw_json) j WHERE j.key = checkpoints.for_col AND j.value = checkpoints.for_val))
+  WHERE for_col IS NOT NULL`;
+
+/** Recompute the cached registration counts the dashboard reads. Counted people only (see COUNTED). */
 export function countStatements(db: D1Database): D1PreparedStatement[] {
   const regJson = `json_object(${KINDS.map((k) => `'${k}', COALESCE(SUM((reg_mask & ${KIND_BIT[k]}) != 0), 0)`).join(', ')})`;
   return [
-    db.prepare(`UPDATE meta SET value = (SELECT ${regJson} FROM attendees WHERE is_test = 0) WHERE key = 'reg_counts'`),
+    db.prepare(`UPDATE meta SET value = (SELECT ${regJson} FROM attendees a WHERE ${COUNTED()}) WHERE key = 'reg_counts'`),
     db.prepare(
       `UPDATE meta SET value = COALESCE((SELECT json_group_object(kind, json(o)) FROM
          (SELECT kind, json_group_object(day, n) AS o FROM
            (SELECT e.kind, e.day, COUNT(*) AS n FROM eligibility e JOIN attendees a ON a.id = e.attendee_id
-            WHERE a.is_test = 0 GROUP BY e.kind, e.day) GROUP BY kind)), '{}')
+            WHERE ${COUNTED()} GROUP BY e.kind, e.day) GROUP BY kind)), '{}')
        WHERE key = 'elig_counts'`,
     ),
-    db.prepare("UPDATE meta SET value = (SELECT COUNT(*) FROM attendees WHERE is_test = 0) WHERE key = 'attendees_total'"),
+    db.prepare(`UPDATE meta SET value = (SELECT COUNT(*) FROM attendees a WHERE ${COUNTED()}) WHERE key = 'attendees_total'`),
     // A corrected email address clears "emailed", so count again.
-    db.prepare("UPDATE meta SET value = (SELECT COUNT(*) FROM attendees WHERE emailed_at IS NOT NULL AND is_test = 0) WHERE key = 'attendees_emailed'"),
+    db.prepare(`UPDATE meta SET value = (SELECT COUNT(*) FROM attendees a WHERE a.emailed_at IS NOT NULL AND ${COUNTED()}) WHERE key = 'attendees_emailed'`),
+    db.prepare(FOR_COUNT_SQL),
   ];
 }
 
@@ -225,7 +238,7 @@ upload.post('/upload/finish', async (c) => {
     ).bind(uploadId),
     db.prepare(`${UPLOAD_SQL} WHERE u.id = ?1`).bind(uploadId),
   ]);
-  const row = res[5].results[0] as Record<string, unknown> | undefined;
+  const row = res[res.length - 1].results[0] as Record<string, unknown> | undefined;
   if (!row) throw new HttpError(404, 'Upload not found.');
   return c.json({ upload: toUploadLog(row) });
 });

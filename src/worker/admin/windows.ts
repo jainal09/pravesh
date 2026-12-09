@@ -6,10 +6,11 @@ import type { Checkpoint, Day } from '../../shared/api';
 import { KIND_LABEL, fmtDay, istToUtc, isKind, type Kind } from '../../shared/core';
 import { idParam, isUniqueError, readJson, str, toCheckpoint, toDay, type CheckpointDbRow } from '../db';
 import { HttpError } from '../util';
+import { FOR_COUNT_SQL } from './upload';
 
 const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const CP_COLS = 'id, day_id, kind, label, start_at, end_at, everyone_eligible, for_kind';
+const CP_COLS = 'id, day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val';
 
 /** Default windows for a new day (IST). Eligibility for every window comes from the registration sheet. */
 const TEMPLATE: { kind: Kind; start: string; end: string }[] = [
@@ -97,7 +98,10 @@ windows.post('/days/:id/template', async (c) => {
   return c.json({ checkpoints });
 });
 
-interface ParsedInput { dayId: number; kind: Kind; label: string; startTime: string; endTime: string; everyone: boolean; forKind: Kind | null }
+interface ParsedInput {
+  dayId: number; kind: Kind; label: string; startTime: string; endTime: string; everyone: boolean;
+  forKind: Kind | null; forCol: string | null; forVal: string | null;
+}
 
 function parseInput(b: Record<string, unknown>): ParsedInput {
   const dayId = Number(b.dayId);
@@ -109,7 +113,10 @@ function parseInput(b: Record<string, unknown>): ParsedInput {
   if (endTime <= startTime) throw new HttpError(400, 'The window must end after it starts.');
   const everyone = b.everyone === true;
   const forKind = !everyone && isKind(b.forKind) && b.forKind !== b.kind ? b.forKind : null;
-  return { dayId, kind: b.kind, label: str(b.label, 60) || KIND_LABEL[b.kind], startTime, endTime, everyone, forKind };
+  const forCol = everyone ? '' : str(b.forCol, 200);
+  const forVal = everyone ? '' : str(b.forVal, 500);
+  const cat = forCol && forVal;
+  return { dayId, kind: b.kind, label: str(b.label, 60) || KIND_LABEL[b.kind], startTime, endTime, everyone, forKind, forCol: cat ? forCol : null, forVal: cat ? forVal : null };
 }
 
 async function dayDate(db: D1Database, dayId: number): Promise<string> {
@@ -123,10 +130,11 @@ windows.post('/checkpoints', async (c) => {
   const p = parseInput(await readJson(c.req));
   const date = await dayDate(db, p.dayId);
   const row = await db.prepare(
-    `INSERT INTO checkpoints (day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING ${CP_COLS}`,
-  ).bind(p.dayId, p.kind, p.label, istToUtc(date, p.startTime), istToUtc(date, p.endTime), p.everyone ? 1 : 0, p.forKind, Date.now())
+    `INSERT INTO checkpoints (day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING ${CP_COLS}`,
+  ).bind(p.dayId, p.kind, p.label, istToUtc(date, p.startTime), istToUtc(date, p.endTime), p.everyone ? 1 : 0, p.forKind, p.forCol, p.forVal, Date.now())
     .first<CheckpointDbRow>();
+  if (p.forCol) await db.prepare(FOR_COUNT_SQL).run();
   return c.json<Checkpoint>(toCheckpoint(row!));
 });
 
@@ -138,11 +146,12 @@ windows.put('/checkpoints/:id', async (c) => {
   // Scans read the window fresh every time, so this applies to the very next scan.
   const row = await db.prepare(
     `UPDATE checkpoints SET day_id = ?2, kind = ?3, label = ?4, start_at = ?5, end_at = ?6, everyone_eligible = ?7, for_kind = ?8,
-       updated_at = ?9
+       for_col = ?9, for_val = ?10, updated_at = ?11
      WHERE id = ?1 RETURNING ${CP_COLS}`,
-  ).bind(id, p.dayId, p.kind, p.label, istToUtc(date, p.startTime), istToUtc(date, p.endTime), p.everyone ? 1 : 0, p.forKind, Date.now())
+  ).bind(id, p.dayId, p.kind, p.label, istToUtc(date, p.startTime), istToUtc(date, p.endTime), p.everyone ? 1 : 0, p.forKind, p.forCol, p.forVal, Date.now())
     .first<CheckpointDbRow>();
   if (!row) throw new HttpError(404, 'Window not found.');
+  if (p.forCol) await db.prepare(FOR_COUNT_SQL).run();
   return c.json<Checkpoint>(toCheckpoint(row));
 });
 

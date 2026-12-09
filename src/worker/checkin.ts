@@ -20,6 +20,8 @@ interface CheckpointRow {
   end_at: number;
   everyone_eligible: number;
   for_kind: string | null;
+  for_col: string | null;
+  for_val: string | null;
 }
 
 /** SQL: the attendee with id `param` is a real person, not a test pass. */
@@ -76,10 +78,11 @@ export async function scan(c: Context<AppEnv>) {
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const now = Date.now();
-    const [sess, att, cp, prior, existing, elig] = await db.batch([
+    const [sess, att, cp, prior, existing, elig, cat] = await db.batch([
       db.prepare(SESSION_SQL).bind(sid, now),
-      db.prepare(`SELECT id, name FROM attendees WHERE ${who}`).bind(key),
-      db.prepare('SELECT id, kind, label, day_id, start_at, end_at, everyone_eligible, for_kind FROM checkpoints WHERE id = ?1').bind(checkpointId),
+      db.prepare(`SELECT id, name, cancelled_at FROM attendees WHERE ${who}`).bind(key),
+      db.prepare('SELECT id, kind, label, day_id, start_at, end_at, everyone_eligible, for_kind, for_col, for_val FROM checkpoints WHERE id = ?1')
+        .bind(checkpointId),
       db.prepare('SELECT attendee_id, checkpoint_id, server_time FROM checkins WHERE id = ?1').bind(scanId),
       db.prepare(
         `SELECT ${T('c')} AS server_time, c.source, c.device_id, a.username FROM checkins c LEFT JOIN admins a ON a.id = c.admin_id
@@ -91,6 +94,11 @@ export async function scan(c: Context<AppEnv>) {
            AND kind = (SELECT COALESCE(for_kind, kind) FROM checkpoints WHERE id = ?2)
            AND day IN (0, (SELECT day_id FROM checkpoints WHERE id = ?2)) LIMIT 1`,
       ).bind(key, checkpointId),
+      // A window for one sheet value (Quiz Category = Junior Quiz): does this person have it?
+      db.prepare(
+        `SELECT 1 AS e FROM attendees a, json_each(a.raw_json) j, checkpoints p
+         WHERE a.${who} AND p.id = ?2 AND p.for_col IS NOT NULL AND j.key = p.for_col AND j.value = p.for_val LIMIT 1`,
+      ).bind(key, checkpointId),
     ]);
 
     const user = userFromRow(sess.results[0] as Record<string, unknown> | undefined, sid);
@@ -99,8 +107,9 @@ export async function scan(c: Context<AppEnv>) {
     if (!point || !isKind(point.kind)) return c.json({ error: 'This checkpoint no longer exists. Reload the list.' }, 409);
 
     const base = { checkpointId: point.id, kind: point.kind, label: point.label, serverTime: now };
-    const person = att.results[0] as { id: number; name: string } | undefined;
+    const person = att.results[0] as { id: number; name: string; cancelled_at: number | null } | undefined;
     if (!person) return c.json<ScanResponse>({ ...base, result: 'unknown' });
+    if (person.cancelled_at) return c.json<ScanResponse>({ ...base, result: 'cancelled', name: person.name });
 
     const replay = prior.results[0] as { attendee_id: number; checkpoint_id: number; server_time: number } | undefined;
     if (replay && replay.attendee_id === person.id && replay.checkpoint_id === point.id) {
@@ -110,13 +119,16 @@ export async function scan(c: Context<AppEnv>) {
     let result: ResultCode = 'ok';
     let dup: { server_time: number; source: string; device_id: string | null; username: string | null } | undefined;
     if (now < point.start_at || now >= point.end_at) result = 'no_window';
-    else if (!point.everyone_eligible && !elig.results.length) result = 'not_eligible';
+    else if (!point.everyone_eligible && (!elig.results.length || (point.for_col && !cat.results.length))) result = 'not_eligible';
     else if ((dup = existing.results[0] as typeof dup)) result = 'duplicate';
 
     const last: LastScan = { r: result, k: point.kind, l: point.label, t: now };
     if (result === 'no_window') Object.assign(last, { s: point.start_at, e: point.end_at });
     const forKind = result === 'not_eligible' && isKind(point.for_kind) && point.for_kind !== point.kind ? point.for_kind : undefined;
     if (forKind) last.f = forKind;
+    // Registered for the event but not this sheet value: say who the window is for.
+    const forVal = result === 'not_eligible' && elig.results.length && point.for_col && point.for_val ? point.for_val : undefined;
+    if (forVal) last.v = forVal;
     if (dup) last.at = dup.server_time;
 
     if (result !== 'ok') {
@@ -134,6 +146,7 @@ export async function scan(c: Context<AppEnv>) {
       return c.json<ScanResponse>({
         ...base, result, name: person.name, at: dup?.server_time, by,
         forKind,
+        forVal,
         start: result === 'no_window' ? point.start_at : undefined,
         end: result === 'no_window' ? point.end_at : undefined,
       });

@@ -67,7 +67,7 @@ export const todayIst = (now = Date.now()) => utcToIst(now).date;
 
 // ---- Check-in results ----
 
-export type ResultCode = 'ok' | 'duplicate' | 'not_eligible' | 'no_window' | 'unknown';
+export type ResultCode = 'ok' | 'duplicate' | 'not_eligible' | 'no_window' | 'unknown' | 'cancelled';
 
 /** Compact result stored on the attendee row and shown on the pass page. */
 export interface LastScan {
@@ -79,6 +79,7 @@ export interface LastScan {
   s?: number; // no_window: window start
   e?: number; // no_window: window end
   f?: Kind; // not_eligible: the window is for people registered for this event instead
+  v?: string; // not_eligible: the window is only for this value of a sheet column ("Junior Quiz")
 }
 
 export interface CheckpointLite {
@@ -94,12 +95,19 @@ const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 /** Who a window lets in: people registered for `forKind` when set (meals on the quiz day), else for its own kind. */
 export const admits = (c: { kind: Kind; forKind?: Kind | null }): Kind => c.forKind ?? c.kind;
 
-/**
- * One short human sentence for a result, used by the scanner, manual mode and the pass page.
- * forKind: the window is for people registered for that event instead ("Lunch today is for quiz participants").
- */
-export function resultLine(r: ResultCode, kind: Kind, label: string, at?: number, s?: number, e?: number, forKind?: Kind | null): string {
+/** Details for resultLine. */
+export interface ResultMore {
+  at?: number; // duplicate: time of the first check-in
+  s?: number; // no_window: window start
+  e?: number; // no_window: window end
+  forKind?: Kind | null; // not_eligible: the window is for people registered for this event instead
+  forVal?: string | null; // not_eligible: the window is only for this value of a sheet column
+}
+
+/** One short human sentence for a result, used by the scanner, manual mode and the pass page. */
+export function resultLine(r: ResultCode, kind: Kind, label: string, more: ResultMore = {}): string {
   const meal = isMeal(kind);
+  const { at, s, e, forKind, forVal } = more;
   switch (r) {
     case 'ok':
       return meal ? `${label}: enjoy your meal` : `${label}: checked in`;
@@ -108,12 +116,15 @@ export function resultLine(r: ResultCode, kind: Kind, label: string, at?: number
         ? `Already had ${lc(KIND_LABEL[kind])}${at ? ` at ${fmtTime(at)}` : ''}`
         : `Already checked in to ${lc(label)}${at ? ` at ${fmtTime(at)}` : ''}`;
     case 'not_eligible':
+      if (forVal) return `${label} is only for ${forVal}`;
       if (forKind && forKind !== kind) return `${label} today is for ${lc(KIND_LABEL[forKind])} participants`;
       return meal ? `Not registered for ${lc(KIND_LABEL[kind])}` : `Not registered for the ${lc(KIND_LABEL[kind])}`;
     case 'no_window':
       return s && e ? `${label} is open ${fmtTime(s)}–${fmtTime(e)}` : `${label} is closed now`;
     case 'unknown':
       return 'Invalid pass';
+    case 'cancelled':
+      return 'Registration cancelled';
   }
 }
 

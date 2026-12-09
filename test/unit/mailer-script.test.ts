@@ -158,7 +158,7 @@ describe('Conference Mailer script', () => {
     t.set('From name', 'QUIZCON Team');
     t.ctx.sendPending();
     const m = t.sent[0];
-    expect(m.subject).toBe('Your entry pass for QUIZCON');
+    expect(m.subject).toBe('Your entry pass for QUIZCON: Ravi <b>&</b>');
     expect(m.name).toBe('QUIZCON Team');
     expect(m.body).toContain('Dear Ravi <b>&</b>,');
     expect(m.body).toContain('https://site.test/p/tok7');
@@ -236,7 +236,7 @@ describe('Conference Mailer script', () => {
   it('test email goes only to the owner and marks nobody', () => {
     t.ctx.sendTestEmail();
     expect(t.sent).toHaveLength(1);
-    expect(t.sent[0]).toMatchObject({ to: 'prof@university.test', subject: '[Test] Your entry pass for QUIZCON' });
+    expect(t.sent[0]).toMatchObject({ to: 'prof@university.test', subject: '[Test] Your entry pass for QUIZCON: Person 1' });
     expect(t.sent[0].body).toContain('https://site.test/p/tok1');
     expect(t.site.people.some((p) => p.emailed)).toBe(false);
     expect(t.alerts[0]).toMatch(/3 people are waiting/);

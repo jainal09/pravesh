@@ -20,8 +20,17 @@ export const data: View = (root) => {
         h(
           'div',
           { class: 'row' },
+          h('a', { class: 'btn btn-primary', href: '/api/admin/export/attendance.csv', download: '' }, 'Attendance (CSV)'),
           h('a', { class: 'btn', href: '/api/admin/export/registrations.csv', download: '' }, 'Registrations (CSV)'),
           h('a', { class: 'btn', href: '/api/admin/export/checkins.csv', download: '' }, 'Check-ins and scans (CSV)'),
+        ),
+        h(
+          'p',
+          { class: 'small muted' },
+          h('strong', null, 'Attendance'),
+          ': one row per person, sorted by college, with the time they checked in at each window and how many windows they came to. For certificates. To list who came to one window, use “Checked in at” on ',
+          h('a', { href: '#/people' }, 'Registrants'),
+          ' and download that list.',
         ),
       ),
     ),

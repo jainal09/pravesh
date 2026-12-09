@@ -27,6 +27,8 @@ export interface Checkpoint {
   end: number;
   everyone: boolean; // everyone eligible, ignoring per-person registration
   forKind: Kind | null; // else people registered for this event instead of `kind` (meals on the quiz day)
+  forCol: string | null; // and only people whose sheet column forCol is forVal (Quiz Category = Junior Quiz)
+  forVal: string | null;
 }
 export interface CheckpointsResponse { now: number; days: Day[]; checkpoints: Checkpoint[] }
 
@@ -53,6 +55,7 @@ export interface ScanResponse {
   start?: number; // no_window: window start
   end?: number; // no_window: window end
   forKind?: Kind; // not_eligible: the window is for people registered for this event
+  forVal?: string; // not_eligible: the window is only for this sheet value ("Junior Quiz")
   serverTime: number;
   replay?: boolean; // true when this scanId was already recorded
 }
@@ -84,7 +87,9 @@ export interface PassStatus { v: number; last?: LastScan | null }
 // Elig row:      [attendeeId, kindBit, dayId]                      day-specific eligibility (rare)
 // Check-in row:  [id, attendeeId, checkpointId, status, time, source]
 //   status: 0 ok, 1 duplicate_flagged, 2 undone; source: 0 scan, 1 manual; time = client time if known, else server time
-export type AttendeeRow = [number, string, string, string, string, number];
+// Attendee rows may carry two more: 1 when cancelled, and the sheet values that windows ask for
+// ({ "Quiz Category": "Junior Quiz" }, only the columns some window uses).
+export type AttendeeRow = [number, string, string, string, string, number, (0 | 1)?, Record<string, string>?];
 export type EligRow = [number, number, number];
 export type CheckinRow = [string, number, number, 0 | 1 | 2, number, 0 | 1];
 export interface ManualPull {
@@ -116,7 +121,7 @@ export interface ManualSyncResponse extends ManualPull {
 // GET /api/admin/stats -> Stats
 export interface WindowStat {
   id: number; dayId: number; date: string; kind: Kind; label: string;
-  start: number; end: number; everyone: boolean; forKind: Kind | null;
+  start: number; end: number; everyone: boolean; forKind: Kind | null; forCol: string | null; forVal: string | null;
   eligible: number; // registered (or everyone) for this window
   ok: number; // checked in
 }
@@ -133,6 +138,7 @@ export interface Stats {
   emailed: number;
   checkedInPeople: number; // people with at least one check-in
   byHand: number; // of total, added by hand on the dashboard
+  cancelled: number; // not in total
   flagged: number; // unreviewed duplicate_flagged check-ins
   registered: Record<Kind, number>; // registrations per event, from the Excel import
   windows: WindowStat[]; // sorted by start
@@ -155,6 +161,8 @@ export interface CheckpointInput {
   startTime: string; endTime: string; // "HH:MM" IST on that day
   everyone: boolean;
   forKind?: Kind | null; // let in people registered for this event instead of `kind`
+  forCol?: string | null; // and only those whose sheet column forCol is forVal
+  forVal?: string | null;
 }
 
 // Registrants
@@ -162,10 +170,12 @@ export interface CheckpointInput {
 //     -> RegistrantPage   (50 per page, sorted by name). All filters combine.
 //     q matches name or email, or a registration code ("0123", "#123"). f.<column> matches a sheet column exactly.
 //     source=sheet|hand: from the registration sheet, or added by hand on the dashboard.
+//     at=<checkpointId>: checked in at that window. Cancelled people are left out unless status=cancelled.
 // GET /api/admin/registrants/facets -> RegistrantFacets
 export interface RegistrantSummary {
   id: number; name: string; email: string; institution: string | null; regs: number;
   byHand: boolean; // added on the dashboard, not from the sheet
+  cancelled: boolean;
   checkedIn: boolean; emailed: boolean;
   checkins: CheckinTag[]; // what they checked in for, by day then time
 }
@@ -177,7 +187,11 @@ export interface RegistrantFacets {
   colleges: { value: string; n: number }[];
   categories: { column: string; values: { value: string; n: number }[] }[]; // e.g. Batch, Quiz Category
 }
-export type RegistrantStatus = 'in' | 'out' | 'no_email' | 'not_emailed';
+export type RegistrantStatus = 'in' | 'out' | 'no_email' | 'not_emailed' | 'cancelled';
+// POST /api/admin/registrants/:id/cancel { reason? } -> { ok }   the pass stops working; they leave every count
+// POST /api/admin/registrants/:id/restore           -> { ok }
+// GET  /api/admin/registrants.csv?<the list filters> -> text/csv   the list as shown, every page
+// GET  /api/admin/export/attendance.csv              -> text/csv   one row per person, one column per window
 // POST /api/admin/registrants  NewPerson -> { person: AddedPerson }
 //      409 { error, matches } when someone like this is already registered; send confirm: true to add anyway
 //      (not possible when the same name and email are already there).
@@ -214,6 +228,7 @@ export interface RegistrantDetail {
   emailedVia: 'mailer' | 'csv' | null; // the mailer sheet, or a CSV mail merge batch
   upload: { id: number; filename: string; createdAt: number } | null;
   byHand: { by: string | null } | null; // added on the dashboard (by that admin), not from the sheet
+  cancelled: { at: number; by: string | null; note: string | null } | null;
   history: HistoryItem[]; // newest first
 }
 // POST /api/admin/registrants/:id/resend -> { ok }   clears "emailed" so the mailer (or the next CSV export) sends it again

@@ -15,9 +15,9 @@ const people: AttendeeRow[] = [
   [12, 'Ananya Iyer', 'ananya@example.com', '', '', 0],
 ];
 
-const lunch: Checkpoint = { id: 10, dayId: 1, kind: 'lunch', label: 'Lunch', start: T - 3600_000, end: T + 3600_000, everyone: false, forKind: null };
-const tea: Checkpoint = { id: 11, dayId: 2, kind: 'high_tea', label: 'High tea', start: T - 3600_000, end: T + 3600_000, everyone: false, forKind: null };
-const quiz: Checkpoint = { id: 12, dayId: 1, kind: 'quiz', label: 'Quiz', start: T + 3600_000, end: T + 7200_000, everyone: true, forKind: null };
+const lunch: Checkpoint = { id: 10, dayId: 1, kind: 'lunch', label: 'Lunch', start: T - 3600_000, end: T + 3600_000, everyone: false, forKind: null, forCol: null, forVal: null };
+const tea: Checkpoint = { id: 11, dayId: 2, kind: 'high_tea', label: 'High tea', start: T - 3600_000, end: T + 3600_000, everyone: false, forKind: null, forCol: null, forVal: null };
+const quiz: Checkpoint = { id: 12, dayId: 1, kind: 'quiz', label: 'Quiz', start: T + 3600_000, end: T + 7200_000, everyone: true, forKind: null, forCol: null, forVal: null };
 
 function state(recs: Rec[] = [], outbox: ManualItem[] = []): State {
   return fillState(emptyState(), {
@@ -97,8 +97,26 @@ describe('local checks', () => {
     expect(evaluate(st, p(1), quizDayLunch, T).result).toBe('ok'); // quiz + lunch
     expect(evaluate(st, p(4), quizDayLunch, T).result).toBe('not_eligible'); // lunch only
     expect(statusFor(st, p(4), quizDayLunch)).toEqual({ k: 'no' });
-    expect(resultLine('not_eligible', 'lunch', 'Lunch', undefined, undefined, undefined, 'quiz')).toBe('Lunch today is for quiz participants');
+    expect(resultLine('not_eligible', 'lunch', 'Lunch', { forKind: 'quiz' })).toBe('Lunch today is for quiz participants');
     expect(resultLine('not_eligible', 'lunch', 'Lunch')).toBe('Not registered for lunch');
+  });
+
+  it('refuses a cancelled registration, and checks a window for one sheet group', () => {
+    const st = fillState(emptyState(), {
+      attendees: [
+        [1, 'Junior One', 'j@x.in', '', '', KIND_BIT.quiz, 0, { 'Quiz Category': 'Junior Quiz' }],
+        [2, 'Senior Two', 's@x.in', '', '', KIND_BIT.quiz, 0, { 'Quiz Category': 'Senior Quiz' }],
+        [3, 'Gone Three', 'g@x.in', '', '', KIND_BIT.quiz, 1],
+      ],
+      elig: [], recs: [], outbox: [], days: [], checkpoints: [], meta: {},
+    } as never);
+    const junior: Checkpoint = { ...quiz, id: 20, everyone: false, start: T - 1, end: T + 1, forCol: 'Quiz Category', forVal: 'Junior Quiz' };
+    const p = (id: number) => st.people.get(id)!;
+    expect(evaluate(st, p(1), junior, T).result).toBe('ok');
+    expect(evaluate(st, p(2), junior, T).result).toBe('not_eligible');
+    expect(evaluate(st, p(3), junior, T).result).toBe('cancelled');
+    expect(statusFor(st, p(3), junior)).toEqual({ k: 'cancelled' });
+    expect(resultLine('not_eligible', 'quiz', 'Junior quiz', { forVal: 'Junior Quiz' })).toBe('Junior quiz is only for Junior Quiz');
   });
 
   it('honours everyone-eligible and day-specific eligibility', () => {

@@ -104,7 +104,7 @@ function showLast(l: LastScan | null | undefined, fresh: boolean) {
     return;
   }
   const tone: Tone = l.r === 'ok' ? 'ok' : l.r === 'no_window' ? 'warn' : 'err';
-  const main = resultLine(l.r, l.k, l.l, l.at, l.s, l.e, l.f);
+  const main = resultLine(l.r, l.k, l.l, { at: l.at, s: l.s, e: l.e, forKind: l.f, forVal: l.v });
   const meta = (fresh ? 'Scanned at ' : 'Last scan at ') + when(l.t);
   st.className = `st st-${tone}${fresh ? ' st-new' : ''}`;
   st.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[tone]}"/></svg>`;

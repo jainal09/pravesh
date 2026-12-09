@@ -50,17 +50,18 @@ stats.get('/stats', async (c) => {
   const db = c.env.DB;
   const now = Date.now();
   const day = utcDay(now);
-  const [meta, cps, recent, flagged, usage, byHand] = await db.batch([
+  const [meta, cps, recent, flagged, usage, byHand, cancelled] = await db.batch([
     db.prepare(`SELECT key, value FROM meta WHERE key IN (${META_KEYS.map((k) => `'${k}'`).join(', ')})`),
     db.prepare(
-      `SELECT c.id, c.day_id, d.date, c.kind, c.label, c.start_at, c.end_at, c.everyone_eligible, c.for_kind, c.ok_count
+      `SELECT c.id, c.day_id, d.date, c.kind, c.label, c.start_at, c.end_at, c.everyone_eligible, c.for_kind, c.for_col, c.for_val, c.for_count, c.ok_count
        FROM checkpoints c JOIN event_days d ON d.id = c.day_id ORDER BY c.start_at, c.id`,
     ),
     db.prepare(RECENT_SQL),
     db.prepare("SELECT COUNT(*) AS n FROM checkins WHERE status = 'duplicate_flagged' AND reviewed_at IS NULL"),
     db.prepare('SELECT key, n FROM usage WHERE day = ?1').bind(day),
     // Few rows, on a partial index.
-    db.prepare('SELECT COUNT(*) AS n FROM attendees WHERE added_by IS NOT NULL AND is_test = 0'),
+    db.prepare('SELECT COUNT(*) AS n FROM attendees WHERE added_by IS NOT NULL AND is_test = 0 AND cancelled_at IS NULL'),
+    db.prepare('SELECT COUNT(*) AS n FROM attendees WHERE cancelled_at IS NOT NULL AND is_test = 0'),
   ]);
   const m = Object.fromEntries((meta.results as { key: string; value: string }[]).map((r) => [r.key, r.value]));
   const total = Number(m.attendees_total) || 0;
@@ -72,6 +73,7 @@ stats.get('/stats', async (c) => {
     if (!isKind(kind)) continue;
     const everyone = !!r.everyone_eligible;
     const forKind = isKind(r.for_kind) && r.for_kind !== kind ? r.for_kind : null;
+    const forCol = r.for_col && r.for_val ? (r.for_col as string) : null;
     const perDay = elig[forKind ?? kind] ?? {};
     windows.push({
       id: r.id as number,
@@ -83,7 +85,10 @@ stats.get('/stats', async (c) => {
       end: r.end_at as number,
       everyone,
       forKind,
-      eligible: everyone ? total : (Number(perDay['0']) || 0) + (Number(perDay[String(r.day_id)]) || 0),
+      forCol,
+      forVal: forCol ? (r.for_val as string) : null,
+      // A window for one sheet value counts from its cache (kept by the upload and by edits).
+      eligible: everyone ? total : forCol ? (r.for_count as number) : (Number(perDay['0']) || 0) + (Number(perDay[String(r.day_id)]) || 0),
       ok: r.ok_count as number,
     });
   }
@@ -101,6 +106,7 @@ stats.get('/stats', async (c) => {
     emailed: Number(m.attendees_emailed) || 0,
     checkedInPeople: Number(m.people_checked_in) || 0,
     byHand: (byHand.results[0] as { n: number } | undefined)?.n ?? 0,
+    cancelled: (cancelled.results[0] as { n: number } | undefined)?.n ?? 0,
     flagged: (flagged.results[0] as { n: number } | undefined)?.n ?? 0,
     registered: kindCounts(m.reg_counts),
     windows,

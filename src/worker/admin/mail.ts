@@ -22,7 +22,7 @@ const toBatch = (r: Record<string, unknown>): EmailBatch => ({
 /** People without a usable email, and what the sheet's email column says for them. */
 async function whoHasNoEmail(db: D1Database): Promise<EmailSummary['noEmailPeople']> {
   const [people, map] = await db.batch([
-    db.prepare("SELECT id, name, raw_json FROM attendees WHERE email = '' AND is_test = 0 ORDER BY name COLLATE NOCASE LIMIT 50"),
+    db.prepare("SELECT id, name, raw_json FROM attendees WHERE email = '' AND is_test = 0 AND cancelled_at IS NULL ORDER BY name COLLATE NOCASE LIMIT 50"),
     db.prepare('SELECT mapping_json FROM column_mappings WHERE id = 1'),
   ]);
   const col = parseJson<ColumnMapping | null>((map.results[0] as { mapping_json?: string } | undefined)?.mapping_json, null)?.fields?.email?.column ?? '';
@@ -40,7 +40,7 @@ mail.get('/email', async (c) => {
   const [meta, batches] = await db.batch([
     db.prepare(
       `SELECT key, value FROM meta WHERE key IN ('attendees_total', 'attendees_emailed', 'mailer_seen', 'mailer_sent')
-       UNION ALL SELECT 'no_email', COUNT(*) FROM attendees WHERE email = '' AND is_test = 0`,
+       UNION ALL SELECT 'no_email', COUNT(*) FROM attendees WHERE email = '' AND is_test = 0 AND cancelled_at IS NULL`,
     ),
     db.prepare(`${BATCH_SQL} ORDER BY b.id DESC LIMIT 100`),
   ]);
@@ -70,7 +70,7 @@ mail.post('/email/batches', async (c) => {
     db.prepare('INSERT INTO email_batches (admin_id, scope, count, created_at) VALUES (?1, ?2, 0, ?3)').bind(c.get('user').id, scope, Date.now()),
     db.prepare(
       `INSERT INTO email_batch_items (batch_id, attendee_id)
-       SELECT ${thisBatch}, id FROM attendees WHERE email != '' AND is_test = 0 ${scope === 'new' ? 'AND emailed_at IS NULL' : ''}`,
+       SELECT ${thisBatch}, id FROM attendees WHERE email != '' AND is_test = 0 AND cancelled_at IS NULL ${scope === 'new' ? 'AND emailed_at IS NULL' : ''}`,
     ),
     db.prepare(`UPDATE email_batches SET count = (SELECT COUNT(*) FROM email_batch_items WHERE batch_id = ${thisBatch}) WHERE id = ${thisBatch}`),
     db.prepare(`${BATCH_SQL} WHERE b.id = ${thisBatch}`),

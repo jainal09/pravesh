@@ -229,10 +229,10 @@ tr.is-past .w-name { color: var(--ink-2); }
 .tests .row-actions .btn { margin: 2px 0; }
 .steps { margin: 0; padding-left: 1.4em; max-width: 72ch; }
 .steps li + li { margin-top: 6px; }
-.wedit { min-width: 980px; table-layout: fixed; }
+.wedit { min-width: 1000px; table-layout: fixed; }
 .wedit .c-kind { width: 130px; }
 .wedit .c-time { width: 96px; }
-.wedit .c-every { width: 245px; }
+.wedit .c-every { width: 265px; }
 .wedit .in-who { width: 100%; }
 .wedit .c-elig { width: 84px; }
 .wedit .c-act { width: 200px; }

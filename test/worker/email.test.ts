@@ -55,7 +55,7 @@ describe('mail merge (acceptance 9)', () => {
 
   it('renders a short template with the name and pass link', async () => {
     const t = await admin.get('/api/admin/email/template');
-    expect(t.subject).toBe('Your entry pass for QUIZCON');
+    expect(t.subject).toBe('Your entry pass for QUIZCON: Asha Patel');
     expect(t.text).toContain('https://pravesh.test/p/');
     expect(t.text).toContain('show the QR code at the entrance');
     expect(t.text).toContain('registration code: 0123');

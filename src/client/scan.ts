@@ -423,7 +423,7 @@ async function submit(who: Who) {
 // ---------- Results ----------
 
 function noWindowLine(r: ScanResponse) {
-  const line = resultLine('no_window', r.kind, r.label, undefined, r.start, r.end);
+  const line = resultLine('no_window', r.kind, r.label, { s: r.start, e: r.end });
   if (!r.start) return line;
   const date = utcToIst(r.start).date;
   return date === todayIst(now()) ? line : `${line} on ${fmtDay(date).replace(/ /g, '\u00a0')}`;
@@ -445,7 +445,9 @@ function view(r: ScanResponse, code?: number): ResultView {
       };
     }
     case 'not_eligible':
-      return { tone: 'error', title: resultLine('not_eligible', r.kind, r.label, undefined, undefined, undefined, r.forKind), name: r.name, detail: r.label, ms: 2500 };
+      return { tone: 'error', title: resultLine('not_eligible', r.kind, r.label, { forKind: r.forKind, forVal: r.forVal }), name: r.name, detail: r.label, ms: 2500 };
+    case 'cancelled':
+      return { tone: 'error', title: 'Registration cancelled', name: r.name, detail: 'Send them to the help desk.', ms: 3000 };
     case 'no_window':
       return { tone: 'warn', title: 'Not open now', name: r.name, detail: noWindowLine(r), ms: 2500 };
     default:

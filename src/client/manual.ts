@@ -386,6 +386,7 @@ function row(p: Person, i: number, cp?: Checkpoint): HTMLElement {
     const s = statusFor(st, p, cp);
     state =
       s.k === 'in' ? chip('ok', 'check', `Checked in ${fmtTime(s.at)}`)
+      : s.k === 'cancelled' ? chip('err', 'x', 'Cancelled')
       : s.k === 'no' ? chip('err', 'x', 'Not registered')
       : chip('', 'dot', 'Eligible');
   }
@@ -474,6 +475,8 @@ async function checkIn(p: Person) {
       const cp = cpById(picked.id) ?? picked;
       const at = sync.clock();
       const ev = evaluate(st, p, cp, at);
+      // A cancelled registration is only refused; there is nothing to record.
+      if (ev.result === 'cancelled') return { ...ev, at, cp };
       const item: ManualItem = {
         id: uuid(), type: ev.result === 'ok' ? 'checkin' : 'attempt',
         attendeeId: p.id, checkpointId: cp.id, clientTime: at, deviceId: st.meta.deviceId ?? deviceId('desk'),
@@ -508,11 +511,13 @@ async function checkIn(p: Person) {
   } else {
     if (result === 'duplicate' && prev) {
       const by = prev.mine ? 'at this desk' : prev.src === 0 ? 'by a scanner' : 'at another desk';
-      v = { tone: 'error', title: resultLine('duplicate', cp.kind, cp.label, prev.t), name: p.name, detail: `${cp.label} · first checked in ${by}`, ms: 4000 };
+      v = { tone: 'error', title: resultLine('duplicate', cp.kind, cp.label, { at: prev.t }), name: p.name, detail: `${cp.label} · first checked in ${by}`, ms: 4000 };
+    } else if (result === 'cancelled') {
+      v = { tone: 'error', title: 'Registration cancelled', name: p.name, detail: 'Ask the organisers before letting them in.', ms: 4000 };
     } else if (result === 'not_eligible') {
-      v = { tone: 'error', title: resultLine('not_eligible', cp.kind, cp.label, undefined, undefined, undefined, cp.forKind), name: p.name, detail: `${cp.label} · ${dayText(cp)}`, ms: 4000 };
+      v = { tone: 'error', title: resultLine('not_eligible', cp.kind, cp.label, { forKind: cp.forKind, forVal: cp.forVal }), name: p.name, detail: `${cp.label} · ${dayText(cp)}`, ms: 4000 };
     } else {
-      v = { tone: 'warn', title: resultLine('no_window', cp.kind, cp.label, undefined, cp.start, cp.end), name: p.name, detail: `${dayText(cp)} · now ${fmtTime(at)}`, ms: 4000 };
+      v = { tone: 'warn', title: resultLine('no_window', cp.kind, cp.label, { s: cp.start, e: cp.end }), name: p.name, detail: `${dayText(cp)} · now ${fmtTime(at)}`, ms: 4000 };
     }
     sound.error();
   }

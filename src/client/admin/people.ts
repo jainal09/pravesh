@@ -32,6 +32,8 @@ export const people: View = (root, ctx) => (ctx.id ? detail(root, ctx.id) : list
 /** The registrants list of one college. */
 export const collegeHash = (college: string) => `#/people?${new URLSearchParams({ college })}`;
 
+const cancelledChip = () => h('span', { class: 'chip chip-sm chip-err' }, 'Cancelled');
+
 /** Marks someone added on the dashboard rather than from the sheet. */
 export const byHandChip = () => h('span', { class: 'chip chip-sm chip-hand', title: 'Added by hand on the dashboard, not from the registration sheet' }, 'Added by hand');
 
@@ -40,6 +42,7 @@ const STATUS: Record<RegistrantStatus, string> = {
   out: 'Not checked in yet',
   no_email: 'No usable email',
   not_emailed: 'Pass not emailed yet',
+  cancelled: 'Cancelled',
 };
 
 function list(root: HTMLElement, params: URLSearchParams) {
@@ -48,6 +51,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
   let college = params.get('college') ?? '';
   let status = params.get('status') ?? '';
   let source = params.get('source') ?? '';
+  let at = params.get('at') ?? '';
   // Sheet columns: f.Batch=IV BPT
   const sheet = new Map([...params].filter(([k, v]) => k.startsWith('f.') && v).map(([k, v]) => [k.slice(2), v]));
   let page = Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1);
@@ -106,19 +110,33 @@ function list(root: HTMLElement, params: URLSearchParams) {
   };
   const statusSel = pick('Status', 'Any status', status, (Object.keys(STATUS) as RegistrantStatus[]).map((k) => ({ value: k, text: STATUS[k] })), (v) => (status = v));
   const sourceSel = pick('Added', 'From the sheet or by hand', source, [{ value: 'sheet', text: 'From the sheet' }, { value: 'hand', text: 'Added by hand' }], (v) => (source = v));
+  const atBox = h('span', { class: 'toolbar-facets' });
   const facetBox = h('span', { class: 'toolbar-facets' });
-  const anyFilter = () => !!(q || event || college || status || source || sheet.size);
+  const anyFilter = () => !!(q || event || college || status || source || at || sheet.size);
+  const csv = h('a', { class: 'btn btn-sm', href: '/api/admin/registrants.csv', download: '', title: 'This list with its filters, every page' }, 'Download list (CSV)');
   const clear = h('a', { href: '#/people', class: `small${anyFilter() ? '' : ' hidden'}` }, 'Clear filters');
   const count = h('span', { class: 'muted small', 'aria-live': 'polite' });
   const box = h('div', { class: 'panel' }, loading());
   const pager = h('div', { class: 'pager' });
   mount(
     root,
-    pageHead('Registrants', count, h('a', { class: 'btn btn-sm', href: '#/add' }, 'Add person')),
-    h('div', { class: 'toolbar' }, h('div', { class: 'toolbar-search' }, search), filter, facetBox, statusSel, sourceSel, clear),
+    pageHead('Registrants', count, csv, h('a', { class: 'btn btn-sm', href: '#/add' }, 'Add person')),
+    h('div', { class: 'toolbar' }, h('div', { class: 'toolbar-search' }, search), filter, atBox, facetBox, statusSel, sourceSel, clear),
     box,
     pager,
   );
+
+  // Who checked in at one window: attendance for that session or meal.
+  void checkpoints()
+    .then((r) => {
+      if (!r.checkpoints.length) return;
+      const dayLabel = new Map(r.days.map((d) => [d.id, d.label]));
+      mount(
+        atBox,
+        pick('Checked in at', 'Checked in anywhere or not', at, r.checkpoints.map((c) => ({ value: String(c.id), text: `${dayLabel.get(c.dayId) ?? ''}: ${c.label}` })), (v) => (at = v)),
+      );
+    })
+    .catch(() => {});
 
   // Colleges and the sheet's category columns (Registration Type, Quiz Category, Batch), from the data.
   void api<RegistrantFacets>('/api/admin/registrants/facets')
@@ -139,6 +157,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
     if (college) qs.set('college', college);
     if (status) qs.set('status', status);
     if (source) qs.set('source', source);
+    if (at) qs.set('at', at);
     for (const [k, v] of sheet) qs.set(`f.${k}`, v);
     if (withPage || page > 1) qs.set('page', String(page));
     return qs.toString();
@@ -148,6 +167,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
     const n = ++req;
     const hq = query(false);
     listHash = `#/people${hq ? '?' + hq : ''}`;
+    csv.href = `/api/admin/registrants.csv${hq ? '?' + hq : ''}`;
     history.replaceState(null, '', listHash);
     try {
       const r = await api<RegistrantPage>(`/api/admin/registrants?${query(true)}`);
@@ -175,7 +195,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
           'p',
           { class: 'panel-body muted' },
           filtered
-            ? `Nobody matches${q ? ` “${q}”` : ''}${event ? ` for ${KIND_LABEL[event as Kind] ?? event}` : ''}${college || status || source || sheet.size ? ' with these filters' : ''}.`
+            ? `Nobody matches${q ? ` “${q}”` : ''}${event ? ` for ${KIND_LABEL[event as Kind] ?? event}` : ''}${college || status || source || at || sheet.size ? ' with these filters' : ''}.`
             : ['No registrations yet. ', h('a', { href: '#/import' }, 'Import the Excel export'), '.'],
         ),
       );
@@ -207,7 +227,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
                     if (!(ev.target as Element).closest('a')) location.hash = `#/people/${p.id}`;
                   },
                 },
-                h('td', { class: 'p-name' }, h('a', { href: `#/people/${p.id}` }, p.name), p.byHand ? [' ', byHandChip()] : null),
+                h('td', { class: 'p-name' }, h('a', { href: `#/people/${p.id}` }, p.name), p.byHand ? [' ', byHandChip()] : null, p.cancelled ? [' ', cancelledChip()] : null),
                 h('td', { class: 'p-email' }, p.email || h('span', { class: 'warn-text' }, 'No email')),
                 h(
                   'td',
@@ -318,15 +338,30 @@ function detail(root: HTMLElement, id: string) {
       h(
         'div',
         { class: 'person-head' },
-        h('div', null, h('h1', null, d.name, d.byHand ? [' ', byHandChip()] : null), h('p', { class: 'muted' }, sub, sub && collegeLink ? ' · ' : '', collegeLink)),
+        h(
+          'div',
+          null,
+          h('h1', null, d.name, d.byHand ? [' ', byHandChip()] : null, d.cancelled ? [' ', cancelledChip()] : null),
+          h('p', { class: 'muted' }, sub, sub && collegeLink ? ' · ' : '', collegeLink),
+        ),
         h(
           'div',
           { class: 'page-tools' },
           h('button', { class: 'btn btn-sm', type: 'button', onclick: () => copyWithToast(d.passUrl, 'Pass link copied') }, 'Copy link'),
           h('button', { class: 'btn btn-sm', type: 'button', onclick: () => void showQr(d) }, 'Show QR'),
           h('a', { class: 'btn btn-sm', href: d.passUrl, target: '_blank', rel: 'noopener' }, 'Open pass ↗'),
+          cancelButton(d, () => void load()),
         ),
       ),
+      d.cancelled
+        ? h(
+            'div',
+            { class: 'notice notice-warn' },
+            h('strong', null, 'Registration cancelled'),
+            ` ${stamp(d.cancelled.at)}${d.cancelled.by ? ` by ${d.cancelled.by}` : ''}${d.cancelled.note ? `: “${d.cancelled.note}”` : ''}. `,
+            'Their pass does not work, the scanner and the help desk turn them away, and they are left out of every count and the pass emails.',
+          )
+        : null,
       h(
         'div',
         { class: 'detail-grid' },
@@ -519,4 +554,37 @@ async function showQr(d: RegistrantDetail) {
     title: d.name,
     body: [box, h('p', { class: 'small muted center' }, 'Scan this at the entrance, or open the pass link on their phone.'), h('p', { class: 'center' }, h('code', { class: 'break small' }, d.passUrl))],
   });
+}
+
+/** Cancel a registration (with a reason), or restore a cancelled one. */
+function cancelButton(d: RegistrantDetail, reload: () => void) {
+  if (d.cancelled) {
+    const b = h('button', { class: 'btn btn-sm', type: 'button' }, 'Restore registration');
+    b.onclick = async () => {
+      if (!(await confirmDialog(`Restore ${d.name}?`, 'Their pass works again and they count again.', 'Restore'))) return;
+      await run(b, async () => {
+        await api(`/api/admin/registrants/${d.id}/restore`, { body: {} });
+        toast(`${d.name} restored`, 'ok');
+        reload();
+      });
+    };
+    return b;
+  }
+  const b = h('button', { class: 'btn btn-sm btn-ghost btn-danger', type: 'button' }, 'Cancel registration');
+  b.onclick = async () => {
+    const reason = await promptDialog({
+      title: `Cancel ${d.name}’s registration?`,
+      text: 'Their pass stops working, the scanner and the help desk turn them away, and they leave every count and the pass emails. Their history stays, and you can restore them later.',
+      label: 'Reason (optional)',
+      ok: 'Cancel registration',
+      danger: true,
+    });
+    if (reason === null) return;
+    await run(b, async () => {
+      await api(`/api/admin/registrants/${d.id}/cancel`, { body: { reason } });
+      toast(`${d.name} cancelled`, 'ok');
+      reload();
+    });
+  };
+  return b;
 }

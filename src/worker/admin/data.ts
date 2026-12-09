@@ -3,7 +3,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import type { Settings } from '../../shared/api';
-import { KIND_BIT, KINDS } from '../../shared/core';
+import { KIND_BIT, KIND_LABEL, KINDS, regCode } from '../../shared/core';
 import { T, readJson, str } from '../db';
 import { passUrl } from '../pass';
 import { HttpError, csvResponse, isoIst, toCsv } from '../util';
@@ -13,17 +13,17 @@ const data = new Hono<AppEnv>();
 data.get('/export/registrations.csv', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.token, a.emailed_at, a.first_checkin_at, a.created_at, u.filename,
-            a.added_by, ab.username AS added_by_name
+            a.added_by, ab.username AS added_by_name, a.cancelled_at
      FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id LEFT JOIN admins ab ON ab.id = a.added_by
      WHERE a.is_test = 0 ORDER BY a.name COLLATE NOCASE, a.id`,
   ).all<Record<string, unknown>>();
-  const header = ['id', 'name', 'email', 'phone', 'institution', ...KINDS, 'pass_url', 'emailed_at', 'first_checkin_at', 'imported_at', 'upload_file', 'added', 'added_by'];
+  const header = ['id', 'name', 'email', 'phone', 'institution', ...KINDS, 'pass_url', 'emailed_at', 'first_checkin_at', 'imported_at', 'upload_file', 'added', 'added_by', 'cancelled_at'];
   const rows = results.map((r) => [
     r.id, r.name, r.email, r.phone, r.institution,
     ...KINDS.map((k) => ((r.reg_mask as number) & KIND_BIT[k] ? 'yes' : '')),
     passUrl(c.req.url, r.token as string),
     isoIst(r.emailed_at as number | null), isoIst(r.first_checkin_at as number | null), isoIst(r.created_at as number), r.filename,
-    r.added_by !== null ? 'by hand' : 'sheet', r.added_by_name ?? '',
+    r.added_by !== null ? 'by hand' : 'sheet', r.added_by_name ?? '', isoIst(r.cancelled_at as number | null),
   ]);
   return csvResponse('pravesh-registrations.csv', toCsv(header, rows));
 });
@@ -46,6 +46,40 @@ data.get('/export/checkins.csv', async (c) => {
     isoIst(r.at as number), r.date, r.label, r.kind, r.name, r.email, r.type, r.result, r.source, r.device_id, r.username, r.note, r.id,
   ]);
   return csvResponse('pravesh-checkins.csv', toCsv(header, rows));
+});
+
+/**
+ * Attendance, for certificates and records: one row per person, one column per window with the
+ * time they checked in there, and how many windows they came to. Cancelled people are left out.
+ */
+data.get('/export/attendance.csv', async (c) => {
+  const db = c.env.DB;
+  const [people, cps, cks] = await db.batch([
+    db.prepare(
+      `SELECT id, name, email, phone, institution, reg_mask, added_by FROM attendees
+       WHERE is_test = 0 AND cancelled_at IS NULL ORDER BY institution COLLATE NOCASE, name COLLATE NOCASE, id`,
+    ),
+    db.prepare('SELECT p.id, p.label, d.label AS day, d.date FROM checkpoints p JOIN event_days d ON d.id = p.day_id ORDER BY p.start_at, p.id'),
+    db.prepare(`SELECT c.attendee_id AS a, c.checkpoint_id AS p, ${T('c')} AS t FROM checkins c WHERE c.status = 'ok'`),
+  ]);
+  const windows = cps.results as { id: number; label: string; day: string; date: string }[];
+  const at = new Map<string, number>();
+  for (const r of cks.results as { a: number; p: number; t: number }[]) at.set(`${r.a}:${r.p}`, r.t);
+  const header = [
+    'code', 'name', 'college', 'email', 'phone', 'registered_for',
+    ...windows.map((w) => `${w.day?.trim() || w.date}: ${w.label}`), 'windows_attended', 'added',
+  ];
+  const rows = (people.results as Record<string, unknown>[]).map((r) => {
+    const times = windows.map((w) => at.get(`${r.id}:${w.id}`));
+    return [
+      regCode(r.id as number), r.name, r.institution, r.email, r.phone,
+      KINDS.filter((k) => (r.reg_mask as number) & KIND_BIT[k]).map((k) => KIND_LABEL[k]).join(', '),
+      ...times.map((t) => (t ? isoIst(t).slice(11, 16) : '')),
+      times.filter(Boolean).length,
+      r.added_by !== null ? 'by hand' : 'sheet',
+    ];
+  });
+  return csvResponse('pravesh-attendance.csv', toCsv(header, rows));
 });
 
 /** Deletes all personal data. Accounts, days and windows stay. */

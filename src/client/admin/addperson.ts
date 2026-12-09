@@ -109,7 +109,7 @@ function form(mapping: ColumnMapping | null, facets: RegistrantFacets) {
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
           const r = matchesOf(e);
-          mount(out, lookAlikes(e.message, r, r.some((m) => m.why === 'same name and email') ? null : () => void send(true, submit)));
+          mount(out, lookAlikes(e.message, r, r.some((m) => m.why.startsWith('same name and email')) ? null : () => void send(true, submit)));
           return;
         }
         throw e;

@@ -42,7 +42,7 @@ const SETTINGS = [
   ['API key', '', 'Paste the key you were given. Keep it private: do not share this sheet once the key is in it.'],
   ['From name', '', 'Sender name people see, e.g. "QUIZCON, Bhaikaka University". Leave empty to use your own name.'],
   ['Reply-to', '', 'Optional. Where replies go, if not to this account.'],
-  ['Subject', 'Your entry pass for {event}', 'Can use {name} and {event}.'],
+  ['Subject', 'Your entry pass for {event}: {name}', 'Can use {name} and {event}. Keep {name} in it: a team captain can get several passes at one address.'],
   ['Body', DEFAULT_BODY, 'Plain text. {name} and {link} are filled in for each person; {code} is their registration code and {event} the event name.'],
   ['Emails per run', 100, 'Most emails sent in one run. A run starts every 10 minutes.'],
   ['Keep in reserve', 50, 'Stop when fewer than this many of today\'s script emails are left (Google Workspace allows about 1,500 a day).'],

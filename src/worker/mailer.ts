@@ -45,10 +45,10 @@ mailer.get('/pending', async (c) => {
   const [meta, rows] = await db.batch([
     db.prepare(
       `SELECT key, value FROM meta WHERE key IN ('event_name', 'attendees_total', 'attendees_emailed')
-       UNION ALL SELECT 'no_email', COUNT(*) FROM attendees WHERE email = '' AND is_test = 0`,
+       UNION ALL SELECT 'no_email', COUNT(*) FROM attendees WHERE email = '' AND is_test = 0 AND cancelled_at IS NULL`,
     ),
     // People without a usable address in the sheet are left out until it is fixed and uploaded again.
-    db.prepare("SELECT id, name, email, token, mail_round FROM attendees WHERE emailed_at IS NULL AND email != '' AND is_test = 0 ORDER BY id LIMIT ?1").bind(limit),
+    db.prepare("SELECT id, name, email, token, mail_round FROM attendees WHERE emailed_at IS NULL AND email != '' AND is_test = 0 AND cancelled_at IS NULL ORDER BY id LIMIT ?1").bind(limit),
     setMeta(db, 'mailer_seen', String(Date.now())),
   ]);
   const m = Object.fromEntries((meta.results as { key: string; value: string }[]).map((r) => [r.key, r.value]));

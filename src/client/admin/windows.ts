@@ -1,7 +1,7 @@
 // Windows: event days and their check-in windows (checkpoints), edited inline.
 
 import { KINDS, KIND_LABEL, admits, api, fmtDay, fmtTime, h, isMeal, mount, toast, todayIst, type Kind } from '../lib';
-import type { Checkpoint, CheckpointInput, CheckpointsResponse, Day, Stats, WindowStat } from '../../shared/api';
+import type { Checkpoint, CheckpointInput, CheckpointsResponse, Day, RegistrantFacets, Stats, WindowStat } from '../../shared/api';
 import {
   checkpoints,
   confirmDialog,
@@ -26,22 +26,46 @@ const DEFAULT_TIMES: Record<Kind, [string, string]> = {
   high_tea: ['16:00', '17:30'],
 };
 
-/** Who a window lets in: '' = people registered for its own event, 'all' = anyone with a pass, or another event's registrants. */
-type Who = '' | 'all' | Kind;
+/**
+ * Who a window lets in: '' = people registered for its own event, 'all' = anyone with a pass,
+ * another event's registrants, or (registered, and) one value of a sheet column: "cat:<column>\u0001<value>".
+ */
+type Who = string;
+const SEP = '\u0001';
 const WHO_HELP = 'Who can check in at this window.';
-const whoOf = (c: Pick<Checkpoint, 'everyone' | 'forKind'>): Who => (c.everyone ? 'all' : c.forKind ?? '');
-const whoBody = (w: Who) => ({ everyone: w === 'all', forKind: w && w !== 'all' ? w : null });
+const catWho = (col: string, val: string) => `cat:${col}${SEP}${val}`;
+const whoOf = (c: Pick<Checkpoint, 'everyone' | 'forKind' | 'forCol' | 'forVal'>): Who =>
+  c.everyone ? 'all' : c.forCol && c.forVal ? catWho(c.forCol, c.forVal) : c.forKind ?? '';
+function whoBody(w: Who) {
+  if (w.startsWith('cat:')) {
+    const [forCol, forVal] = w.slice(4).split(SEP);
+    return { everyone: false, forKind: null, forCol, forVal };
+  }
+  return { everyone: w === 'all', forKind: w && w !== 'all' ? (w as Kind) : null, forCol: null, forVal: null };
+}
 const regFor = (k: Kind) => `Registered for ${isMeal(k) ? '' : 'the '}${KIND_LABEL[k].toLowerCase()}`;
 
-/** The choices for a window of `kind`: its own registrants, everyone, or those of the quiz or the conference. */
+/** The sheet's category columns (Quiz Category, Batch …), for windows meant for one group. */
+let categories: RegistrantFacets['categories'] = [];
+
+/** The choices for a window of `kind`: its own registrants, everyone, those of the quiz or the conference, or one sheet group. */
 function whoOptions(sel: HTMLSelectElement, kind: Kind, who: Who) {
   const others = KINDS.filter((k) => k !== kind && !isMeal(k));
   mount(
     sel,
     h('option', { value: '', selected: who === '' }, regFor(kind)),
     others.map((k) => h('option', { value: k, selected: who === k }, regFor(k))),
+    categories.map((c) =>
+      h(
+        'optgroup',
+        { label: `${regFor(kind)}, and ${c.column}` },
+        c.values.map((v) => h('option', { value: catWho(c.column, v.value), selected: who === catWho(c.column, v.value) }, `${c.column}: ${v.value}`)),
+      ),
+    ),
     h('option', { value: 'all', selected: who === 'all' }, 'Everyone with a pass'),
   );
+  // A saved group the sheet no longer has still shows.
+  if (who && !sel.value) sel.append(h('option', { value: who, selected: true }, who.startsWith('cat:') ? who.slice(4).replace(SEP, ': ') : who));
 }
 
 export const windows: View = (root) => {
@@ -90,7 +114,12 @@ export const windows: View = (root) => {
 
   async function reload() {
     dropCheckpointCache();
-    const [cp, stats] = await Promise.all([checkpoints(true), api<Stats>('/api/admin/stats').catch(() => null)]);
+    const [cp, stats, facets] = await Promise.all([
+      checkpoints(true),
+      api<Stats>('/api/admin/stats').catch(() => null),
+      api<RegistrantFacets>('/api/admin/registrants/facets').catch(() => null),
+    ]);
+    categories = facets?.categories ?? [];
     render(cp, stats);
   }
 
@@ -180,6 +209,8 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
   };
 
   const zero = haveRegs ? cps.filter((c) => stat.get(c.id)?.eligible === 0 && !c.everyone) : [];
+  // Each window allows one check-in per person, so two windows for one meal on a day mean two meals.
+  const twice = KINDS.filter(isMeal).filter((k) => cps.filter((c) => c.kind === k).length > 1);
   const isToday = day.date === todayIst(now);
 
   return h(
@@ -195,6 +226,20 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
       tmpl,
       del,
     ),
+    twice.length
+      ? h(
+          'div',
+          { class: 'notice notice-warn day-notice' },
+          twice.map((k) =>
+            h(
+              'div',
+              null,
+              h('strong', null, `! ${day.label} has ${cps.filter((c) => c.kind === k).length} ${KIND_LABEL[k].toLowerCase()} windows.`),
+              ' Each window lets a person in once, so someone could eat at each of them. For several counters, keep one window and open the scanner on several phones.',
+            ),
+          ),
+        )
+      : null,
     zero.length
       ? h(
           'div',
@@ -232,7 +277,7 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
       'p',
       { class: 'small muted table-note' },
       h('strong', null, 'Who can check in: '),
-      'usually the people registered for that event in the sheet. Pick “Registered for the quiz” for a meal only quiz participants get, such as meals on the quiz day. “Everyone with a pass” ignores the sheet.',
+      'usually the people registered for that event in the sheet. Pick “Registered for the quiz” for a meal only quiz participants get, such as meals on the quiz day. A sheet group, such as “Quiz Category: Junior Quiz”, lets in only that group of the people registered for the window’s event. “Everyone with a pass” ignores the sheet.',
     ),
   );
 }
@@ -336,7 +381,7 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
         i.end.value = cur.end;
         i.who.value = cur.who;
         // The eligible count depends on who the window lets in.
-        if (r.everyone !== c.everyone || r.forKind !== c.forKind) void reload();
+        if (r.everyone !== c.everyone || r.forKind !== c.forKind || r.forCol !== c.forCol || r.forVal !== c.forVal) void reload();
         dropCheckpointCache();
         toast('Saved. Applies to the next scan.', 'ok');
       },
@@ -403,7 +448,7 @@ function addRow(day: Day, cps: Checkpoint[], reload: () => Promise<void>) {
     const k = kind.value as Kind;
     if (!labelTouched) i.label.value = KIND_LABEL[k];
     [i.start.value, i.end.value] = DEFAULT_TIMES[k];
-    const who = i.who.value as Who;
+    const who = i.who.value;
     whoOptions(i.who, k, who === k ? '' : who);
   });
   const add = h('button', { class: 'btn btn-sm', type: 'button' }, 'Add window');

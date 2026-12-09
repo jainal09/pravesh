@@ -6,7 +6,7 @@ import type { AttendeeRow, CheckinRow, EligRow, ManualPull, ManualSyncResponse }
 import { KIND_BIT, KINDS, isKind } from '../shared/core';
 import { REAL, okWrites } from './checkin';
 import {
-  CHECKPOINTS_SQL, DAYS_SQL, T, chunk, isUniqueError, placeholders, readJson, toCheckpoint, toDay, userBatch,
+  CHECKPOINTS_SQL, DAYS_SQL, T, chunk, isUniqueError, parseJson, placeholders, readJson, toCheckpoint, toDay, userBatch,
   type CheckpointDbRow,
 } from './db';
 import { HttpError } from './util';
@@ -30,7 +30,10 @@ function pullStatements(db: D1Database, since: number | null, lastAttendeeId: nu
     // New people, plus anyone a re-upload of the sheet changed since the last pull.
     db.prepare(
       `SELECT a.id, a.name, a.email, a.phone, a.institution,
-         COALESCE((SELECT SUM(${BIT_CASE}) FROM eligibility e WHERE e.attendee_id = a.id AND e.day = 0), 0) AS m
+         COALESCE((SELECT SUM(${BIT_CASE}) FROM eligibility e WHERE e.attendee_id = a.id AND e.day = 0), 0) AS m,
+         a.cancelled_at IS NOT NULL AS x,
+         (SELECT json_group_object(j.key, j.value) FROM json_each(a.raw_json) j
+          WHERE j.key IN (SELECT for_col FROM checkpoints WHERE for_col IS NOT NULL)) AS cats
        FROM attendees a WHERE a.id > ?1 OR a.updated_at > ?2 ORDER BY a.id`,
     ).bind(lastAttendeeId, since === null ? Number.MAX_SAFE_INTEGER : since - OVERLAP_MS),
     // Day-specific eligibility is rare; the kind index keeps this to just those rows.
@@ -49,9 +52,16 @@ const toCheckinRow = (r: CheckinDbRow): CheckinRow => [
 
 function buildPull(res: D1Result[], now: number, full: boolean, extra: CheckinDbRow[] = []): ManualPull {
   const [att, elig, chk, days, cps] = res;
-  const attendees: AttendeeRow[] = (att.results as Record<string, unknown>[]).map((r) => [
-    r.id as number, r.name as string, r.email as string, (r.phone as string | null) ?? '', (r.institution as string | null) ?? '', r.m as number,
-  ]);
+  const attendees: AttendeeRow[] = (att.results as Record<string, unknown>[]).map((r) => {
+    const row: AttendeeRow = [
+      r.id as number, r.name as string, r.email as string, (r.phone as string | null) ?? '', (r.institution as string | null) ?? '', r.m as number,
+    ];
+    // Only when needed: cancelled, and the sheet values that windows ask for.
+    const cats = parseJson<Record<string, string>>(r.cats, {});
+    if (Object.keys(cats).length) row.push(r.x ? 1 : 0, cats);
+    else if (r.x) row.push(1);
+    return row;
+  });
   const eligRows: EligRow[] = [];
   for (const r of elig.results as { attendee_id: number; kind: string; day: number }[]) {
     if (isKind(r.kind)) eligRows.push([r.attendee_id, KIND_BIT[r.kind], r.day]);
@@ -134,6 +144,10 @@ manual.post('/sync', async (c) => {
   const checkins = parsed.items.filter((i) => i.type === 'checkin');
   const attempts = parsed.items.filter((i) => i.type === 'attempt');
 
+  // A window that now asks for a sheet value (Quiz Category = Junior Quiz): the laptop needs that value
+  // for everyone, so send everything again.
+  const again = since > 0
+    && (await c.env.DB.prepare('SELECT 1 FROM checkpoints WHERE for_col IS NOT NULL AND updated_at > ?1 LIMIT 1').bind(since - OVERLAP_MS).first()) !== null;
   for (let attempt = 0; attempt < 3; attempt++) {
     // ---- Read: session, known ids, attendees, checkpoints, current winners ----
     const reads: D1PreparedStatement[] = [db.prepare('SELECT id FROM checkpoints')];
@@ -233,7 +247,7 @@ manual.post('/sync', async (c) => {
     }
 
     // ---- Write and pull in one round trip (the batch is one transaction) ----
-    const pull = pullStatements(db, since || null, lastAttendeeId);
+    const pull = again ? pullStatements(db, null, 0) : pullStatements(db, since || null, lastAttendeeId);
     let res: D1Result[];
     try {
       res = await db.batch([...writes, ...pull]);
@@ -243,7 +257,7 @@ manual.post('/sync', async (c) => {
       throw e;
     }
     const out: ManualSyncResponse = {
-      ...buildPull(res.slice(writes.length), now, false, [...known.values()]),
+      ...buildPull(res.slice(writes.length), now, again, [...known.values()]),
       results: parsed.order.map((id) => ({ id, status: status.get(id) ?? 'rejected' })),
     };
     c.header('cache-control', 'no-store');

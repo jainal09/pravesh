@@ -123,7 +123,7 @@ describe('settings, exports and purge', () => {
   it('exports registrations and check-ins as CSV', async () => {
     const reg = await (await admin.req('GET', '/api/admin/export/registrations.csv')).text();
     const lines = reg.replace(/^﻿/, '').trim().split('\r\n');
-    expect(lines[0]).toBe('id,name,email,phone,institution,quiz,conference,breakfast,lunch,high_tea,pass_url,emailed_at,first_checkin_at,imported_at,upload_file,added,added_by');
+    expect(lines[0]).toBe('id,name,email,phone,institution,quiz,conference,breakfast,lunch,high_tea,pass_url,emailed_at,first_checkin_at,imported_at,upload_file,added,added_by,cancelled_at');
     expect(lines).toHaveLength(3);
     expect(lines.find((l) => l.includes('person1@'))).toContain(',,,,yes,,https://pravesh.test/p/');
 

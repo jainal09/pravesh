@@ -6,11 +6,11 @@ import type {
   AddedPerson, CheckinTag, ColumnMapping, DuplicateItem, HistoryItem, PersonMatch, RegistrantDetail, RegistrantFacets, RegistrantPage,
   RegistrantStatus, RegistrantSummary,
 } from '../../shared/api';
-import { KINDS, KIND_BIT, clipRaw, fixEmail, idFromCode, isKind, nameKey, personKey, phoneKey, regCode } from '../../shared/core';
+import { KINDS, KIND_BIT, KIND_LABEL, clipRaw, fixEmail, idFromCode, isKind, nameKey, personKey, phoneKey, regCode } from '../../shared/core';
 import { T, idParam, parseJson, readJson, str } from '../db';
 import { passUrl } from '../pass';
 import { REAL } from '../checkin';
-import { HttpError, clampInt, newToken } from '../util';
+import { HttpError, clampInt, csvResponse, isoIst, newToken, toCsv } from '../util';
 import { countStatements } from './upload';
 
 const PAGE_SIZE = 50;
@@ -36,6 +36,7 @@ const toSummary = (r: Record<string, unknown>, checkins: CheckinTag[] = []): Reg
   email: r.email as string,
   institution: (r.institution as string | null) ?? null,
   byHand: r.added_by !== null && r.added_by !== undefined,
+  cancelled: r.cancelled_at !== null && r.cancelled_at !== undefined,
   regs: r.reg_mask as number,
   checkedIn: r.first_checkin_at !== null,
   emailed: r.emailed_at !== null,
@@ -72,70 +73,84 @@ const STATUS_SQL: Record<RegistrantStatus, string> = {
   out: 'a.first_checkin_at IS NULL',
   no_email: "a.email = ''",
   not_emailed: "a.emailed_at IS NULL AND a.email != ''",
+  cancelled: 'a.cancelled_at IS NOT NULL',
 };
 const MAX_FILTERS = 6;
+const LIST_COLS = 'a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.first_checkin_at, a.emailed_at, a.added_by, a.cancelled_at';
 
-people.get('/registrants', async (c) => {
-  const db = c.env.DB;
-  const q = (c.req.query('q') ?? '').trim().replace(/\s+/g, ' ');
-  const event = c.req.query('event');
-  const college = (c.req.query('college') ?? '').trim().slice(0, 200);
-  const status = c.req.query('status') ?? '';
-  const page = clampInt(c.req.query('page'), 1, 100_000, 1);
-  const offset = (page - 1) * PAGE_SIZE;
-  const cols = 'a.id, a.name, a.email, a.institution, a.reg_mask, a.first_checkin_at, a.emailed_at, a.added_by';
-  const source = c.req.query('source');
-  // Page clause; `n` is the number of the LIMIT parameter.
-  const order = (n: number) => `ORDER BY a.name COLLATE NOCASE, a.id LIMIT ?${n} OFFSET ?${n + 1}`;
-  const byEvent = isKind(event) ? `(a.reg_mask & ${KIND_BIT[event]}) != 0` : '';
+/**
+ * The registrants list filters as SQL (see RegistrantPage in api.ts), shared by the list and its CSV.
+ * `simple` means only the event filter (or none) is set, so the list can walk the name index.
+ */
+function listFilter(url: string) {
+  const sp = new URL(url).searchParams;
+  const q = (sp.get('q') ?? '').trim().replace(/\s+/g, ' ');
+  const event = sp.get('event');
+  const college = (sp.get('college') ?? '').trim().slice(0, 200);
+  const status = sp.get('status') ?? '';
+  const source = sp.get('source');
+  const at = Number(sp.get('at'));
   // Sheet columns: f.Batch=IV BPT
-  const sheetFilters = [...new URL(c.req.url).searchParams]
+  const sheet = [...sp]
     .filter(([k, v]) => k.startsWith('f.') && k.length > 2 && v !== '')
     .slice(0, MAX_FILTERS)
     .map(([k, v]) => [k.slice(2, 202), v.slice(0, 500)] as const);
 
+  const where = ['a.is_test = 0'];
+  const params: unknown[] = [];
+  const param = (v: unknown) => {
+    params.push(v);
+    return `?${params.length}`;
+  };
+  // Cancelled people only show when asked for.
+  where.push(status === 'cancelled' ? 'a.cancelled_at IS NOT NULL' : 'a.cancelled_at IS NULL');
+  if (isKind(event)) where.push(`(a.reg_mask & ${KIND_BIT[event]}) != 0`);
+  const simple = !q && !college && !(status in STATUS_SQL) && !sheet.length && source !== 'sheet' && source !== 'hand' && !(at > 0);
+  if (q) {
+    // A registration code ("0123", "#123") also matches that person's id.
+    const like = param(likePattern(q));
+    where.push(`(a.name LIKE ${like} ESCAPE '\\' OR a.email LIKE ${like} ESCAPE '\\' OR a.id = ${idFromCode(q) ?? 0})`);
+  }
+  if (college) where.push(`a.institution = ${param(college)}`);
+  if (status in STATUS_SQL && status !== 'cancelled') where.push(STATUS_SQL[status as RegistrantStatus]);
+  if (source === 'hand') where.push('a.added_by IS NOT NULL');
+  if (source === 'sheet') where.push('a.added_by IS NULL');
+  if (Number.isSafeInteger(at) && at > 0) {
+    where.push(`EXISTS (SELECT 1 FROM checkins c WHERE c.attendee_id = a.id AND c.checkpoint_id = ${param(at)} AND c.status = 'ok')`);
+  }
+  for (const [col, val] of sheet) {
+    where.push(`EXISTS (SELECT 1 FROM json_each(a.raw_json) j WHERE j.key = ${param(col)} AND j.value = ${param(val)})`);
+  }
+  return { cond: `WHERE ${where.join(' AND ')}`, params, simple, event: isKind(event) ? event : null, at: at > 0 ? at : null };
+}
+
+people.get('/registrants', async (c) => {
+  const db = c.env.DB;
+  const page = clampInt(c.req.query('page'), 1, 100_000, 1);
+  const offset = (page - 1) * PAGE_SIZE;
+  // Page clause; `n` is the number of the LIMIT parameter.
+  const order = (n: number) => `ORDER BY a.name COLLATE NOCASE, a.id LIMIT ?${n} OFFSET ?${n + 1}`;
+  const f = listFilter(c.req.url);
+
   let rows: Record<string, unknown>[];
   let total: number;
-  if (!q && !college && !(status in STATUS_SQL) && !sheetFilters.length && source !== 'sheet' && source !== 'hand') {
+  if (f.simple) {
     // Walks the name index for one page; the total comes from the counters.
     const [meta, res] = await db.batch([
       db.prepare("SELECT key, value FROM meta WHERE key IN ('attendees_total', 'reg_counts')"),
-      db.prepare(`SELECT ${cols} FROM attendees a WHERE a.is_test = 0 ${byEvent ? 'AND ' + byEvent : ''} ${order(1)}`)
-        .bind(PAGE_SIZE, offset),
+      db.prepare(`SELECT ${LIST_COLS} FROM attendees a ${f.cond} ${order(1)}`).bind(PAGE_SIZE, offset),
     ]);
     const m = Object.fromEntries((meta.results as { key: string; value: string }[]).map((r) => [r.key, r.value]));
     rows = res.results as Record<string, unknown>[];
-    total = isKind(event)
-      ? Number(parseJson<Record<string, number>>(m.reg_counts, {})[event]) || 0
-      : Number(m.attendees_total) || 0;
+    total = f.event ? Number(parseJson<Record<string, number>>(m.reg_counts, {})[f.event]) || 0 : Number(m.attendees_total) || 0;
   } else {
     // A search or filter reads the whole (small) table once; the window function gives the total in the same pass.
-    // A registration code ("0123", "#123") also matches that person's id.
-    const where = ['a.is_test = 0'];
-    const params: unknown[] = [];
-    const param = (v: unknown) => {
-      params.push(v);
-      return `?${params.length}`;
-    };
-    if (q) {
-      const like = param(likePattern(q));
-      where.push(`(a.name LIKE ${like} ESCAPE '\\' OR a.email LIKE ${like} ESCAPE '\\' OR a.id = ${idFromCode(q) ?? 0})`);
-    }
-    if (byEvent) where.push(byEvent);
-    if (college) where.push(`a.institution = ${param(college)}`);
-    if (status in STATUS_SQL) where.push(STATUS_SQL[status as RegistrantStatus]);
-    if (source === 'hand') where.push('a.added_by IS NOT NULL');
-    if (source === 'sheet') where.push('a.added_by IS NULL');
-    for (const [col, val] of sheetFilters) {
-      where.push(`EXISTS (SELECT 1 FROM json_each(a.raw_json) j WHERE j.key = ${param(col)} AND j.value = ${param(val)})`);
-    }
-    const cond = `WHERE ${where.join(' AND ')}`;
-    const n = params.length;
-    rows = (await db.prepare(`SELECT ${cols}, COUNT(*) OVER () AS total FROM attendees a ${cond} ${order(n + 1)}`)
-      .bind(...params, PAGE_SIZE, offset).all()).results as Record<string, unknown>[];
+    const n = f.params.length;
+    rows = (await db.prepare(`SELECT ${LIST_COLS}, COUNT(*) OVER () AS total FROM attendees a ${f.cond} ${order(n + 1)}`)
+      .bind(...f.params, PAGE_SIZE, offset).all()).results as Record<string, unknown>[];
     if (rows.length) total = rows[0].total as number;
     else if (page === 1) total = 0;
-    else total = (await db.prepare(`SELECT COUNT(*) AS n FROM attendees a ${cond}`).bind(...params).first<{ n: number }>())?.n ?? 0;
+    else total = (await db.prepare(`SELECT COUNT(*) AS n FROM attendees a ${f.cond}`).bind(...f.params).first<{ n: number }>())?.n ?? 0;
   }
   const checkins = await checkinsFor(db, rows);
   c.header('cache-control', 'no-store');
@@ -157,6 +172,64 @@ people.post('/registrants/:id/resend', async (c) => {
   return c.json({ ok: true });
 });
 
+/** The list as shown on the Registrants page, with the same filters, every page at once. */
+people.get('/registrants.csv', async (c) => {
+  const f = listFilter(c.req.url);
+  const db = c.env.DB;
+  // With a window filter, also when they checked in there.
+  const at = f.at
+    ? `, (SELECT ${T('c')} FROM checkins c WHERE c.attendee_id = a.id AND c.checkpoint_id = ${f.at} AND c.status = 'ok') AS at_time`
+    : '';
+  const { results } = await db.prepare(`SELECT ${LIST_COLS}, a.raw_json${at} FROM attendees a ${f.cond} ORDER BY a.name COLLATE NOCASE, a.id`)
+    .bind(...f.params).all<Record<string, unknown>>();
+  const checkins = await checkinsFor(db, results);
+  const header = ['code', 'name', 'email', 'phone', 'college', 'registered_for', ...(f.at ? ['checked_in_here_at'] : []), 'checked_in_for', 'added'];
+  const rows = results.map((r) => [
+    regCode(r.id as number), r.name, r.email, r.phone, r.institution,
+    KINDS.filter((k) => (r.reg_mask as number) & KIND_BIT[k]).map((k) => KIND_LABEL[k]).join(', '),
+    ...(f.at ? [r.at_time ? isoIst(r.at_time as number) : ''] : []),
+    (checkins.get(r.id as number) ?? []).map((t) => `${t.day} ${t.label}`).join('; '),
+    r.added_by !== null ? 'by hand' : 'sheet',
+  ]);
+  return csvResponse('registrants.csv', toCsv(header, rows));
+});
+
+/** Cancel a registration: the pass stops working and they leave every count. Their history stays. */
+people.post('/registrants/:id/cancel', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const note = str((await readJson(c.req)).reason, 200) || null;
+  const db = c.env.DB;
+  const now = Date.now();
+  const [upd] = await db.batch([
+    // updated_at: offline laptops pick the change up on their next sync.
+    db.prepare(
+      `UPDATE attendees SET cancelled_at = ?2, cancelled_by = ?3, cancel_note = ?4, updated_at = ?2, scan_v = scan_v + 1
+       WHERE id = ?1 AND is_test = 0 AND cancelled_at IS NULL`,
+    ).bind(id, now, c.get('user').id, note),
+    ...countStatements(db),
+  ]);
+  if (!upd.meta.changes) {
+    const row = await db.prepare('SELECT cancelled_at FROM attendees WHERE id = ?1 AND is_test = 0').bind(id).first();
+    if (!row) throw new HttpError(404, 'Registrant not found.');
+  }
+  return c.json({ ok: true });
+});
+
+people.post('/registrants/:id/restore', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const db = c.env.DB;
+  const now = Date.now();
+  const [upd] = await db.batch([
+    db.prepare(
+      `UPDATE attendees SET cancelled_at = NULL, cancelled_by = NULL, cancel_note = NULL, updated_at = ?2, scan_v = scan_v + 1
+       WHERE id = ?1 AND is_test = 0`,
+    ).bind(id, now),
+    ...countStatements(db),
+  ]);
+  if (!upd.meta.changes) throw new HttpError(404, 'Registrant not found.');
+  return c.json({ ok: true });
+});
+
 /**
  * What the list can be narrowed by: the colleges, and the sheet's columns with a few repeating values
  * (Registration Type, Quiz Category, Batch). Name, email, phone and college columns are left out.
@@ -166,15 +239,15 @@ people.get('/registrants/facets', async (c) => {
   const [colleges, values, sample, map] = await db.batch([
     db.prepare(
       `SELECT institution AS value, COUNT(*) AS n FROM attendees
-       WHERE is_test = 0 AND institution IS NOT NULL AND institution != '' GROUP BY institution ORDER BY institution COLLATE NOCASE`,
+       WHERE is_test = 0 AND cancelled_at IS NULL AND institution IS NOT NULL AND institution != '' GROUP BY institution ORDER BY institution COLLATE NOCASE`,
     ),
     db.prepare(
       `WITH v AS (SELECT j.key AS k, j.value AS v, COUNT(*) AS n FROM attendees a, json_each(a.raw_json) j
-                  WHERE a.is_test = 0 AND j.type = 'text' AND j.value != '' GROUP BY j.key, j.value),
+                  WHERE a.is_test = 0 AND a.cancelled_at IS NULL AND j.type = 'text' AND j.value != '' GROUP BY j.key, j.value),
             keep AS (SELECT k FROM v GROUP BY k HAVING COUNT(*) BETWEEN 2 AND ${MAX_VALUES} AND MAX(n) > 1)
        SELECT v.k, v.v, v.n FROM v JOIN keep USING (k) ORDER BY v.k, v.v COLLATE NOCASE`,
     ),
-    db.prepare('SELECT raw_json FROM attendees WHERE is_test = 0 ORDER BY id LIMIT 1'),
+    db.prepare('SELECT raw_json FROM attendees WHERE is_test = 0 AND cancelled_at IS NULL ORDER BY id LIMIT 1'),
     db.prepare('SELECT mapping_json FROM column_mappings WHERE id = 1'),
   ]);
   const mapping = parseJson<ColumnMapping | null>((map.results[0] as { mapping_json?: string } | undefined)?.mapping_json, null);
@@ -200,8 +273,10 @@ people.get('/registrants/:id', async (c) => {
   const [att, elig, chk, scans] = await db.batch([
     db.prepare(
       `SELECT a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.token, a.raw_json, a.emailed_at, a.emailed_via, a.created_at,
-              a.upload_id, u.filename, u.created_at AS upload_at, a.added_by, ab.username AS added_by_name
-       FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id LEFT JOIN admins ab ON ab.id = a.added_by WHERE a.id = ?1`,
+              a.upload_id, u.filename, u.created_at AS upload_at, a.added_by, ab.username AS added_by_name,
+              a.cancelled_at, a.cancel_note, cb.username AS cancelled_by_name
+       FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id LEFT JOIN admins ab ON ab.id = a.added_by
+       LEFT JOIN admins cb ON cb.id = a.cancelled_by WHERE a.id = ?1`,
     ).bind(id),
     db.prepare('SELECT kind, day FROM eligibility WHERE attendee_id = ?1').bind(id),
     db.prepare(
@@ -266,6 +341,9 @@ people.get('/registrants/:id', async (c) => {
       ? { id: a.upload_id as number, filename: a.filename as string, createdAt: a.upload_at as number }
       : null,
     byHand: a.added_by !== null ? { by: (a.added_by_name as string | null) ?? null } : null,
+    cancelled: a.cancelled_at !== null
+      ? { at: a.cancelled_at as number, by: (a.cancelled_by_name as string | null) ?? null, note: (a.cancel_note as string | null) ?? null }
+      : null,
     history,
   });
 });
@@ -290,8 +368,8 @@ people.post('/registrants', async (c) => {
   const db = c.env.DB;
 
   const { results: everyone } = await db
-    .prepare('SELECT id, name, email, phone, institution, match_key FROM attendees WHERE is_test = 0')
-    .all<{ id: number; name: string; email: string; phone: string | null; institution: string | null; match_key: string }>();
+    .prepare('SELECT id, name, email, phone, institution, match_key, cancelled_at FROM attendees WHERE is_test = 0')
+    .all<{ id: number; name: string; email: string; phone: string | null; institution: string | null; match_key: string; cancelled_at: number | null }>();
   const nk = nameKey(name);
   const pk = phoneKey(phone);
   const matches: PersonMatch[] = [];
@@ -302,10 +380,15 @@ people.post('/registrants', async (c) => {
       : pk && phoneKey(p.phone) === pk ? 'same phone'
       : nameKey(p.name) === nk ? 'same name'
       : '';
-    if (why) matches.push({ id: p.id, name: p.name, email: p.email, institution: p.institution, phone: p.phone, why });
+    if (why) matches.push({ id: p.id, name: p.name, email: p.email, institution: p.institution, phone: p.phone, why: p.cancelled_at ? `${why}, cancelled` : why });
   }
-  const same = matches.find((m) => m.why === 'same name and email');
-  if (same) return c.json({ error: `${same.name} is already registered, code ${regCode(same.id)}.`, matches: [same] }, 409);
+  const same = matches.find((m) => m.why.startsWith('same name and email'));
+  if (same) {
+    const error = same.why.endsWith('cancelled')
+      ? `${same.name} was registered and then cancelled, code ${regCode(same.id)}. Restore them on their page instead.`
+      : `${same.name} is already registered, code ${regCode(same.id)}.`;
+    return c.json({ error, matches: [same] }, 409);
+  }
   if (matches.length && b.confirm !== true) {
     return c.json({ error: 'Someone like this is already registered. Check it is not the same person.', matches: matches.slice(0, 10) }, 409);
   }

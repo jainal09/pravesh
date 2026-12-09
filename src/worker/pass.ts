@@ -12,6 +12,11 @@ const NOT_FOUND_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-
 <style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:15vh 1.5rem;color:#1a1d24;text-align:center}h1{font-size:1.4rem}</style>
 </head><body><h1>Pass not found</h1><p>Check the link in your email, or ask at the help desk.</p></body></html>`;
 
+const CANCELLED_HTML = NOT_FOUND_HTML.replace('<title>Pass not found</title>', '<title>Pass cancelled</title>').replace(
+  '<h1>Pass not found</h1><p>Check the link in your email, or ask at the help desk.</p>',
+  '<h1>This pass has been cancelled</h1><p>If you think this is a mistake, ask at the help desk.</p>',
+);
+
 const passHeaders = {
   'content-type': 'text/html; charset=utf-8',
   'cache-control': 'no-store',
@@ -56,7 +61,7 @@ pass.get('/p/:token', async (c) => {
   const db = c.env.DB;
   const [att, meals] = await db.batch([
     db.prepare(
-      `SELECT id, name, institution, reg_mask, is_test, scan_v, last_scan, (SELECT value FROM meta WHERE key = 'event_name') AS event_name
+      `SELECT id, name, institution, reg_mask, is_test, cancelled_at, scan_v, last_scan, (SELECT value FROM meta WHERE key = 'event_name') AS event_name
        FROM attendees WHERE token = ?1`,
     ).bind(token),
     db.prepare(
@@ -65,9 +70,13 @@ pass.get('/p/:token', async (c) => {
     ),
   ]);
   const row = att.results[0] as
-    | { id: number; name: string; institution: string | null; reg_mask: number; is_test: number; scan_v: number; last_scan: string | null; event_name: string | null }
+    | {
+        id: number; name: string; institution: string | null; reg_mask: number; is_test: number; cancelled_at: number | null;
+        scan_v: number; last_scan: string | null; event_name: string | null;
+      }
     | undefined;
   if (!row) return new Response(NOT_FOUND_HTML, { status: 404, headers: passHeaders });
+  if (row.cancelled_at) return new Response(CANCELLED_HTML, { status: 410, headers: passHeaders });
 
   const data: PassData = {
     token,
