@@ -119,6 +119,32 @@ function showLast(l: LastScan | null | undefined, fresh: boolean) {
 
 const isFresh = (l: LastScan | null | undefined) => !!l && Date.now() - l.t < FRESH_MS;
 
+let popTimer = 0;
+
+/**
+ * A scan that arrives while the pass is open pops up over it: the result, the counter's tag line,
+ * and OK. It closes by itself after 20 s, so the QR is back for the next counter.
+ */
+function popResult(l: LastScan) {
+  const d = $('pop') as HTMLDialogElement;
+  if (typeof d.showModal !== 'function') return; // very old browsers: the box below still shows it
+  const tone: Tone = l.r === 'ok' ? 'ok' : l.r === 'no_window' ? 'warn' : 'err';
+  d.className = `pop pop-${tone}`;
+  d.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[tone]}"/></svg>`;
+  const t = el('b', resultLine(l.r, l.k, l.l, { at: l.at, s: l.s, e: l.e, forKind: l.f, forVal: l.v }));
+  t.id = 'pop-t';
+  d.append(t);
+  if (l.r === 'ok' && l.q) d.append(el('q', l.q));
+  d.append(el('span', 'Scanned at ' + when(l.t)));
+  const ok = el('button', 'OK') as HTMLButtonElement;
+  ok.type = 'button';
+  ok.addEventListener('click', () => d.close());
+  d.append(ok);
+  if (!d.open) d.showModal();
+  clearTimeout(popTimer);
+  popTimer = window.setTimeout(() => d.open && d.close(), 20_000);
+}
+
 // ---------- Polling ----------
 // Visible only. 4 s for 45 s, 10 s until 3 min, 30 s until 10 min, then stop.
 // After a new result: 30 s for 2 min, then stop. Becoming visible or tapping refresh starts over.
@@ -166,6 +192,7 @@ function startPolling(d: PassData) {
         v = s.v;
         if (s.last !== undefined) {
           showLast(s.last, isFresh(s.last));
+          if (s.last && isFresh(s.last)) popResult(s.last);
           if (s.last) {
             afterResult = true;
             since = Date.now();
@@ -253,7 +280,13 @@ if (!data) {
 } else {
   document.title = `${data.name} · ${data.eventName}`;
   $('ev').textContent = data.eventName;
-  if (data.test) $('pk').textContent = 'Test pass';
+  // A test pass says so plainly: a yellow pill with a flask, where real passes say "Entry pass".
+  if (data.test) {
+    const pk = $('pk');
+    pk.className = 'test-pill';
+    pk.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6.5L4.6 18.3A1.8 1.8 0 0 0 6.2 21h11.6a1.8 1.8 0 0 0 1.6-2.7L14 9.5V3M7.5 14h9"/></svg>';
+    pk.append('Test pass');
+  }
   $('nm').textContent = data.name;
   if (data.institution) {
     $('co').textContent = data.institution;
@@ -288,6 +321,13 @@ if (!data) {
   addEventListener('resize', () => fitQr(svgEl, size));
 
   showLast(data.last, isFresh(data.last));
+  // Tapping outside the pop-up card closes it.
+  $('pop').addEventListener('click', (e) => {
+    const d = e.currentTarget as HTMLDialogElement;
+    const r = d.getBoundingClientRect();
+    const ev = e as MouseEvent;
+    if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) d.close();
+  });
   startPolling(data);
   addEventListener('load', registerOffline);
 }

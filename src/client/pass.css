@@ -229,3 +229,22 @@ h1 { margin: 0; font-size: clamp(32px, 11vw, 44px); line-height: 1.05; overflow-
 @media (prefers-reduced-motion: reduce) {
   .st-new { animation: none; }
 }
+
+/* A scan that just arrived, popped up over the pass. */
+.pop { width: min(90vw, 400px); max-width: none; margin: auto; padding: 24px 22px 18px; border: 0; border-radius: 12px; color: #fff; background: var(--ok); }
+.pop[open] { display: grid; gap: 10px; animation: in 0.2s ease-out; }
+.pop::backdrop { background: rgba(0, 0, 0, 0.55); }
+.pop-err { background: var(--err); }
+.pop-warn { background: #f0a500; color: #111; }
+.pop svg { width: 52px; height: 52px; }
+.pop path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.pop b { font: 700 26px / 1.15 var(--sign); }
+.pop q { font-size: 17px; line-height: 1.45; font-style: italic; }
+.pop span { font-size: 14px; opacity: 0.9; }
+.pop button { margin-top: 6px; min-height: 48px; border: 2px solid currentColor; border-radius: 8px; background: transparent; color: inherit; font: 700 18px var(--sign); cursor: pointer; }
+.pop button:focus { outline: none; }
+.pop button:focus-visible { background: rgba(255, 255, 255, 0.16); }
+
+/* Test passes: a yellow pill with a flask in the bar, instead of "Entry pass". */
+.pbar .test-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 11px 3px 8px; border-radius: 999px; background: #ffcf33; color: #000; font-size: 14px; font-weight: 700; }
+.test-pill svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
