@@ -1,0 +1,52 @@
+src/client/admin.ts
+  s_c9f4a9039a87dd::t_3228e44076a624 22
+test/unit/mapping.test.ts
+  s_c9f4a9039a87dd::t_c0efce8bbf6022 501-514
+src/client/lib.ts
+  s_c9f4a9039a87dd::t_ec50e59704f6db 44-45,82
+src/client/admin/people.ts
+  s_c9f4a9039a87dd::t_3228e44076a624 35-37,50,108,110,117-118,141,178,210,321,344-346
+src/worker/admin/people.ts
+  s_c9f4a9039a87dd::t_1c13e94e3946af 10
+  s_c9f4a9039a87dd::t_4b29c547f9dd64 6-7,9,13-14,17-18,38,86-87,99,127-128,203-204,268,273-327
+  s_c9f4a9039a87dd::t_fd60feb49afba6 328-329
+test/worker/addperson.test.ts
+  s_c9f4a9039a87dd::t_deec6bbcf38b5b 1-67
+src/shared/api.ts
+  s_c9f4a9039a87dd::t_4b29c547f9dd64 135,164,168,181-191,216,273-274
+src/worker/admin/data.ts
+  s_c9f4a9039a87dd::t_4b29c547f9dd64 15-18,20,26
+src/client/admin/addperson.ts
+  s_c9f4a9039a87dd::t_ec50e59704f6db 9,111,126-127
+  s_c9f4a9039a87dd::t_fa508bdb7826cd 1-8,10-110,112-125,128-183
+migrations/0007_added_by_hand.sql
+  s_c9f4a9039a87dd::t_4b29c547f9dd64 1-4
+src/worker/admin/stats.ts
+  s_c9f4a9039a87dd::t_4b29c547f9dd64 53,62-63,103
+src/worker/admin/upload.ts
+  s_c9f4a9039a87dd::t_4b29c547f9dd64 78
+src/client/admin.css
+  s_c9f4a9039a87dd::t_3228e44076a624 426-434
+src/client/admin/overview.ts
+  s_c9f4a9039a87dd::t_3228e44076a624 82
+src/client/admin/mapping.ts
+  s_c9f4a9039a87dd::t_c0efce8bbf6022 464,483,491,573-574
+test/worker/admin.test.ts
+  s_c9f4a9039a87dd::t_93744afd7d69c8 126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ef414713dbf7dd3e040aa6b4b3e76778d597d6be",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
