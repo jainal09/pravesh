@@ -14,7 +14,7 @@ export const email: View = (root) => {
     root,
     pageHead('Email'),
     tips('email', [{ id: 'mailer', text: 'Pass emails go out from the Conference Mailer sheet', target: '#mailer' }], '/help#email'),
-    h('p', { class: 'lede' }, 'Pass links go out from the organiser’s own Google account through the Conference Mailer sheet. If the sheet cannot be used, export a CSV for a mail merge instead.'),
+    h('p', { class: 'lede' }, 'Pass links go out through the Gmail of the sending Google account, from the Conference Mailer sheet. If the sheet cannot be used, export a CSV for a mail merge instead.'),
     summary,
     h('section', { class: 'panel', id: 'mailer' }, h('div', { class: 'panel-head' }, h('h2', null, 'Conference Mailer sheet')), mailer),
     h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Fallback: CSV mail merge')), csvTools, batches),
@@ -170,7 +170,7 @@ function mailerStatus(m: MailerStatus, waiting: number) {
         ? 'Set the MAILER_KEY secret on the Worker to switch it on. '
         : m.lastSeen && !recent && waiting
           ? 'The sheet has not checked in for a while and people are waiting. In the sheet, choose Conference Mailer → Start sending. '
-          : 'The sheet runs every 10 minutes under the organiser’s Google account and picks up new registrants by itself. ',
+          : 'The sheet sends a batch every 10 minutes from the sending Google account and picks up new registrants by itself, also after an Excel upload. Nobody is emailed twice. ',
       h('a', { href: GUIDE, target: '_blank', rel: 'noopener' }, 'Setup guide ↗'),
     ),
   ];
@@ -181,6 +181,7 @@ function fig(n: number, label: string) {
 }
 
 function howTo() {
+  const li = (...parts: (Node | string)[]) => h('li', null, ...parts);
   return h(
     'section',
     { class: 'panel' },
@@ -188,25 +189,54 @@ function howTo() {
     h(
       'div',
       { class: 'panel-body howto' },
-      h('h3', null, 'Conference Mailer sheet (Google Workspace)'),
+      h('h3', null, 'Conference Mailer sheet'),
       h(
         'ol',
         null,
-        h('li', null, 'Open the prepared sheet’s copy link while signed in to the sending account, and make a copy.'),
-        h('li', null, 'In the Settings tab, paste the API key you were given.'),
-        h('li', null, 'Conference Mailer → Send one test email to me. Approve the permissions once (Google shows an “unverified app” screen; that is expected).'),
-        h('li', null, 'Conference Mailer → Start sending. It sends in batches every 10 minutes until everyone has their pass, and keeps a log in the Log tab.'),
+        li('Open the Conference Mailer sheet while signed in to the Google account that sends the passes (a college Google account).'),
+        li(
+          'Settings tab: the ', h('strong', null, 'API key'), '; a ', h('strong', null, 'From name'), ' such as QuizCon; the subject and body (keep ',
+          h('code', null, '{name}'), ' and ', h('code', null, '{link}'), '); ', h('strong', null, 'Emails per run'), ' 30.',
+        ),
+        li(
+          h('strong', null, 'Conference Mailer → Send a test email to another address…'),
+          ' and send it to a personal Gmail that has never had mail from this account. Check it is in the inbox, not Spam. The first time, Google asks to approve “Send email on your behalf” and shows an “unverified app” screen; that is expected (Advanced → Go to Conference Mailer → Allow).',
+        ),
+        li(
+          h('strong', null, 'Conference Mailer → Start sending'),
+          '. It emails 30 people every 10 minutes until everyone has their pass (about 2 hours for 330 people), on Google’s servers: the laptop can be closed. Leave it on until after the event so new registrants and “Send again” go out by themselves.',
+        ),
       ),
-      h('p', { class: 'small' }, h('a', { href: GUIDE, target: '_blank', rel: 'noopener' }, 'Full setup guide ↗')),
+      h(
+        'p',
+        { class: 'small' },
+        'Progress: the sheet’s Settings tab (Last run, Last result), its Log tab (one row per email), and this page. ',
+        h('a', { href: GUIDE, target: '_blank', rel: 'noopener' }, 'Full setup guide ↗'),
+      ),
+      h('h3', null, 'If the emails land in Spam'),
+      h(
+        'ul',
+        null,
+        li(
+          'The sheet must send through the Gmail API: its ', h('code', null, 'appsscript.json'),
+          ' switches on the Gmail service. Emails sent by Apps Script’s own mail service (MailApp) went to Spam in tests, while the same text typed in Gmail or sent through the Gmail API landed in the inbox.',
+        ),
+        li('Write it as a letter from people: the event, the dates and place, a contact name and phone, and “reply to this email”. Keep [Test] and similar out of the subject.'),
+        li('Tell people in the WhatsApp groups who the email comes from and to check Spam; each “Not spam” helps the emails after it.'),
+      ),
       h('h3', null, 'Fallback: CSV mail merge'),
       h(
         'ol',
         null,
-        h('li', null, 'Export the not-yet-emailed CSV above.'),
-        h('li', null, 'Send it with a mail merge tool: Gmail’s mail merge if your Workspace edition has it, a mail merge add-on, or Word with Outlook (Mailings → Start Mail Merge → E-mail Messages).'),
-        h('li', null, 'Back here, click “Mark these as emailed” on that batch.'),
+        li('Export the not-yet-emailed CSV above.'),
+        li('Send it with a mail merge tool: Gmail’s mail merge if your Workspace edition has it, a mail merge add-on, or Word with Outlook (Mailings → Start Mail Merge → E-mail Messages).'),
+        li('Back here, click “Mark these as emailed” on that batch.'),
       ),
-      h('p', { class: 'small muted' }, 'Google Workspace accounts can send about 1,500 emails a day from a script. The sheet stops just short of that and carries on the next day.'),
+      h(
+        'p',
+        { class: 'small muted' },
+        'The sheet sends at most 1,500 emails in any 24 hours (a college Google account may send 2,000 a day in all) and carries on by itself after that. A personal Gmail account allows far fewer, about 500 a day.',
+      ),
     ),
   );
 }

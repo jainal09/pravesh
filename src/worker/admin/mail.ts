@@ -7,6 +7,7 @@ import { CsvSender, renderPassEmail } from '../email';
 import { idParam, parseJson, readJson } from '../db';
 import { passUrl } from '../pass';
 import { HttpError, csvResponse } from '../util';
+import { regCode } from '../../shared/core';
 
 const BATCH_SQL = 'SELECT b.*, a.username FROM email_batches b LEFT JOIN admins a ON a.id = b.admin_id';
 
@@ -107,7 +108,7 @@ mail.post('/email/batches/:id/mark', async (c) => {
 
 mail.get('/email/template', async (c) => {
   const row = await c.env.DB.prepare("SELECT value FROM meta WHERE key = 'event_name'").first<{ value: string }>();
-  return c.json(renderPassEmail({ name: 'Asha Patel', eventName: row?.value ?? '', passUrl: passUrl(c.req.url, 'sample-pass-token-0000'), code: '0123' }));
+  return c.json(renderPassEmail({ name: 'Asha Patel', eventName: row?.value ?? '', passUrl: passUrl(c.req.url, 'sample-pass-token-0000'), code: regCode(123) }));
 });
 
 export default mail;

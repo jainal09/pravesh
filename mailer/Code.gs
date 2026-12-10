@@ -25,18 +25,21 @@ const DAILY_LIMIT = 1500; // most emails the script sends in any 24 hours (Gmail
 const SEND_GAP_MS = 1000; // pause between emails: steady sending looks less like a blast
 const LOG_HEADER = ['Time', 'Name', 'Email', 'Status', 'Detail', 'Ref'];
 
+// Written as a letter from people, with a way to reply: this is the wording that landed in the inbox in tests.
 const DEFAULT_BODY = [
   'Dear {name},',
   '',
-  'Your registration for {event} is confirmed. This is your personal entry pass:',
-  '',
+  'Thank you for registering for {event}. Your entry pass is ready. Please open it on your phone:',
   '{link}',
   '',
-  'Open it on your phone and show the QR code at the entrance and at the meal counters. If the QR code does not scan, tell the volunteer your registration code: {code}.',
+  'Show the QR code on the pass at the registration desk and at the meal counters. If it does not scan, tell the volunteer your registration code: {code}.',
   '',
-  'Please keep this link to yourself; it is your pass.',
+  'The pass is personal, so please do not forward this email.',
   '',
-  'See you at {event}.',
+  'For any questions, reply to this email.',
+  '',
+  'Warm regards,',
+  '{event} Organising Committee',
 ].join('\n');
 
 // Settings tab rows: [label, default value, note]. Values are found by label, so rows can move.

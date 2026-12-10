@@ -57,8 +57,9 @@ describe('mail merge (acceptance 9)', () => {
     const t = await admin.get('/api/admin/email/template');
     expect(t.subject).toBe('Your entry pass for QUIZCON: Asha Patel');
     expect(t.text).toContain('https://pravesh.test/p/');
-    expect(t.text).toContain('show the QR code at the entrance');
-    expect(t.text).toContain('registration code: 0123');
+    expect(t.text).toContain('Show the QR code on the pass at the registration desk');
+    expect(t.text).toContain('registration code: QC-0123');
+    expect(t.text).toContain('reply to this email');
     const m = renderPassEmail({ name: '<Ravi & Co>', eventName: 'QUIZCON', passUrl: 'https://x.test/p/abc' });
     expect(m.html).toContain('&lt;Ravi &amp; Co&gt;');
     expect(m.text).toContain('Dear <Ravi & Co>,');

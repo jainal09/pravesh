@@ -310,7 +310,7 @@ tr.is-past .w-name { color: var(--ink-2); }
 .mail-html { width: 100%; height: 320px; border: 1px solid var(--rule-2); border-radius: var(--radius); margin-top: 8px; background: #fff; }
 .mail details summary { cursor: pointer; font-size: var(--t-sm); font-weight: 600; }
 .howto h3 { font-size: var(--t-sm); margin: 0 0 4px; }
-.howto ol { margin: 0 0 14px; padding-left: 20px; font-size: var(--t-sm); }
+.howto ol, .howto ul { margin: 0 0 14px; padding-left: 20px; font-size: var(--t-sm); }
 .howto li + li { margin-top: 3px; }
 
 /* ---------- Duplicates ---------- */

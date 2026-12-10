@@ -1,6 +1,6 @@
 // Pass email: the suggested text and a pluggable sender.
-// Passes go out from the organiser's own Google account through the Conference Mailer sheet
-// (mailer/Code.gs), whose Settings tab holds the same text, or by CSV mail merge as a fallback.
+// Passes go out from the sending Google account through the Conference Mailer sheet (mailer/Code.gs,
+// which sends through the Gmail API), whose Settings tab holds the same text, or by CSV mail merge.
 // A transactional provider (Resend, Brevo, ...) can be added later as another PassEmailSender.
 
 import { toCsv } from './util';
@@ -15,28 +15,30 @@ const esc = (s: string) =>
 export function renderPassEmail(p: { name: string; eventName: string; passUrl: string; code?: string }): PassEmail {
   const event = p.eventName || 'the event';
   const subject = `Your entry pass for ${event}: ${p.name}`;
-  const codeLine = p.code ? ` If the QR code does not scan, tell the volunteer your registration code: ${p.code}.` : '';
+  const codeLine = p.code ? ` If it does not scan, tell the volunteer your registration code: ${p.code}.` : '';
   const text = [
     `Dear ${p.name},`,
     '',
-    `Your registration for ${event} is confirmed. This is your personal entry pass:`,
-    '',
+    `Thank you for registering for ${event}. Your entry pass is ready. Please open it on your phone:`,
     p.passUrl,
     '',
-    `Open it on your phone and show the QR code at the entrance and at the meal counters.${codeLine}`,
+    `Show the QR code on the pass at the registration desk and at the meal counters.${codeLine}`,
     '',
-    'Please keep this link to yourself; it is your pass.',
+    'The pass is personal, so please do not forward this email.',
     '',
-    `See you at ${event}.`,
+    'For any questions, reply to this email.',
+    '',
+    'Warm regards,',
+    `${event} Organising Committee`,
   ].join('\n');
   const url = esc(p.passUrl);
   const html = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1a1d24">
 <p>Dear ${esc(p.name)},</p>
-<p>Your registration for ${esc(event)} is confirmed. This is your personal entry pass:</p>
-<p><a href="${url}">${url}</a></p>
-<p>Open it on your phone and show the QR code at the entrance and at the meal counters.${esc(codeLine)}</p>
-<p>Please keep this link to yourself; it is your pass.</p>
-<p>See you at ${esc(event)}.</p>
+<p>Thank you for registering for ${esc(event)}. Your entry pass is ready. Please open it on your phone:<br><a href="${url}">${url}</a></p>
+<p>Show the QR code on the pass at the registration desk and at the meal counters.${esc(codeLine)}</p>
+<p>The pass is personal, so please do not forward this email.</p>
+<p>For any questions, reply to this email.</p>
+<p>Warm regards,<br>${esc(event)} Organising Committee</p>
 </body></html>`;
   return { subject, text, html };
 }
