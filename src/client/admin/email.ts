@@ -146,7 +146,7 @@ function mailerStatus(m: MailerStatus, waiting: number) {
   const state = !m.configured
     ? h('span', { class: 'chip' }, 'Switched off')
     : recent
-      ? h('span', { class: 'chip chip-ok' }, '✓ Running')
+      ? h('span', { class: 'chip chip-ok' }, waiting ? '✓ Sending' : '✓ All sent, watching for new people')
       : !m.lastSeen
         ? h('span', { class: 'chip' }, 'Not connected yet')
         : waiting
@@ -170,7 +170,9 @@ function mailerStatus(m: MailerStatus, waiting: number) {
         ? 'Set the MAILER_KEY secret on the Worker to switch it on. '
         : m.lastSeen && !recent && waiting
           ? 'The sheet has not checked in for a while and people are waiting. In the sheet, choose Conference Mailer → Start sending. '
-          : 'The sheet sends a batch every 10 minutes from the sending Google account and picks up new registrants by itself, also after an Excel upload. Nobody is emailed twice. ',
+          : recent && !waiting
+            ? 'Everyone with an email has their pass. The sheet stays on and checks every 10 minutes, so anyone added later (or sent again) is emailed by itself. After the event, choose Conference Mailer → Stop sending in the sheet. '
+            : 'The sheet sends a batch every 10 minutes from the sending Google account and picks up new registrants by itself, also after an Excel upload. Nobody is emailed twice. ',
       h('a', { href: GUIDE, target: '_blank', rel: 'noopener' }, 'Setup guide ↗'),
     ),
   ];
