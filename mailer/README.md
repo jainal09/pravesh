@@ -101,9 +101,9 @@ The script asks for these permissions, and nothing more:
   account 2,000, and you need some for your own mail). It counts them from the Log, keeps 50 in
   reserve (setting *Keep in reserve*), waits a second between emails, and stops cleanly if Gmail
   says the limit is reached. It carries on by itself.
-- **Why through Gmail.** Apps Script's own mail service (MailApp) sends from a shared Google server,
-  and Gmail put those emails in Spam even when the same text typed in Gmail landed in the inbox.
-  The script therefore uses the Gmail API, switched on by `appsscript.json`.
+- **Why the Gmail API.** Emails sent with Apps Script's own mail service (MailApp) went to Spam in
+  tests where the same text typed in Gmail landed in the inbox. The script therefore sends through
+  the Gmail API, switched on by `appsscript.json`.
 - **Nobody is emailed twice.** The site is told after every 20 emails. If that fails, the Log
   remembers who was already emailed, and the next run tells the site instead of emailing them
   again. Do not delete rows from the Log tab while sending.

@@ -2,7 +2,7 @@
  * Conference Mailer
  *
  * Emails each registrant their personal pass link, sent through the Gmail of the Google account
- * that owns this sheet, exactly as if typed there (it shows in Sent). The check-in site says who still needs an email and is told who was sent; nothing else
+ * that owns this sheet, as if typed there. The check-in site says who still needs an email and is told who was sent; nothing else
  * leaves the sheet. No password is stored anywhere: Google runs the script as you once you have
  * approved it.
  *
@@ -233,8 +233,8 @@ function runBatch_() {
 
 /**
  * Sends one email through the Gmail API, the same way as an email typed in Gmail: Gmail adds the
- * account's name and address, signs it and keeps a copy in Sent. (MailApp sends from a shared
- * Google server instead, and Gmail put those emails in Spam.)
+ * account's name and address. (Emails sent with MailApp went to Spam in tests where the same text
+ * typed in Gmail landed in the inbox.)
  */
 function sendOne_(s, eventName, p, to) {
   const vals = { name: p.name, link: p.link, code: p.code, event: eventName || 'the event' };
