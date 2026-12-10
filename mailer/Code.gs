@@ -1,8 +1,8 @@
 /**
  * Conference Mailer
  *
- * Emails each registrant their personal pass link, sent from the Google account that owns this
- * sheet. The check-in site says who still needs an email and is told who was sent; nothing else
+ * Emails each registrant their personal pass link, sent through the Gmail of the Google account
+ * that owns this sheet, exactly as if typed there (it shows in Sent). The check-in site says who still needs an email and is told who was sent; nothing else
  * leaves the sheet. No password is stored anywhere: Google runs the script as you once you have
  * approved it.
  *
@@ -21,6 +21,8 @@ const HANDLER = 'sendPending'; // what the time trigger runs
 const EVERY_MINUTES = 10;
 const RUN_LIMIT_MS = 4.5 * 60 * 1000; // Apps Script stops a run at 6 minutes
 const MARK_EVERY = 20; // tell the site after this many emails
+const DAILY_LIMIT = 1500; // most emails the script sends in any 24 hours (Gmail allows a Workspace account 2,000)
+const SEND_GAP_MS = 1000; // pause between emails: steady sending looks less like a blast
 const LOG_HEADER = ['Time', 'Name', 'Email', 'Status', 'Detail', 'Ref'];
 
 const DEFAULT_BODY = [
@@ -41,12 +43,12 @@ const DEFAULT_BODY = [
 const SETTINGS = [
   ['API base URL', 'https://pravesh.quizcon.workers.dev', 'The check-in site address.'],
   ['API key', '', 'Paste the key you were given. Keep it private: do not share this sheet once the key is in it.'],
-  ['From name', '', 'Sender name people see, normally your own name as in your Google account. If empty, people see only the email address.'],
+  ['From name', '', 'Leave empty to send under the name on your Google account, like an email you type in Gmail (best for landing in the inbox).'],
   ['Reply-to', '', 'Optional. Where replies go, if not to this account.'],
   ['Subject', 'Your entry pass for {event}: {name}', 'Can use {name} and {event}. Keep {name} in it: a team captain can get several passes at one address.'],
   ['Body', DEFAULT_BODY, 'Plain text. {name} and {link} are filled in for each person; {code} is their registration code and {event} the event name.'],
   ['Emails per run', 100, 'Most emails sent in one run. A run starts every 10 minutes.'],
-  ['Keep in reserve', 50, 'Stop when fewer than this many of today\'s script emails are left (Google Workspace allows about 1,500 a day).'],
+  ['Keep in reserve', 50, 'Stop when fewer than this many of the script\'s 1,500 emails per 24 hours are left.'],
 ];
 const STATUS_LABELS = ['Sending', 'Last run', 'Last result'];
 
@@ -123,7 +125,7 @@ function startSending() {
     peopleText_(data.remaining) + ' waiting for their pass email.\n\n' +
       'Sending starts now and then runs every ' + EVERY_MINUTES + ' minutes, up to ' + s.perRun + ' emails each time, until everyone has theirs. ' +
       'People who register later are picked up automatically. It keeps going when this sheet is closed.\n\n' +
-      'Script emails you can still send today: ' + MailApp.getRemainingDailyQuota() + '.',
+      'Emails the script can still send in the next 24 hours: ' + Math.max(quotaLeft_(s, readLog_()), 0) + '.',
     ui.ButtonSet.OK_CANCEL,
   );
   if (answer !== ui.Button.OK) return;
@@ -160,10 +162,10 @@ function runBatch_() {
   const started = Date.now();
   const s = readSettings_();
   if (s.problems.length) return finish_('Not sending. ' + s.problems.join('. ') + '.');
-  const left = MailApp.getRemainingDailyQuota() - s.reserve;
+  const log = readLog_();
+  const left = quotaLeft_(s, log);
   if (left <= 0) return finish_('Paused: today\'s sending quota is used up. Carries on by itself tomorrow.');
 
-  const log = readLog_();
   let data;
   try {
     data = api_(s, 'get', '/api/mailer/pending?limit=' + Math.min(s.perRun + log.failedCount, 500));
@@ -204,10 +206,11 @@ function runBatch_() {
         log.sent[ref] = true;
         toMark.push(p.id);
         sent++;
+        Utilities.sleep(SEND_GAP_MS);
       } catch (e) {
         const msg = errText_(e);
         if (/too many times|quota|limit/i.test(msg)) {
-          stop = 'Paused: Google\'s daily sending limit was reached. Carries on by itself tomorrow.';
+          stop = 'Paused: Gmail\'s sending limit was reached (' + msg + '). The next run tries again.';
           break;
         }
         appendLog_(p.name, p.email, 'failed', msg, ref);
@@ -228,17 +231,49 @@ function runBatch_() {
 
 // ---------- Email ----------
 
+/**
+ * Sends one email through the Gmail API, the same way as an email typed in Gmail: Gmail adds the
+ * account's name and address, signs it and keeps a copy in Sent. (MailApp sends from a shared
+ * Google server instead, and Gmail put those emails in Spam.)
+ */
 function sendOne_(s, eventName, p, to) {
   const vals = { name: p.name, link: p.link, code: p.code, event: eventName || 'the event' };
-  const msg = {
-    to: to,
-    subject: fill_(s.subject, vals),
-    body: fill_(s.body, vals),
-    htmlBody: toHtml_(s.body, vals),
+  const boundary = 'part-' + Utilities.getUuid();
+  const head = [];
+  if (s.fromName) head.push('From: ' + fromHeader_(s.fromName, Session.getEffectiveUser().getEmail()));
+  head.push('To: ' + String(to).replace(/[\r\n]+/g, '').trim());
+  if (s.replyTo) head.push('Reply-To: ' + s.replyTo);
+  head.push('Subject: ' + headerText_(fill_(s.subject, vals)));
+  head.push('MIME-Version: 1.0');
+  head.push('Content-Type: multipart/alternative; boundary="' + boundary + '"');
+  const part = function (type, text) {
+    return '--' + boundary + '\r\nContent-Type: ' + type + '; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n' + base64Lines_(text) + '\r\n';
   };
-  if (s.fromName) msg.name = s.fromName;
-  if (s.replyTo) msg.replyTo = s.replyTo;
-  MailApp.sendEmail(msg);
+  const mime = head.join('\r\n') + '\r\n\r\n' + part('text/plain', fill_(s.body, vals)) + part('text/html', toHtml_(s.body, vals)) + '--' + boundary + '--\r\n';
+  Gmail.Users.Messages.send({ raw: Utilities.base64EncodeWebSafe(mime, Utilities.Charset.UTF_8) }, 'me');
+}
+
+const ASCII = /^[\x20-\x7e]*$/;
+
+/** A header value on one line: as it is if plain ASCII, otherwise as UTF-8 encoded words (RFC 2047). */
+function headerText_(text) {
+  const t = String(text).replace(/[\r\n]+/g, ' ');
+  if (ASCII.test(t)) return t;
+  const chars = Array.from(t);
+  const words = [];
+  for (let i = 0; i < chars.length; i += 10) {
+    words.push('=?UTF-8?B?' + Utilities.base64Encode(chars.slice(i, i + 10).join(''), Utilities.Charset.UTF_8) + '?=');
+  }
+  return words.join(' ');
+}
+
+function fromHeader_(name, address) {
+  const t = String(name).replace(/[\r\n]+/g, ' ');
+  return (ASCII.test(t) ? '"' + t.replace(/["\\]/g, '\\$&') + '"' : headerText_(t)) + ' <' + address + '>';
+}
+
+function base64Lines_(text) {
+  return (Utilities.base64Encode(text, Utilities.Charset.UTF_8).match(/.{1,76}/g) || []).join('\r\n');
 }
 
 const PLACEHOLDER = /\{(name|link|code|event)\}/g;
@@ -321,16 +356,19 @@ function readSettings_() {
   if (!s.subject) s.problems.push('Subject is empty');
   if (s.body.indexOf('{link}') < 0) s.problems.push('Body must contain {link}');
   if (s.replyTo && !/^[^\s@]+@[^\s@]+$/.test(s.replyTo)) s.problems.push('Reply-to is not an email address');
+  if (typeof Gmail === 'undefined') s.problems.push('The Gmail service is off: replace appsscript.json with the new one from the setup guide');
   return s;
 }
 
-/** Who this sheet has already emailed (or failed to), keyed by person id and round. */
+/** Who this sheet has already emailed (or failed to), keyed by person id and round; and how many emails went out in the last 24 hours. */
 function readLog_() {
-  const out = { sent: {}, failed: {}, failedCount: 0 };
+  const out = { sent: {}, failed: {}, failedCount: 0, recent: 0 };
+  const since = Date.now() - 24 * 60 * 60 * 1000;
   const sheet = tab_(LOG_TAB);
   const n = sheet.getLastRow() - 1;
   if (n <= 0) return out;
   sheet.getRange(2, 1, n, LOG_HEADER.length).getValues().forEach(function (r) {
+    if ((r[3] === 'sent' || r[3] === 'test') && new Date(r[0]).getTime() > since) out.recent++;
     const ref = String(r[5]);
     if (!ref) return;
     if (r[3] === 'sent') out.sent[ref] = true;
@@ -340,6 +378,11 @@ function readLog_() {
     }
   });
   return out;
+}
+
+/** Emails the script may still send now: its 24-hour limit, less what the Log shows was sent, less the reserve. */
+function quotaLeft_(s, log) {
+  return DAILY_LIMIT - log.recent - s.reserve;
 }
 
 function appendLog_(name, email, status, detail, ref) {

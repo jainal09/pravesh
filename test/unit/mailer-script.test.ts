@@ -2,6 +2,7 @@
 // for the Google services it uses and a fake check-in site.
 
 import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { createContext, runInContext } from 'node:vm';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -41,7 +42,36 @@ function fakeSheet(name: string) {
 
 interface Person { id: number; name: string; email: string; round: number; emailed: boolean }
 
-function setup(opts: { people?: Person[]; quota?: number } = {}) {
+/** Reads back the raw MIME message the script hands to the Gmail API. */
+function parseMime(raw: string) {
+  const text = Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+  const sep = text.indexOf('\r\n\r\n');
+  const headers: Record<string, string> = {};
+  for (const line of text.slice(0, sep).split('\r\n')) {
+    const i = line.indexOf(':');
+    headers[line.slice(0, i).toLowerCase()] = line.slice(i + 1).trim();
+  }
+  const words = (v: string) => v.replace(/=\?UTF-8\?B\?([^?]*)\?=\s?/g, (_m, b) => Buffer.from(b, 'base64').toString('utf8'));
+  const boundary = /boundary="([^"]+)"/.exec(headers['content-type'])![1];
+  const parts: Record<string, string> = {};
+  for (const chunk of text.slice(sep + 4).split('--' + boundary).slice(1, -1)) {
+    const [h, b] = chunk.replace(/^\r\n/, '').split('\r\n\r\n');
+    parts[/Content-Type: ([^;]+)/.exec(h)![1]] = Buffer.from(b.replace(/\s+/g, ''), 'base64').toString('utf8');
+  }
+  const from = headers.from === undefined ? undefined : words(headers.from);
+  return {
+    headers,
+    to: headers.to,
+    subject: words(headers.subject),
+    from,
+    name: from && /^"?(.*?)"?\s*<[^>]+>$/.exec(from)![1].replace(/\\(.)/g, '$1'),
+    replyTo: headers['reply-to'],
+    body: parts['text/plain'],
+    htmlBody: parts['text/html'],
+  };
+}
+
+function setup(opts: { people?: Person[] } = {}) {
   const sheets = new Map<string, ReturnType<typeof fakeSheet>>();
   const sent: any[] = [];
   const triggers: { handler: string }[] = [];
@@ -50,7 +80,7 @@ function setup(opts: { people?: Person[]; quota?: number } = {}) {
     failMark: false,
     calls: [] as string[],
   };
-  const mail = { quota: opts.quota ?? 1500, reject: new Set<string>(), quotaErrorAfter: Infinity };
+  const mail = { reject: new Set<string>(), quotaErrorAfter: Infinity };
   const alerts: string[] = [];
   const ui = { answer: { button: 'OK', text: '' } };
 
@@ -77,14 +107,25 @@ function setup(opts: { people?: Person[]; quota?: number } = {}) {
         },
       }),
     },
-    MailApp: {
-      getRemainingDailyQuota: () => mail.quota,
-      sendEmail: (m: any) => {
-        if (sent.length >= mail.quotaErrorAfter) throw new Error('Service invoked too many times for one day: email.');
-        if (mail.reject.has(m.to)) throw new Error('Invalid email: ' + m.to);
-        mail.quota--;
-        sent.push(m);
+    Gmail: {
+      Users: {
+        Messages: {
+          send: (resource: { raw: string }, user: string) => {
+            expect(user).toBe('me');
+            const m = parseMime(resource.raw);
+            if (sent.length >= mail.quotaErrorAfter) throw new Error('API call to gmail.users.messages.send failed with error: Daily user sending limit exceeded.');
+            if (mail.reject.has(m.to)) throw new Error('API call to gmail.users.messages.send failed with error: Invalid To header');
+            sent.push(m);
+          },
+        },
       },
+    },
+    Utilities: {
+      Charset: { UTF_8: 'UTF-8' },
+      base64Encode: (t: string) => Buffer.from(t, 'utf8').toString('base64'),
+      base64EncodeWebSafe: (t: string) => Buffer.from(t, 'utf8').toString('base64url'),
+      getUuid: () => randomUUID(),
+      sleep: () => {},
     },
     UrlFetchApp: {
       fetch: (url: string, o: any) => {
@@ -205,22 +246,62 @@ describe('Conference Mailer script', () => {
     t.mail.reject.add('p2@example.com');
     const result = t.ctx.sendPending();
     expect(t.sent.map((m) => m.to)).toEqual(['p1@example.com', 'p3@example.com']);
-    expect(t.log().find((r) => r[2] === 'p2@example.com')).toMatchObject([expect.anything(), 'Person 2', 'p2@example.com', 'failed', 'Invalid email: p2@example.com', '2:0']);
+    expect(t.log().find((r) => r[2] === 'p2@example.com')).toMatchObject([expect.anything(), 'Person 2', 'p2@example.com', 'failed', expect.stringMatching(/Invalid To header/), '2:0']);
     expect(result).toBe('2 sent, 1 failed (see the Log tab), 1 still waiting.');
     t.ctx.sendPending();
     expect(t.log().filter((r) => r[3] === 'failed')).toHaveLength(1); // not retried every 10 minutes
   });
 
-  it('keeps the daily reserve and stops cleanly at Google’s limit', () => {
-    t = setup({ quota: 52 }); // 50 kept in reserve
+  it('counts its own 24-hour limit from the Log, keeps the reserve, and stops cleanly at Gmail’s limit', () => {
+    t.set('Keep in reserve', 1497); // 1,500 a day less the reserve leaves 3
+    t.ctx.sendTestEmail(); // a test email counts too
     expect(t.ctx.sendPending()).toBe('2 sent, 1 still waiting.');
     expect(t.ctx.sendPending()).toMatch(/^Paused: today's sending quota is used up/);
-    expect(t.sent).toHaveLength(2);
+    expect(t.sent).toHaveLength(3);
+
+    // Emails older than 24 hours no longer count.
+    for (const row of t.log()) row[0] = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    expect(t.ctx.sendPending()).toBe('1 sent, everyone has their pass email.');
 
     const u = setup();
     u.mail.quotaErrorAfter = 1;
-    expect(u.ctx.sendPending()).toMatch(/^Paused: Google's daily sending limit was reached.* 1 sent, 2 still waiting\.$/);
+    expect(u.ctx.sendPending()).toMatch(/^Paused: Gmail's sending limit was reached \(.*Daily user sending limit exceeded\.\)\. The next run tries again\. 1 sent, 2 still waiting\.$/);
     expect(u.site.people.filter((p) => p.emailed).map((p) => p.id)).toEqual([1]);
+    expect(u.log().filter((r) => r[3] === 'failed')).toHaveLength(0);
+  });
+
+  it('sends like Gmail: no From header unless a From name is set, so Gmail adds the account name', () => {
+    t.ctx.sendPending();
+    expect(t.sent[0].from).toBeUndefined();
+    expect(t.sent[0].headers['mime-version']).toBe('1.0');
+
+    const u = setup();
+    u.set('From name', 'QUIZCON, "Team"');
+    u.set('Reply-to', 'desk@university.test');
+    u.ctx.sendPending();
+    expect(u.sent[0].headers.from).toBe('"QUIZCON, \\"Team\\"" <prof@university.test>');
+    expect(u.sent[0].name).toBe('QUIZCON, "Team"');
+    expect(u.sent[0].replyTo).toBe('desk@university.test');
+  });
+
+  it('encodes non-English text and keeps registrant names out of other headers', () => {
+    t.site.people = [{ id: 4, name: 'Mitali Shah\r\nBcc: x@evil.test', email: 'm@example.com', round: 0, emailed: false }];
+    t.set('Subject', 'પ્રવેશ પાસ – {event}: {name}');
+    t.set('From name', 'ક્વિઝકોન');
+    t.set('Body', 'નમસ્તે {name} – {link}');
+    t.ctx.sendPending();
+    const m = t.sent[0];
+    expect(m.headers.bcc).toBeUndefined();
+    expect(m.subject).toBe('પ્રવેશ પાસ – QUIZCON: Mitali Shah Bcc: x@evil.test');
+    expect(m.name).toBe('ક્વિઝકોન');
+    expect(m.body).toBe('નમસ્તે Mitali Shah\r\nBcc: x@evil.test – https://site.test/p/tok4');
+    expect(Object.keys(m.headers)).toEqual(['from', 'to', 'subject', 'mime-version', 'content-type']);
+  });
+
+  it('will not send until the Gmail service is switched on in appsscript.json', () => {
+    delete t.ctx.Gmail;
+    expect(t.ctx.sendPending()).toMatch(/^Not sending\. The Gmail service is off/);
+    expect(t.log()).toHaveLength(0);
   });
 
   it('respects Emails per run', () => {

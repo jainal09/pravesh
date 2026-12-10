@@ -4,7 +4,8 @@ A Google Sheet that emails each registrant their personal pass link, sent from t
 Google Workspace account. It runs as a Google Apps Script inside the sheet:
 
 - every 10 minutes it asks the check-in site who still needs an email,
-- sends each one from your account (with your name, or the sender name you choose),
+- sends each one through your own Gmail, exactly like an email you type there (it shows in your
+  **Sent** folder),
 - tells the site who was sent, and writes a row per email in the **Log** tab.
 
 No password is stored or asked for. Google runs the script as you after you approve it once, and
@@ -24,8 +25,8 @@ You need: the sheet's copy link and the API key, both from the organiser.
    next to *Help*.
 2. In the **Settings** tab:
    - **API key**: paste the key. Keep it private; do not share your copy of the sheet.
-   - **From name**: the sender name people see, normally your own name as in your Google
-     account. If it is empty, people see only the email address.
+   - **From name**: leave it empty. Gmail then sends under the name on your Google account, like
+     any email you type; that is what lands in the inbox. Fill it in only to show another name.
    - **Subject** and **Body**: change the wording if you like. Keep `{link}` in the body, and
      `{name}` in the subject: a team captain can get several passes at one address, and the
      name tells them apart. `{name}`, `{code}` (registration code) and `{event}` are filled in
@@ -51,7 +52,7 @@ The script asks for these permissions, and nothing more:
 | Google asks to | Why |
 |---|---|
 | View and manage only the spreadsheet it is in | Reads the Settings tab and writes the Log |
-| Send email as you | Sends the pass emails (it cannot read your mail) |
+| Send email on your behalf | Sends the pass emails through your Gmail (it cannot read your mail) |
 | Connect to an external service | Asks the check-in site who to email, and tells it who was sent |
 | Allow this application to run when you are not present | The 10-minute timer |
 | See your primary email address | Sends the test email to you |
@@ -96,9 +97,13 @@ The script asks for these permissions, and nothing more:
 
 ## How it behaves
 
-- **Daily limit.** Google Workspace lets a script email about 1,500 people a day. Each run checks
-  what is left, keeps 50 in reserve (setting *Keep in reserve*) and stops cleanly when it hits the
-  limit. It carries on by itself the next day.
+- **Daily limit.** The script sends at most 1,500 emails in any 24 hours (Gmail allows a Workspace
+  account 2,000, and you need some for your own mail). It counts them from the Log, keeps 50 in
+  reserve (setting *Keep in reserve*), waits a second between emails, and stops cleanly if Gmail
+  says the limit is reached. It carries on by itself.
+- **Why through Gmail.** Apps Script's own mail service (MailApp) sends from a shared Google server,
+  and Gmail put those emails in Spam even when the same text typed in Gmail landed in the inbox.
+  The script therefore uses the Gmail API, switched on by `appsscript.json`.
 - **Nobody is emailed twice.** The site is told after every 20 emails. If that fails, the Log
   remembers who was already emailed, and the next run tells the site instead of emailing them
   again. Do not delete rows from the Log tab while sending.
@@ -115,6 +120,7 @@ The script asks for these permissions, and nothing more:
 | *The check-in site did not accept the API key* | Paste the key again in Settings, with no spaces. |
 | *The mailer is switched off on the check-in site* | The organiser sets `MAILER_KEY` (step 1 above). |
 | *Paused: today's sending quota is used up* | Nothing; it resumes tomorrow. |
+| *The Gmail service is off* | Replace `appsscript.json` in the Apps Script editor with [appsscript.json](appsscript.json), save, and approve again. |
 | *This app is blocked* or *Access blocked: your organisation's admin…* | The university's Google Workspace admin does not allow unverified scripts. Ask IT to allow it, or use the fallback below. |
 | Some people say they did not get it | Check the **Log** tab for their row, ask them to look in Spam, then use **Send again**. |
 
