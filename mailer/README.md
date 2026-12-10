@@ -25,8 +25,8 @@ You need: the sheet's copy link and the API key, both from the organiser.
    next to *Help*.
 2. In the **Settings** tab:
    - **API key**: paste the key. Keep it private; do not share your copy of the sheet.
-   - **From name**: leave it empty. Gmail then sends under the name on your Google account, like
-     any email you type; that is what lands in the inbox. Fill it in only to show another name.
+   - **From name**: the sender name people see, e.g. `QuizCon`. Leave it empty to use the name on
+     your Google account.
    - **Subject** and **Body**: change the wording if you like. Keep `{link}` in the body, and
      `{name}` in the subject: a team captain can get several passes at one address, and the
      name tells them apart. `{name}`, `{code}` (registration code) and `{event}` are filled in

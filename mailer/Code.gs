@@ -43,7 +43,7 @@ const DEFAULT_BODY = [
 const SETTINGS = [
   ['API base URL', 'https://pravesh.quizcon.workers.dev', 'The check-in site address.'],
   ['API key', '', 'Paste the key you were given. Keep it private: do not share this sheet once the key is in it.'],
-  ['From name', '', 'Leave empty to send under the name on your Google account, like an email you type in Gmail (best for landing in the inbox).'],
+  ['From name', '', 'Sender name people see, e.g. "QuizCon". Leave empty to use the name on your Google account.'],
   ['Reply-to', '', 'Optional. Where replies go, if not to this account.'],
   ['Subject', 'Your entry pass for {event}: {name}', 'Can use {name} and {event}. Keep {name} in it: a team captain can get several passes at one address.'],
   ['Body', DEFAULT_BODY, 'Plain text. {name} and {link} are filled in for each person; {code} is their registration code and {event} the event name.'],
