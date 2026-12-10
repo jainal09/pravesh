@@ -43,8 +43,12 @@ const practiceValue = (r: D1Result | undefined, key: string) =>
 export const practiceAt = (r: D1Result | undefined): number | null => practiceValue(r, 'practice_at');
 /** The window it was set to, so the Test passes page shows that choice again. */
 export const practiceCp = (r: D1Result | undefined): number | null => (practiceAt(r) ? practiceValue(r, 'practice_cp') : null);
-export const CHECKPOINTS_SQL =
-  'SELECT id, day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline FROM checkpoints ORDER BY start_at, id';
+/** Every window, in the organisers' order (see windowOrder): by day, then as arranged, else by time. */
+export const CHECKPOINTS_SQL = `SELECT id, day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline, position
+  FROM checkpoints ORDER BY (SELECT date FROM event_days d WHERE d.id = checkpoints.day_id), position, start_at, id`;
+/** The position for a new window on day ?N: last, if the day was arranged by hand; else 0 (by time). */
+export const NEW_POSITION_SQL = (day: string) =>
+  `(SELECT CASE WHEN MAX(position) > 0 THEN MAX(position) + 1 ELSE 0 END FROM checkpoints WHERE day_id = ${day})`;
 
 export interface CheckpointDbRow {
   id: number;
@@ -58,6 +62,7 @@ export interface CheckpointDbRow {
   for_col?: string | null;
   for_val?: string | null;
   tagline?: string | null;
+  position?: number;
 }
 
 export const toDay = (r: Record<string, unknown>): Day => ({ id: r.id as number, date: r.date as string, label: r.label as string });
@@ -75,6 +80,7 @@ export function toCheckpoint(r: CheckpointDbRow): Checkpoint {
     forCol: r.for_col && r.for_val ? r.for_col : null,
     forVal: r.for_col && r.for_val ? r.for_val : null,
     tagline: r.tagline || null,
+    pos: r.position ?? 0,
   };
 }
 

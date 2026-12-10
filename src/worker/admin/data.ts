@@ -59,7 +59,7 @@ data.get('/export/attendance.csv', async (c) => {
       `SELECT id, name, email, phone, institution, reg_mask, added_by FROM attendees
        WHERE is_test = 0 AND cancelled_at IS NULL ORDER BY institution COLLATE NOCASE, name COLLATE NOCASE, id`,
     ),
-    db.prepare('SELECT p.id, p.label, d.label AS day, d.date FROM checkpoints p JOIN event_days d ON d.id = p.day_id ORDER BY p.start_at, p.id'),
+    db.prepare('SELECT p.id, p.label, d.label AS day, d.date FROM checkpoints p JOIN event_days d ON d.id = p.day_id ORDER BY d.date, p.position, p.start_at, p.id'),
     db.prepare(`SELECT c.attendee_id AS a, c.checkpoint_id AS p, ${T('c')} AS t FROM checkins c WHERE c.status = 'ok'`),
   ]);
   const windows = cps.results as { id: number; label: string; day: string; date: string }[];

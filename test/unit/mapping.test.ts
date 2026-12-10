@@ -226,16 +226,17 @@ describe('checkRows', () => {
     expect(arjun.name).toBe('Arjun Patel');
     expect(arjun.phone).toBe('+91 9898989898');
     expect(arjun.institution).toBe('Nirma University');
-    expect(arjun.regs).toBe(KIND_BIT.conference | KIND_BIT.lunch | KIND_BIT.high_tea);
+    // Morning tea has no column in this sheet, so like any such meal it comes with the registration.
+    expect(arjun.regs).toBe(KIND_BIT.conference | KIND_BIT.lunch | KIND_BIT.high_tea | KIND_BIT.morning_tea);
     expect(arjun.raw['Email Address']).toBe('Arjun.Patel@Gmail.com');
     expect(Object.keys(arjun.raw)).toEqual(FORMS_HEADERS);
-    expect(c.valid[0].regs).toBe(31);
-    expect(c.valid[3].regs).toBe(KIND_BIT.quiz | KIND_BIT.breakfast);
+    expect(c.valid[0].regs).toBe(63);
+    expect(c.valid[3].regs).toBe(KIND_BIT.quiz | KIND_BIT.breakfast | KIND_BIT.morning_tea);
     expect(c.valid[3].phone).toBeUndefined();
   });
 
   it('counts registrations per event', () => {
-    expect(kindCounts(c.valid)).toEqual({ quiz: 3, conference: 3, breakfast: 2, lunch: 3, high_tea: 2 });
+    expect(kindCounts(c.valid)).toEqual({ quiz: 3, conference: 3, breakfast: 2, morning_tea: 5, lunch: 3, high_tea: 2 });
   });
 
   it('gives each name on a shared email their own pass', () => {
@@ -278,7 +279,7 @@ describe('checkRows', () => {
     ]);
     const r = checkRows(s, guessMapping(s));
     expect(r.valid).toHaveLength(1);
-    expect(r.valid[0]).toMatchObject({ email: 'riya@x.in', regs: KIND_BIT.quiz | KIND_BIT.conference | 28 });
+    expect(r.valid[0]).toMatchObject({ email: 'riya@x.in', regs: KIND_BIT.quiz | KIND_BIT.conference | 60 });
     expect(r.noEmail).toEqual([]);
   });
 
@@ -338,7 +339,7 @@ describe('plan and summary', () => {
       [4, ['email']],
     ]);
     expect(describeChange(p.changes[0])).toEqual(['Name: Riya Sha → Riya Shah']);
-    expect(describeChange(p.changes[1])).toEqual(['Registrations: + Lunch, + Tea and high tea']);
+    expect(describeChange(p.changes[1])).toEqual(['Registrations: + Morning tea, + Lunch, + Evening tea']);
     expect(describeChange(p.changes[2])).toEqual(['Email: none → meera.iyer@outlook.com']);
     expect(p.missing.map((e) => e.id)).toEqual([9]);
     expect(summaryText(p)).toBe('5 people in the file · 2 unchanged · 0 new · 3 to update · 1 row left out');
@@ -350,8 +351,8 @@ describe('plan and summary', () => {
     before[1][5] = KIND_BIT.conference;
     before[1][6] = JSON.stringify({ ...raw, 'Meals required': '', Year: 'PG' });
     const [ch] = plan(c, before).changes;
-    expect(describeChange(ch, mappedColumns(guessMapping(sheet)))).toEqual(['Registrations: + Lunch, + Tea and high tea', 'Year: PG → Intern']);
-    expect(describeChange(ch)).toEqual(['Registrations: + Lunch, + Tea and high tea', 'Other columns: Year, Meals required']);
+    expect(describeChange(ch, mappedColumns(guessMapping(sheet)))).toEqual(['Registrations: + Morning tea, + Lunch, + Evening tea', 'Year: PG → Intern']);
+    expect(describeChange(ch)).toEqual(['Registrations: + Morning tea, + Lunch, + Evening tea', 'Other columns: Year, Meals required']);
   });
 
   it('matches a corrected email by name and phone', () => {
@@ -419,11 +420,11 @@ describe('the organisers’ registration workbook', () => {
 
   it('counts everyone once, across sheets', () => {
     expect(c.valid.map((r) => [r.name, r.email, r.regs])).toEqual([
-      ['Asha Verma', 'asha.v@gmail.com', 30],
-      ['Dev Rana', 'devrana@gmail.com', 30],
-      ['Isha Kapoor', 'team.north@gmail.com', 31],
-      ['Kabir Sethi', 'team.north@gmail.com', 31],
-      ['Dr. Meher Ali (PT)', '', 31],
+      ['Asha Verma', 'asha.v@gmail.com', 62],
+      ['Dev Rana', 'devrana@gmail.com', 62],
+      ['Isha Kapoor', 'team.north@gmail.com', 63],
+      ['Kabir Sethi', 'team.north@gmail.com', 63],
+      ['Dr. Meher Ali (PT)', '', 63],
     ]);
     expect(c.repeats.map((r) => [r.sheet, r.line])).toEqual([['Only Conference', 3]]);
     expect(c.fixed.map((f) => [f.typed, f.email])).toEqual([['devrana@gamil.com', 'devrana@gmail.com']]);

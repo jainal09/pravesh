@@ -5,7 +5,7 @@ import { startingCheckpoint as defaultCheckpoint } from '../../src/shared/core';
 const H = 3600_000;
 const T = Date.UTC(2026, 11, 18, 2, 15); // 07:45 IST
 const cp = (id: number, kind: Checkpoint['kind'], start: number, end: number): Checkpoint => ({
-  id, dayId: 1, kind, label: kind, start, end, everyone: false, forKind: null, forCol: null, forVal: null, tagline: null,
+  id, dayId: 1, kind, label: kind, start, end, everyone: false, forKind: null, forCol: null, forVal: null, tagline: null, pos: 0,
 });
 // Registration and breakfast open together; lunch later.
 const breakfast = cp(1, 'breakfast', T, T + 1.5 * H);

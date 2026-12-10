@@ -178,7 +178,7 @@ function windowsTable(s: Stats, days: Map<number, Day>) {
   const byDay = new Map<number, WindowStat[]>();
   for (const w of s.windows) byDay.set(w.dayId, [...(byDay.get(w.dayId) ?? []), w]);
   const order = [...byDay.values()]
-    .map((ws) => ws.sort((a, b) => a.start - b.start || a.id - b.id))
+    // Each day's windows come in the organisers' order (Windows page).
     .sort((a, b) => (a[0].date === today ? -1 : b[0].date === today ? 1 : a[0].date.localeCompare(b[0].date)));
 
   const rows: Node[] = [];

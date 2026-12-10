@@ -171,8 +171,10 @@ const KIND_RE: Record<Kind, RegExp> = {
   quiz: /\bquiz\b/,
   conference: /\b(conference|conf)\b/,
   breakfast: /\bbreakfast\b/,
+  morning_tea: /\bmorning tea\b/,
   lunch: /\blunch\b/,
-  high_tea: /\b(high tea|hi tea|evening tea|tea)\b/,
+  // Evening tea: any tea that is not the morning one.
+  high_tea: /\b(high tea|hi tea|evening tea|afternoon tea)\b|^(?!.*\bmorning\b).*\btea\b/,
 };
 
 interface Col {
@@ -517,7 +519,7 @@ export const toImportRow = ({ line: _l, sheet: _s, nk: _n, pk: _p, ...row }: Che
 
 /** How many rows are registered for each kind. */
 export function kindCounts(rows: { regs: number }[]): Record<Kind, number> {
-  const out = { quiz: 0, conference: 0, breakfast: 0, lunch: 0, high_tea: 0 } as Record<Kind, number>;
+  const out = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<Kind, number>;
   for (const r of rows) for (const k of KINDS) if (r.regs & KIND_BIT[k]) out[k]++;
   return out;
 }

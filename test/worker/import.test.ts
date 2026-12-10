@@ -70,14 +70,14 @@ describe('Excel import (acceptance 1)', () => {
   it('keeps the counters the dashboard reads in step', async () => {
     expect(await meta('attendees_total')).toBe('71');
     const reg = JSON.parse(await meta('reg_counts'));
-    expect(reg).toEqual({ quiz: 31, conference: 20, breakfast: 10, lunch: 60, high_tea: 10 });
+    expect(reg).toEqual({ quiz: 31, conference: 20, breakfast: 10, morning_tea: 0, lunch: 60, high_tea: 10 });
     const elig = JSON.parse(await meta('elig_counts'));
     expect(elig.lunch).toEqual({ '0': 60 });
     expect(elig.quiz).toEqual({ '0': 31 });
 
     const s = await c.get<Stats>('/api/admin/stats');
     expect(s.total).toBe(71);
-    expect(s.registered).toEqual({ quiz: 31, conference: 20, breakfast: 10, lunch: 60, high_tea: 10 });
+    expect(s.registered).toEqual({ quiz: 31, conference: 20, breakfast: 10, morning_tea: 0, lunch: 60, high_tea: 10 });
   });
 });
 

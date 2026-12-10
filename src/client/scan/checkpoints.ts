@@ -1,7 +1,7 @@
 // Checkpoint choice for the scanner: default selection, window status text and the picker sheet.
 
 import type { Checkpoint, Day } from '../../shared/api';
-import { fmtDay, fmtTime, h, startingCheckpoint, todayIst, utcToIst } from '../lib';
+import { fmtDay, fmtTime, h, startingCheckpoint, todayIst, utcToIst, windowOrder } from '../lib';
 
 export type WindowState = { open: boolean; text: string };
 
@@ -55,7 +55,7 @@ export function openPicker(o: PickerOpts): () => void {
   let focusEl: HTMLElement | null = null;
 
   const groups = days.map((d) => {
-    const items = o.list.filter((c) => c.dayId === d.id).sort((a, b) => a.start - b.start || a.label.localeCompare(b.label));
+    const items = o.list.filter((c) => c.dayId === d.id).sort(windowOrder);
     if (!items.length) return null;
     return h(
       'section',

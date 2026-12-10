@@ -9,7 +9,7 @@ Built for about 500 people in a hall with no Wi-Fi and a busy mobile network.</p
 ---
 
 Pravesh (प्रवेश, "entry") was made for **QUIZCON at Bhaikaka University**: a quiz and a conference
-over two days, with breakfast, lunch and high tea counters, each open for a set time. Every
+over two days, with breakfast, morning tea, lunch and evening tea counters, each open for a set time. Every
 registrant gets a personal pass link. Volunteers scan it at the door and at each counter, and a
 person can check in **once per window**, so nobody eats lunch twice and nobody is turned away by
 mistake.
@@ -24,7 +24,7 @@ mistake.
 ## One colour per event
 
 Every event has a sign colour and a letter, like the lines on a metro map: **Q** Quiz, **C**
-Conference, **B** Breakfast, **L** Lunch, **T** Tea and high tea (every tea break: morning tea, afternoon tea). The same colour shows on the attendee's
+Conference, **B** Breakfast, **M** Morning tea, **L** Lunch, **E** Evening tea. The same colour shows on the attendee's
 pass, on the sign over the volunteer's counter and on the organiser's dashboard, so everyone reads
 the same thing at a glance.
 
@@ -125,7 +125,7 @@ each device remembers its choice.
   - It fixes obvious email typos (`gmail.con`).
   - It gives each person on a shared email their own pass.
   - Then it shows what will be added and updated before anything changes.
-- **Checkpoints** are time windows per day: breakfast, conference, quiz, lunch, high tea. A person
+- **Checkpoints** are time windows per day: breakfast, conference, quiz, morning tea, lunch, evening tea. Organisers drag a day's windows into the order they want; the scanner, desk and Overview list them that way. A person
   can check in once per window, and a second scan shows the original time and who scanned it.
 - **The scanner is online only**, and the server decides every result. **Manual check-in (the help desk laptop) works
   offline first**: check-ins are saved on the laptop and synced, and the earliest one wins.

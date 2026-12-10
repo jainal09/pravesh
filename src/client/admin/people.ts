@@ -1,6 +1,6 @@
 // Registrants: paginated list with search and event filter, and the per-person detail view.
 
-import { KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, regCode, toast, utcToIst, type Kind, tips } from '../lib';
+import { KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, regCode, toast, utcToIst, windowOrder, type Kind, tips } from '../lib';
 import type {
   CheckinTag, Checkpoint, CheckpointsResponse, Day, HistoryItem, RegistrantDetail, RegistrantFacets, RegistrantPage, RegistrantStatus,
 } from '../../shared/api';
@@ -407,7 +407,7 @@ function eligibility(d: RegistrantDetail, cps: CheckpointsResponse | null) {
   const dayById = new Map(cps.days.map((x) => [x.id, x]));
   const can = (c: Checkpoint) => c.everyone || d.eligibility.some((e) => e.kind === c.kind && (e.day === 0 || e.day === c.dayId));
   const inAt = (c: Checkpoint) => d.history.find((x) => x.checkpointId === c.id && x.result === 'ok');
-  const list = [...cps.checkpoints].sort((a, b) => a.start - b.start);
+  const list = [...cps.checkpoints].sort(windowOrder);
   return h(
     'section',
     { class: 'panel' },

@@ -66,7 +66,7 @@ pass.get('/p/:token', async (c) => {
     ).bind(token),
     db.prepare(
       `SELECT d.date, c.kind, c.for_kind, c.everyone_eligible FROM checkpoints c JOIN event_days d ON d.id = c.day_id
-       WHERE c.kind IN ('breakfast', 'lunch', 'high_tea')`,
+       WHERE c.kind IN ('breakfast', 'morning_tea', 'lunch', 'high_tea')`,
     ),
   ]);
   const row = att.results[0] as

@@ -22,7 +22,7 @@ async function list(db: D1Database, url: string): Promise<TestPerson[]> {
       `SELECT c.attendee_id AS a, d.label AS day, d.date, p.kind, p.label, ${T('c')} AS t
        FROM checkins c JOIN attendees x ON x.id = c.attendee_id AND x.is_test = 1
        JOIN checkpoints p ON p.id = c.checkpoint_id JOIN event_days d ON d.id = p.day_id
-       WHERE c.status = 'ok' ORDER BY d.date, p.start_at, p.id`,
+       WHERE c.status = 'ok' ORDER BY d.date, p.position, p.start_at, p.id`,
     ),
     db.prepare('SELECT s.attendee_id AS a, COUNT(*) AS n FROM scans s JOIN attendees x ON x.id = s.attendee_id AND x.is_test = 1 GROUP BY s.attendee_id'),
   ]);

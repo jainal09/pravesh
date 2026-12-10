@@ -6,7 +6,7 @@ const w = (dayId: number, date: string, kind: WindowStat['kind'], eligible: numb
   id: dayId * 10 + eligible, dayId, date, kind, label: kind, start: 0, end: 0, everyone: false, forKind: null, forCol: null, forVal: null, eligible, ok: 0,
 });
 const days = new Map<number, Day>([[1, { id: 1, date: '2026-12-12', label: 'Quiz day' }], [2, { id: 2, date: '2026-12-13', label: 'Conference day' }]]);
-const registered = { quiz: 186, conference: 327, breakfast: 327, lunch: 327, high_tea: 327 };
+const registered = { quiz: 186, conference: 327, breakfast: 327, morning_tea: 327, lunch: 327, high_tea: 327 };
 
 describe('expected people per day on the event cards', () => {
   it('lists each day when a day expects fewer than everyone registered', () => {

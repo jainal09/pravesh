@@ -27,8 +27,9 @@ describe('days and windows', () => {
       ['breakfast', 'Breakfast', false],
       ['conference', 'Conference', false],
       ['quiz', 'Quiz', false],
+      ['morning_tea', 'Morning tea', false],
       ['lunch', 'Lunch', false],
-      ['high_tea', 'High tea', false],
+      ['high_tea', 'Evening tea', false],
     ]);
     const lunch = checkpoints.find((c) => c.kind === 'lunch')!;
     expect(lunch.start).toBe(istToUtc(D, '12:30'));
@@ -38,7 +39,7 @@ describe('days and windows', () => {
     await admin.post('/api/admin/days/9999/template', {}, 404);
 
     const list = await admin.get('/api/checkpoints');
-    expect(list.checkpoints).toHaveLength(5);
+    expect(list.checkpoints).toHaveLength(6);
     expect(list.days).toEqual([day]);
   });
 
@@ -123,7 +124,7 @@ describe('settings, exports and purge', () => {
   it('exports registrations and check-ins as CSV', async () => {
     const reg = await (await admin.req('GET', '/api/admin/export/registrations.csv')).text();
     const lines = reg.replace(/^﻿/, '').trim().split('\r\n');
-    expect(lines[0]).toBe('id,name,email,phone,institution,quiz,conference,breakfast,lunch,high_tea,pass_url,emailed_at,first_checkin_at,imported_at,upload_file,added,added_by,cancelled_at');
+    expect(lines[0]).toBe('id,name,email,phone,institution,quiz,conference,breakfast,morning_tea,lunch,high_tea,pass_url,emailed_at,first_checkin_at,imported_at,upload_file,added,added_by,cancelled_at');
     expect(lines).toHaveLength(3);
     expect(lines.find((l) => l.includes('person1@'))).toContain(',,,,yes,,https://pravesh.test/p/');
 

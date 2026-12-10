@@ -1,6 +1,7 @@
 // Code shared by the Worker and the browser bundles. Keep it dependency-free and small.
 
-export const KINDS = ['quiz', 'conference', 'breakfast', 'lunch', 'high_tea'] as const;
+// In the order of the day. high_tea is evening tea (its id predates morning tea).
+export const KINDS = ['quiz', 'conference', 'breakfast', 'morning_tea', 'lunch', 'high_tea'] as const;
 export type Kind = (typeof KINDS)[number];
 
 export const KIND_BIT: Record<Kind, number> = {
@@ -9,30 +10,39 @@ export const KIND_BIT: Record<Kind, number> = {
   breakfast: 4,
   lunch: 8,
   high_tea: 16,
+  morning_tea: 32,
 };
 
 export const KIND_LABEL: Record<Kind, string> = {
   quiz: 'Quiz',
   conference: 'Conference',
   breakfast: 'Breakfast',
+  morning_tea: 'Morning tea',
   lunch: 'Lunch',
-  high_tea: 'Tea and high tea', // one event for every tea break: morning tea, afternoon tea
+  high_tea: 'Evening tea',
 };
 
 /** The letter on an event's sign (the disc next to its name, like a line on a metro map). */
-/** A new window's name: one tea break is "High tea" (renamed "Morning tea" and so on as needed). */
-export const windowLabel = (k: Kind) => (k === 'high_tea' ? 'High tea' : KIND_LABEL[k]);
-
 export const KIND_LETTER: Record<Kind, string> = {
   quiz: 'Q',
   conference: 'C',
   breakfast: 'B',
+  morning_tea: 'M',
   lunch: 'L',
-  high_tea: 'T',
+  high_tea: 'E',
 };
 
 export const isKind = (k: unknown): k is Kind => typeof k === 'string' && (KINDS as readonly string[]).includes(k);
-export const isMeal = (k: Kind) => k === 'breakfast' || k === 'lunch' || k === 'high_tea';
+export const isMeal = (k: Kind) => k === 'breakfast' || k === 'morning_tea' || k === 'lunch' || k === 'high_tea';
+
+/**
+ * Windows in the organisers' order: by day, then as arranged on the Windows page (pos), else by time.
+ * pos 0 means the day was never arranged.
+ */
+export function windowOrder(a: { dayId: number; pos: number; start: number; id: number }, b: { dayId: number; pos: number; start: number; id: number }): number {
+  if (a.dayId !== b.dayId) return a.start - b.start;
+  return a.pos - b.pos || a.start - b.start || a.id - b.id;
+}
 
 export function maskToKinds(mask: number): Kind[] {
   return KINDS.filter((k) => (mask & KIND_BIT[k]) !== 0);

@@ -1,11 +1,12 @@
 // Windows: event days and their check-in windows (checkpoints), edited inline.
 
-import { KINDS, KIND_LABEL, admits, api, fmtDay, fmtTime, h, isMeal, mount, toast, todayIst, windowLabel, type Kind, tips } from '../lib';
+import { KINDS, KIND_LABEL, admits, api, fmtDay, fmtTime, h, isMeal, mount, toast, todayIst, windowOrder, type Kind, tips } from '../lib';
 import type { Checkpoint, CheckpointInput, CheckpointsResponse, Day, RegistrantFacets, Stats, WindowStat } from '../../shared/api';
 import {
   checkpoints,
   confirmDialog,
   dropCheckpointCache,
+  errMsg,
   failed,
   kindOptions,
   loading,
@@ -22,6 +23,7 @@ const DEFAULT_TIMES: Record<Kind, [string, string]> = {
   quiz: ['09:00', '18:00'],
   conference: ['09:00', '18:00'],
   breakfast: ['08:00', '10:00'],
+  morning_tea: ['11:00', '11:30'],
   lunch: ['12:30', '14:30'],
   high_tea: ['16:00', '17:30'],
 };
@@ -143,7 +145,7 @@ export const windows: View = (root) => {
       days.map((d) =>
         dayPanel(
           d,
-          cp.checkpoints.filter((c) => c.dayId === d.id).sort((a, b) => a.start - b.start || a.id - b.id),
+          cp.checkpoints.filter((c) => c.dayId === d.id).sort(windowOrder),
           stat,
           (stats?.total ?? 0) > 0,
           cp.now,
@@ -182,7 +184,7 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
   tmpl.onclick = async () => {
     // Not every day has every meal or session: pick which windows this day gets.
     const have = new Set(cps.map((c) => c.kind));
-    const order: Kind[] = ['breakfast', 'conference', 'quiz', 'lunch', 'high_tea'];
+    const order: Kind[] = ['breakfast', 'conference', 'quiz', 'morning_tea', 'lunch', 'high_tea'];
     const boxes = order.map((k) => {
       const box = h('input', { type: 'checkbox', value: k, checked: !have.has(k), disabled: have.has(k) });
       const [s, e] = DEFAULT_TIMES[k];
@@ -262,13 +264,14 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
       h(
         'table',
         { class: 'wedit stack-sm' },
-        h('colgroup', null, ['c-kind', 'c-label', 'c-time', 'c-time', 'c-every', 'c-elig', 'c-act'].map((c) => h('col', { class: c }))),
+        h('colgroup', null, ['c-drag', 'c-kind', 'c-label', 'c-time', 'c-time', 'c-every', 'c-elig', 'c-act'].map((c) => h('col', { class: c }))),
         h(
           'thead',
           null,
           h(
             'tr',
             null,
+            h('th', null, h('span', { class: 'sr-only' }, 'Order')),
             h('th', null, 'Kind'),
             h('th', null, 'Label'),
             h('th', null, 'Start'),
@@ -278,7 +281,11 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
             h('th', null, h('span', { class: 'sr-only' }, 'Actions')),
           ),
         ),
-        h('tbody', null, cps.length ? cps.map((c) => editRow(c, day, stat.get(c.id), reload)) : h('tr', null, h('td', { colspan: 7, class: 'muted' }, 'No windows yet. Use “Add windows…” or add one below.'))),
+        sortable(
+          h('tbody', null, cps.length ? cps.map((c) => editRow(c, day, stat.get(c.id), reload)) : h('tr', null, h('td', { colspan: 8, class: 'muted' }, 'No windows yet. Use “Add windows…” or add one below.'))),
+          day,
+          reload,
+        ),
         h('tfoot', null, addRow(day, cps, reload)),
       ),
     ),
@@ -450,9 +457,17 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
   }
   i.who.addEventListener('change', refresh);
 
+  const grip = h('button', {
+    class: 'grip',
+    type: 'button',
+    title: 'Drag to change the order',
+    'aria-label': `Move ${c.label}. Drag, or use the up and down arrow keys.`,
+  });
+  grip.innerHTML = GRIP;
   const tr: HTMLTableRowElement = h(
     'tr',
-    null,
+    { 'data-id': c.id },
+    h('td', { class: 'grip-cell' }, grip),
     h('td', { class: 'nowrap' }, h('span', { class: `chip chip-k k-${c.kind}` }, KIND_LABEL[c.kind])),
     h('td', null, i.label, i.tag, err),
     h('td', null, i.start),
@@ -462,6 +477,84 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
     h('td', { class: 'row-actions' }, save, cancel, del),
   );
   return tr;
+}
+
+const GRIP =
+  '<svg viewBox="0 0 12 18" width="12" height="18" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></g></svg>';
+
+/**
+ * Drag a day's rows by their grip (mouse or touch), or move them with the arrow keys on the grip.
+ * The new order is saved for everyone, and used by the scanner, the desk and the Overview too.
+ */
+function sortable(tbody: HTMLElement, day: Day, reload: () => Promise<void>): HTMLElement {
+  const rows = () => [...tbody.querySelectorAll<HTMLTableRowElement>('tr[data-id]')];
+  const order = () => rows().map((r) => Number(r.dataset.id));
+  let saved = order().join();
+  let timer = 0;
+  const save = () => {
+    clearTimeout(timer);
+    const ids = order();
+    if (ids.join() === saved) return;
+    // A short pause, so several arrow presses save once.
+    timer = window.setTimeout(async () => {
+      try {
+        await api(`/api/admin/days/${day.id}/order`, { method: 'PUT', body: { ids } });
+        saved = ids.join();
+        dropCheckpointCache();
+        toast('Order saved', 'ok');
+      } catch (e) {
+        toast(errMsg(e), 'error');
+        await reload();
+      }
+    }, 400);
+  };
+
+  let dragging: HTMLTableRowElement | null = null;
+  tbody.addEventListener('pointerdown', (e) => {
+    const grip = (e.target as Element).closest<HTMLElement>('.grip');
+    if (!grip || e.button > 0) return;
+    dragging = grip.closest('tr');
+    dragging?.classList.add('dragging');
+    grip.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  tbody.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    // Near the top or bottom of the screen, scroll so a row can go anywhere.
+    if (e.clientY < 70) window.scrollBy(0, -14);
+    else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
+    const over = rows().find((r) => {
+      const b = r.getBoundingClientRect();
+      return r !== dragging && e.clientY >= b.top && e.clientY <= b.bottom;
+    });
+    if (!over) return;
+    const b = over.getBoundingClientRect();
+    if (e.clientY < b.top + b.height / 2) over.before(dragging);
+    else over.after(dragging);
+  });
+  const drop = () => {
+    if (!dragging) return;
+    dragging.classList.remove('dragging');
+    dragging = null;
+    save();
+  };
+  tbody.addEventListener('pointerup', drop);
+  tbody.addEventListener('pointercancel', drop);
+  tbody.addEventListener('keydown', (e) => {
+    const grip = (e.target as Element).closest<HTMLElement>('.grip');
+    if (!grip || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    const tr = grip.closest('tr')!;
+    const list = rows();
+    const at = list.indexOf(tr);
+    const to = list[at + (e.key === 'ArrowUp' ? -1 : 1)];
+    e.preventDefault();
+    if (!to) return;
+    if (e.key === 'ArrowUp') to.before(tr);
+    else to.after(tr);
+    grip.focus();
+    save();
+  });
+  return tbody;
 }
 
 function openDialogDelete(c: Checkpoint, day: Day) {
@@ -477,17 +570,28 @@ function openDialogDelete(c: Checkpoint, day: Day) {
   });
 }
 
-function addRow(day: Day, cps: Checkpoint[], reload: () => Promise<void>) {
+/**
+ * What a new window on this day most likely is: the first meal the day does not have yet, letting in
+ * whoever its other meals let in (quiz-day meals are for quiz people); else the day's own event.
+ */
+function suggest(cps: Checkpoint[]): { kind: Kind; who: Who } {
   const have = new Set(cps.map((c) => c.kind));
-  const first = KINDS.find((k) => !have.has(k)) ?? 'lunch';
+  const meal = KINDS.filter(isMeal).find((k) => !have.has(k));
+  const other = cps.find((c) => isMeal(c.kind) && !c.forCol);
+  if (meal) return { kind: meal, who: other ? whoOf(other) : '' };
+  return { kind: cps.find((c) => !isMeal(c.kind))?.kind ?? 'breakfast', who: '' };
+}
+
+function addRow(day: Day, cps: Checkpoint[], reload: () => Promise<void>) {
+  const { kind: first, who: firstWho } = suggest(cps);
   const kind = h('select', { 'aria-label': 'Kind' }, kindOptions(first));
-  const i = inputs(windowLabel(first), ...DEFAULT_TIMES[first], first, '');
+  const i = inputs(KIND_LABEL[first], ...DEFAULT_TIMES[first], first, firstWho);
   i.label.placeholder = 'Label';
   let labelTouched = false;
   i.label.addEventListener('input', () => (labelTouched = true));
   kind.addEventListener('change', () => {
     const k = kind.value as Kind;
-    if (!labelTouched) i.label.value = windowLabel(k);
+    if (!labelTouched) i.label.value = KIND_LABEL[k];
     [i.start.value, i.end.value] = DEFAULT_TIMES[k];
     const who = i.who.value;
     whoOptions(i.who, k, who === k ? '' : who);
@@ -517,6 +621,7 @@ function addRow(day: Day, cps: Checkpoint[], reload: () => Promise<void>) {
   return h(
     'tr',
     { class: 'add-row' },
+    h('td', null),
     h('td', null, kind),
     h('td', null, i.label, i.tag, err),
     h('td', null, i.start),

@@ -53,7 +53,7 @@ async function checkinsFor(db: D1Database, rows: Record<string, unknown>[]): Pro
       `SELECT c.attendee_id AS a, d.label AS day, d.date, p.kind, p.label, ${T('c')} AS t
        FROM checkins c JOIN checkpoints p ON p.id = c.checkpoint_id JOIN event_days d ON d.id = p.day_id
        WHERE c.status = 'ok' AND c.attendee_id IN (SELECT value FROM json_each(?1))
-       ORDER BY d.date, p.start_at, p.id`,
+       ORDER BY d.date, p.position, p.start_at, p.id`,
     )
     .bind(JSON.stringify(ids))
     .all<{ a: number; day: string; date: string; kind: string; label: string; t: number }>();

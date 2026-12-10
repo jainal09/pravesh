@@ -54,7 +54,7 @@ stats.get('/stats', async (c) => {
     db.prepare(`SELECT key, value FROM meta WHERE key IN (${META_KEYS.map((k) => `'${k}'`).join(', ')})`),
     db.prepare(
       `SELECT c.id, c.day_id, d.date, c.kind, c.label, c.start_at, c.end_at, c.everyone_eligible, c.for_kind, c.for_col, c.for_val, c.for_count, c.ok_count
-       FROM checkpoints c JOIN event_days d ON d.id = c.day_id ORDER BY c.start_at, c.id`,
+       FROM checkpoints c JOIN event_days d ON d.id = c.day_id ORDER BY d.date, c.position, c.start_at, c.id`,
     ),
     db.prepare(RECENT_SQL),
     db.prepare("SELECT COUNT(*) AS n FROM checkins WHERE status = 'duplicate_flagged' AND reviewed_at IS NULL"),

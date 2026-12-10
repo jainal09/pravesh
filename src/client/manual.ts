@@ -5,7 +5,7 @@ import './base.css';
 import './manual.css';
 import type { Checkpoint, ManualItem, Me } from '../shared/api';
 import {
-  ApiError, KIND_LETTER, activeCheckpoint, api, startingCheckpoint, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime, regCode, resultLine, showResult, sound, themeSwitch, todayIst, toast, utcToIst, uuid, type ResultView, tips,
+  ApiError, KIND_LETTER, activeCheckpoint, api, startingCheckpoint, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime, regCode, resultLine, showResult, sound, themeSwitch, todayIst, toast, utcToIst, uuid, windowOrder, type ResultView, tips,
 } from './lib';
 import { loadAll, openDb, putMeta, serial, write } from './manual/db';
 import {
@@ -72,7 +72,8 @@ let els: {
 
 const cpById = (id: number) => st.checkpoints.find((c) => c.id === id);
 const current = () => cpById(cpId);
-const sortedCps = () => [...st.checkpoints].sort((a, b) => a.start - b.start || a.id - b.id);
+// The organisers' order (Windows page). Windows saved on this laptop before positions existed have no pos: by time.
+const sortedCps = () => [...st.checkpoints].sort((a, b) => windowOrder({ ...a, pos: a.pos ?? 0 }, { ...b, pos: b.pos ?? 0 }));
 
 function dayText(cp: Checkpoint): string {
   const d = st.days.find((x) => x.id === cp.dayId);

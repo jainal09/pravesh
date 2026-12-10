@@ -3,18 +3,19 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import type { Checkpoint, Day } from '../../shared/api';
-import { KIND_LABEL, fmtDay, fmtTime, istToUtc, isKind, windowLabel, type Kind } from '../../shared/core';
-import { WINDOW_NAME_SQL, idParam, isUniqueError, logChange, readJson, str, toCheckpoint, toDay, type CheckpointDbRow } from '../db';
+import { KIND_LABEL, fmtDay, fmtTime, istToUtc, isKind, windowOrder, type Kind } from '../../shared/core';
+import { NEW_POSITION_SQL, WINDOW_NAME_SQL, idParam, isUniqueError, logChange, readJson, str, toCheckpoint, toDay, type CheckpointDbRow } from '../db';
 import { HttpError } from '../util';
 import { FOR_COUNT_SQL } from './upload';
 
 const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const CP_COLS = 'id, day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline';
+const CP_COLS = 'id, day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline, position';
 
 /** Default windows for a new day (IST). Eligibility for every window comes from the registration sheet. */
 const TEMPLATE: { kind: Kind; start: string; end: string }[] = [
   { kind: 'breakfast', start: '08:00', end: '10:00' },
+  { kind: 'morning_tea', start: '11:00', end: '11:30' },
   { kind: 'conference', start: '09:00', end: '18:00' },
   { kind: 'quiz', start: '09:00', end: '18:00' },
   { kind: 'lunch', start: '12:30', end: '14:30' },
@@ -76,6 +77,34 @@ windows.delete('/days/:id', async (c) => {
   return c.json({ ok: true });
 });
 
+/**
+ * The order to show a day's windows in (Windows page, Overview, the scanner's and desk's counter
+ * lists), as dragged on the Windows page. ids: every window of the day, first to last.
+ */
+windows.put('/days/:id/order', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const ids = (await readJson(c.req)).ids;
+  if (!Array.isArray(ids) || !ids.every((x) => Number.isSafeInteger(x) && x > 0) || new Set(ids).size !== ids.length) {
+    throw new HttpError(400, 'Send the windows in their new order.');
+  }
+  const db = c.env.DB;
+  const { results } = await db.prepare('SELECT w.id, w.label, d.label AS day FROM checkpoints w JOIN event_days d ON d.id = w.day_id WHERE w.day_id = ?1')
+    .bind(id)
+    .all<{ id: number; label: string; day: string }>();
+  if (!results.length) throw new HttpError(404, 'That day has no windows.');
+  const have = new Set(results.map((r) => r.id));
+  if (ids.length !== have.size || !ids.every((x: number) => have.has(x))) {
+    throw new HttpError(409, 'The windows changed since this page loaded. Reload it and try again.');
+  }
+  // updated_at stays: the order is not a change to who may check in, so desks need not re-pull people.
+  await db.prepare('UPDATE checkpoints SET position = j.key + 1 FROM json_each(?2) j WHERE checkpoints.id = j.value AND checkpoints.day_id = ?1')
+    .bind(id, JSON.stringify(ids))
+    .run();
+  const name = new Map(results.map((r) => [r.id, r.label]));
+  await logChange(db, c.get('user').username, `${results[0].day}: windows put in this order: ${ids.map((x: number) => name.get(x)).join(', ')}`);
+  return c.json({ ok: true });
+});
+
 windows.post('/days/:id/template', async (c) => {
   const id = idParam(c.req.param('id'));
   const db = c.env.DB;
@@ -93,17 +122,17 @@ windows.post('/days/:id/template', async (c) => {
   const res = await db.batch(
     TEMPLATE.filter((t) => kinds.includes(t.kind)).map((t) =>
       db.prepare(
-        `INSERT INTO checkpoints (day_id, kind, label, start_at, end_at, everyone_eligible, updated_at)
-         SELECT ?1, ?2, ?3, ?4, ?5, 0, ?6
+        `INSERT INTO checkpoints (day_id, kind, label, start_at, end_at, everyone_eligible, updated_at, position)
+         SELECT ?1, ?2, ?3, ?4, ?5, 0, ?6, ${NEW_POSITION_SQL('?1')}
          WHERE NOT EXISTS (SELECT 1 FROM checkpoints WHERE day_id = ?1 AND kind = ?2)
          RETURNING ${CP_COLS}`,
-      ).bind(id, t.kind, windowLabel(t.kind), istToUtc(day.date, t.start), istToUtc(day.date, t.end), now),
+      ).bind(id, t.kind, KIND_LABEL[t.kind], istToUtc(day.date, t.start), istToUtc(day.date, t.end), now),
     ),
   );
   const checkpoints = res
     .flatMap((r) => r.results as unknown as CheckpointDbRow[])
     .map(toCheckpoint)
-    .sort((a, b) => a.start - b.start || a.id - b.id);
+    .sort(windowOrder);
   if (checkpoints.length) {
     await logChange(db, c.get('user').username, `Added windows to ${day.label}: ${checkpoints.map((w) => `${w.label} ${fmtTime(w.start)}–${fmtTime(w.end)}`).join(', ')}`);
   }
@@ -131,7 +160,7 @@ function parseInput(b: Record<string, unknown>): ParsedInput {
   // Pasted lines often come in quotes; the pass adds its own.
   const tagline = str(b.tagline, 300).replace(/\s+/g, ' ').replace(/^["“”'‘’\s]+|["“”'‘’\s]+$/g, '') || null;
   return {
-    dayId, kind: b.kind, label: str(b.label, 60) || windowLabel(b.kind), startTime, endTime, everyone, forKind,
+    dayId, kind: b.kind, label: str(b.label, 60) || KIND_LABEL[b.kind], startTime, endTime, everyone, forKind,
     forCol: cat ? forCol : null, forVal: cat ? forVal : null, tagline,
   };
 }
@@ -173,8 +202,8 @@ windows.post('/checkpoints', async (c) => {
   const p = parseInput(await readJson(c.req));
   const { date, label: dayLabel } = await dayOf(db, p.dayId);
   const row = await db.prepare(
-    `INSERT INTO checkpoints (day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) RETURNING ${CP_COLS}`,
+    `INSERT INTO checkpoints (day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline, updated_at, position)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ${NEW_POSITION_SQL('?1')}) RETURNING ${CP_COLS}`,
   ).bind(
     p.dayId, p.kind, p.label, istToUtc(date, p.startTime), istToUtc(date, p.endTime), p.everyone ? 1 : 0, p.forKind, p.forCol, p.forVal, p.tagline,
     Date.now(),
@@ -200,7 +229,8 @@ windows.put('/checkpoints/:id', async (c) => {
   // Scans read the window fresh every time, so this applies to the very next scan.
   const row = await db.prepare(
     `UPDATE checkpoints SET day_id = ?2, kind = ?3, label = ?4, start_at = ?5, end_at = ?6, everyone_eligible = ?7, for_kind = ?8,
-       for_col = ?9, for_val = ?10, tagline = ?11, updated_at = ?12
+       for_col = ?9, for_val = ?10, tagline = ?11, updated_at = ?12,
+       position = CASE WHEN day_id = ?2 THEN position ELSE ${NEW_POSITION_SQL('?2')} END
      WHERE id = ?1 RETURNING ${CP_COLS}`,
   ).bind(
     id, p.dayId, p.kind, p.label, istToUtc(date, p.startTime), istToUtc(date, p.endTime), p.everyone ? 1 : 0, p.forKind, p.forCol, p.forVal, p.tagline,

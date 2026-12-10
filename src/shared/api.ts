@@ -30,6 +30,7 @@ export interface Checkpoint {
   forCol: string | null; // and only people whose sheet column forCol is forVal (Quiz Category = Junior Quiz)
   forVal: string | null;
   tagline: string | null; // shown on the attendee's pass after a successful scan here
+  pos: number; // place in its day as arranged on the Windows page; 0 = not arranged (by time). See windowOrder.
 }
 export interface CheckpointsResponse {
   now: number; days: Day[]; checkpoints: Checkpoint[];
@@ -158,6 +159,7 @@ export interface Stats {
 // PUT    /api/admin/days/:id             { label }        -> Day
 // DELETE /api/admin/days/:id             -> { ok }  (409 if any check-ins exist on that day)
 // POST   /api/admin/days/:id/template    { kinds?: Kind[] } -> { checkpoints: Checkpoint[] }  adds default windows
+// PUT    /api/admin/days/:id/order       { ids: windowId[] } -> { ok }  every window of the day, in the order to show them
 //        for that day (all five, or only the kinds listed); kinds that already have a window are skipped
 // POST   /api/admin/checkpoints          CheckpointInput -> Checkpoint
 // PUT    /api/admin/checkpoints/:id      CheckpointInput -> Checkpoint
