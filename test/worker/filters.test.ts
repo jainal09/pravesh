@@ -68,6 +68,27 @@ describe('registrants filters', () => {
     expect((await get('status=bogus')).total).toBe(5);
   });
 
+  it('sorts by any column, both ways, with empty values last and the name breaking ties', async () => {
+    expect(names(await get(''))).toEqual(['Person 1', 'Person 2', 'Person 3', 'Person 4', 'Person 5']);
+    expect(names(await get('sort=-name'))).toEqual(['Person 5', 'Person 4', 'Person 3', 'Person 2', 'Person 1']);
+    expect(names(await get('sort=-college'))).toEqual(['Person 4', 'Person 5', 'Person 1', 'Person 2', 'Person 3']);
+    // Person 5 has no email: last both ways.
+    expect(names(await get('sort=email')).at(-1)).toBe('Person 5');
+    expect(names(await get('sort=-email'))).toEqual(['Person 4', 'Person 3', 'Person 2', 'Person 1', 'Person 5']);
+    // Conference only first, then quiz; the other way round with -.
+    expect(names(await get('sort=registered'))).toEqual(['Person 3', 'Person 5', 'Person 1', 'Person 2', 'Person 4']);
+    expect(names(await get('sort=-registered'))).toEqual(['Person 1', 'Person 2', 'Person 4', 'Person 3', 'Person 5']);
+    // Not checked in first; latest check-in first with -.
+    expect(names(await get('sort=checked_in'))).toEqual(['Person 2', 'Person 3', 'Person 4', 'Person 5', 'Person 1']);
+    expect(names(await get('sort=-checked_in'))[0]).toBe('Person 1');
+    // Sorting works with filters, and the CSV follows it.
+    expect(names(await get(`sort=-name&college=${encodeURIComponent('North College')}`))).toEqual(['Person 3', 'Person 2', 'Person 1']);
+    const csv = await (await c.req('GET', '/api/admin/registrants.csv?sort=-name')).text();
+    expect(csv.split('\n').slice(1, 3).map((l) => l.split(',')[1])).toEqual(['Person 5', 'Person 4']);
+    // Anything else is ignored, never put into SQL.
+    expect(names(await get('sort=a.id;DROP%20TABLE%20attendees'))).toEqual(['Person 1', 'Person 2', 'Person 3', 'Person 4', 'Person 5']);
+  });
+
   it('pages a filtered list and keeps the total', async () => {
     const p = await get(`college=${encodeURIComponent('North College')}&page=9`);
     expect(p).toMatchObject({ total: 3, rows: [] });

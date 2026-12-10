@@ -6,7 +6,9 @@ import type {
   AddedPerson, CheckinTag, ColumnMapping, Team, DuplicateItem, HistoryItem, PersonMatch, RegistrantDetail, RegistrantFacets, RegistrantPage,
   RegistrantStatus, RegistrantSummary,
 } from '../../shared/api';
-import { KINDS, KIND_BIT, KIND_LABEL, clipRaw, fixEmail, idFromCode, isKind, nameKey, personKey, phoneKey, regCode } from '../../shared/core';
+import {
+  KINDS, KIND_BIT, KIND_LABEL, clipRaw, fixEmail, idFromCode, isKind, isRegistrantSort, nameKey, personKey, phoneKey, regCode, type RegistrantSort,
+} from '../../shared/core';
 import { T, WINDOW_NAME_SQL, idParam, logChange, parseJson, readJson, str } from '../db';
 import { passUrl } from '../pass';
 import { REAL } from '../checkin';
@@ -76,6 +78,16 @@ const STATUS_SQL: Record<RegistrantStatus, string> = {
   cancelled: 'a.cancelled_at IS NOT NULL',
 };
 const MAX_FILTERS = 6;
+const EVENT_COUNT = KINDS.map((k) => `((a.reg_mask & ${KIND_BIT[k]}) != 0)`).join(' + ');
+/** Sort keys; ties always fall back to the name. Empty emails and colleges stay last either way. */
+const SORT_SQL: Record<RegistrantSort, (dir: string) => string> = {
+  name: (d) => `a.name COLLATE NOCASE ${d}`,
+  email: (d) => `a.email = '', a.email COLLATE NOCASE ${d}`,
+  college: (d) => `COALESCE(a.institution, '') = '', a.institution COLLATE NOCASE ${d}`,
+  registered: (d) => `(a.reg_mask & ${KIND_BIT.quiz}) != 0 ${d}, ${EVENT_COUNT} ${d}`,
+  emailed: (d) => `a.emailed_at ${d}`, // NULL (not yet) first when ascending
+  checked_in: (d) => `a.first_checkin_at ${d}`,
+};
 const LIST_COLS = 'a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.first_checkin_at, a.emailed_at, a.added_by, a.cancelled_at';
 
 /**
@@ -121,21 +133,24 @@ function listFilter(url: string) {
   for (const [col, val] of sheet) {
     where.push(`EXISTS (SELECT 1 FROM json_each(a.raw_json) j WHERE j.key = ${param(col)} AND j.value = ${param(val)})`);
   }
-  return { cond: `WHERE ${where.join(' AND ')}`, params, simple, event: isKind(event) ? event : null, at: at > 0 ? at : null };
+  const sort = sp.get('sort') ?? '';
+  const key = sort.replace(/^-/, '');
+  const order = isRegistrantSort(key) ? `ORDER BY ${SORT_SQL[key](sort.startsWith('-') ? 'DESC' : 'ASC')}, a.name COLLATE NOCASE, a.id` : 'ORDER BY a.name COLLATE NOCASE, a.id';
+  return { cond: `WHERE ${where.join(' AND ')}`, order, params, simple, event: isKind(event) ? event : null, at: at > 0 ? at : null };
 }
 
 people.get('/registrants', async (c) => {
   const db = c.env.DB;
   const page = clampInt(c.req.query('page'), 1, 100_000, 1);
   const offset = (page - 1) * PAGE_SIZE;
-  // Page clause; `n` is the number of the LIMIT parameter.
-  const order = (n: number) => `ORDER BY a.name COLLATE NOCASE, a.id LIMIT ?${n} OFFSET ?${n + 1}`;
   const f = listFilter(c.req.url);
+  // Page clause; `n` is the number of the LIMIT parameter.
+  const order = (n: number) => `${f.order} LIMIT ?${n} OFFSET ?${n + 1}`;
 
   let rows: Record<string, unknown>[];
   let total: number;
   if (f.simple) {
-    // Walks the name index for one page; the total comes from the counters.
+    // Sorted by name this walks the name index for one page; the total comes from the counters.
     const [meta, res] = await db.batch([
       db.prepare("SELECT key, value FROM meta WHERE key IN ('attendees_total', 'reg_counts')"),
       db.prepare(`SELECT ${LIST_COLS} FROM attendees a ${f.cond} ${order(1)}`).bind(PAGE_SIZE, offset),
@@ -207,7 +222,7 @@ people.get('/registrants.csv', async (c) => {
   const at = f.at
     ? `, (SELECT ${T('c')} FROM checkins c WHERE c.attendee_id = a.id AND c.checkpoint_id = ${f.at} AND c.status = 'ok') AS at_time`
     : '';
-  const { results } = await db.prepare(`SELECT ${LIST_COLS}, a.raw_json${at} FROM attendees a ${f.cond} ORDER BY a.name COLLATE NOCASE, a.id`)
+  const { results } = await db.prepare(`SELECT ${LIST_COLS}, a.raw_json${at} FROM attendees a ${f.cond} ${f.order}`)
     .bind(...f.params).all<Record<string, unknown>>();
   const checkins = await checkinsFor(db, results);
   const header = ['code', 'name', 'email', 'phone', 'college', 'registered_for', ...(f.at ? ['checked_in_here_at'] : []), 'checked_in_for', 'added'];

@@ -1,6 +1,8 @@
 // Registrants: paginated list with search and event filter, and the per-person detail view.
 
-import { KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, regCode, toast, utcToIst, windowOrder, type Kind, tips } from '../lib';
+import {
+  KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, isRegistrantSort, mount, regCode, toast, utcToIst, windowOrder, type Kind, type RegistrantSort, tips,
+} from '../lib';
 import type {
   CheckinTag, Checkpoint, CheckpointsResponse, Day, HistoryItem, RegistrantDetail, RegistrantFacets, RegistrantPage, RegistrantStatus,
 } from '../../shared/api';
@@ -29,6 +31,16 @@ export const people: View = (root, ctx) => (ctx.id ? detail(root, ctx.id) : list
 
 // ---------- List ----------
 
+/** Sortable columns: header text, and what ascending and descending put first. */
+const COLUMNS: [RegistrantSort, string, string, string][] = [
+  ['name', 'Name', 'A to Z', 'Z to A'],
+  ['email', 'Email', 'A to Z', 'Z to A'],
+  ['college', 'College', 'A to Z', 'Z to A'],
+  ['registered', 'Registered for', 'conference only first', 'quiz first'],
+  ['emailed', 'Emailed', 'not yet first', 'latest first'],
+  ['checked_in', 'Checked in', 'not yet first', 'latest first'],
+];
+
 /** The registrants list of one college. */
 export const collegeHash = (college: string) => `#/people?${new URLSearchParams({ college })}`;
 
@@ -55,6 +67,8 @@ function list(root: HTMLElement, params: URLSearchParams) {
   // Sheet columns: f.Batch=IV BPT
   const sheet = new Map([...params].filter(([k, v]) => k.startsWith('f.') && v).map(([k, v]) => [k.slice(2), v]));
   let page = Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1);
+  // "" is the default (name, A to Z); "-college" is college Z to A.
+  let sort = isRegistrantSort((params.get('sort') ?? '').replace(/^-/, '')) ? (params.get('sort') as string) : '';
   let req = 0;
   let debounce = 0;
 
@@ -110,6 +124,15 @@ function list(root: HTMLElement, params: URLSearchParams) {
   };
   const statusSel = pick('Status', 'Any status', status, (Object.keys(STATUS) as RegistrantStatus[]).map((k) => ({ value: k, text: STATUS[k] })), (v) => (status = v));
   const sourceSel = pick('Added', 'From the sheet or by hand', source, [{ value: 'sheet', text: 'From the sheet' }, { value: 'hand', text: 'Added by hand' }], (v) => (source = v));
+  // On phones the table has no header row, so sorting is a menu there.
+  const sortSel = h(
+    'select',
+    { class: 'sort-sm', 'aria-label': 'Sort', title: 'Sort', onchange: () => setSort(sortSel.value) },
+    COLUMNS.flatMap(([key, label, up, down]) => [
+      h('option', { value: key, selected: (sort || 'name') === key }, `${label}: ${up}`),
+      h('option', { value: '-' + key, selected: sort === '-' + key }, `${label}: ${down}`),
+    ]),
+  );
   const atBox = h('span', { class: 'toolbar-facets' });
   const facetBox = h('span', { class: 'toolbar-facets' });
   const anyFilter = () => !!(q || event || college || status || source || at || sheet.size);
@@ -125,7 +148,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
       { id: 'college', text: 'Click a college to see everyone from it', target: '.p-college a' },
       { id: 'csv', text: 'Filters combine; Download list gives you the list as shown', target: '.csv-btn' },
     ], '/help#organisers'),
-    h('div', { class: 'toolbar' }, h('div', { class: 'toolbar-search' }, search), filter, atBox, facetBox, statusSel, sourceSel, clear),
+    h('div', { class: 'toolbar' }, h('div', { class: 'toolbar-search' }, search), filter, atBox, facetBox, statusSel, sourceSel, sortSel, clear),
     box,
     pager,
   );
@@ -163,6 +186,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
     if (source) qs.set('source', source);
     if (at) qs.set('at', at);
     for (const [k, v] of sheet) qs.set(`f.${k}`, v);
+    if (sort) qs.set('sort', sort);
     if (withPage || page > 1) qs.set('page', String(page));
     return qs.toString();
   }
@@ -180,6 +204,30 @@ function list(root: HTMLElement, params: URLSearchParams) {
     } catch (e) {
       if (n === req) mount(box, failed(e, () => void load()));
     }
+  }
+
+  const sortKey = () => (sort.replace(/^-/, '') || 'name') as RegistrantSort;
+  function setSort(next: string) {
+    sort = next === 'name' ? '' : next;
+    sortSel.value = sort || 'name';
+    page = 1;
+    void load();
+  }
+  /** A column header that sorts the list: first click A to Z (or "not yet" first), again for the other way. */
+  function sortHead([key, label, up, down]: (typeof COLUMNS)[number]) {
+    const on = sortKey() === key;
+    const desc = on && sort.startsWith('-');
+    const next = on && !desc ? '-' + key : key;
+    return h(
+      'th',
+      { 'aria-sort': on ? (desc ? 'descending' : 'ascending') : 'none' },
+      h(
+        'button',
+        { type: 'button', class: 'th-sort', title: `Sort by ${label.toLowerCase()}: ${on && !desc ? down : up}`, onclick: () => setSort(next) },
+        label,
+        h('span', { class: 'sort-ind', 'aria-hidden': 'true' }, on ? (desc ? '↓' : '↑') : '↕'),
+      ),
+    );
   }
 
   function go(p: number) {
@@ -217,7 +265,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
           h(
             'thead',
             null,
-            h('tr', null, h('th', null, 'Name'), h('th', null, 'Email'), h('th', null, 'College'), h('th', null, 'Registered for'), h('th', null, 'Emailed'), h('th', null, 'Checked in')),
+            h('tr', null, COLUMNS.map(sortHead)),
           ),
           h(
             'tbody',

@@ -33,6 +33,11 @@ export const KIND_LETTER: Record<Kind, string> = {
 };
 
 export const isKind = (k: unknown): k is Kind => typeof k === 'string' && (KINDS as readonly string[]).includes(k);
+/** Columns the registrants list can be sorted by; a "-" in front sorts the other way. */
+export const REGISTRANT_SORTS = ['name', 'email', 'college', 'registered', 'emailed', 'checked_in'] as const;
+export type RegistrantSort = (typeof REGISTRANT_SORTS)[number];
+export const isRegistrantSort = (k: unknown): k is RegistrantSort => typeof k === 'string' && (REGISTRANT_SORTS as readonly string[]).includes(k);
+
 export const isMeal = (k: Kind) => k === 'breakfast' || k === 'morning_tea' || k === 'lunch' || k === 'high_tea';
 
 /**

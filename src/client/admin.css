@@ -195,6 +195,13 @@ tr.is-past .w-name { color: var(--ink-2); }
 .people .p-email { color: var(--ink-2); }
 /* Checked in: one line per day with what they checked in for, e.g. "Day 1  Conference  Lunch" */
 .people .p-ck { min-width: 200px; }
+/* Sortable column headers */
+.th-sort { all: unset; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+.th-sort:hover, th[aria-sort='ascending'] .th-sort, th[aria-sort='descending'] .th-sort { color: var(--ink); }
+.th-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+.sort-ind { font-size: 12px; opacity: 0.4; }
+.th-sort:hover .sort-ind, th[aria-sort='ascending'] .sort-ind, th[aria-sort='descending'] .sort-ind { opacity: 1; }
+.toolbar select.sort-sm { display: none; }
 .ck { display: flex; flex-direction: column; gap: 5px; }
 .ck-day { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; }
 .ck-dl { font-size: var(--t-xs); font-weight: 700; line-height: 18px; white-space: nowrap; }
@@ -393,6 +400,7 @@ tr.is-past .w-name { color: var(--ink-2); }
   .w-label > :not(.bul):not(.w-name) { grid-column: 2; justify-self: start; }
   .w-time-sub { display: inline; font-size: var(--t-xs); }
   .toolbar select { flex: 1; }
+  .toolbar select.sort-sm { display: block; }
 
   /* Tables marked .stack-sm: each row becomes a small card, each value with its column name in front
      (ui.ts copies the column names into data-label). */

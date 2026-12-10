@@ -176,10 +176,12 @@ export interface CheckpointInput {
 
 // Registrants
 // GET /api/admin/registrants?q=&event=<kind>&college=&status=<RegistrantStatus>&f.<column>=<value>&page=<1..>
-//     -> RegistrantPage   (50 per page, sorted by name). All filters combine.
+//     -> RegistrantPage   (50 per page). All filters combine.
 //     q matches name or email, or a registration code ("0123", "#123"). f.<column> matches a sheet column exactly.
 //     source=sheet|hand: from the registration sheet, or added by hand on the dashboard.
 //     at=<checkpointId>: checked in at that window. Cancelled people are left out unless status=cancelled.
+//     sort=name|email|college|registered|emailed|checked_in, with "-" in front for the other way (default name).
+//     Ascending puts empty emails and colleges last, conference-only before quiz, and "not yet" first.
 // GET /api/admin/registrants/facets -> RegistrantFacets
 export interface RegistrantSummary {
   id: number; name: string; email: string; institution: string | null; regs: number;
