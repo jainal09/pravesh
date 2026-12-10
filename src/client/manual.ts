@@ -438,7 +438,7 @@ function row(p: Person, i: number, cp?: Checkpoint): HTMLElement {
       },
     },
     h('div', { class: 'pr-main' },
-      h('div', { class: 'pr-name' }, p.name, h('span', { class: 'pr-id num', title: 'Registration code' }, `#${regCode(p.id)}`)),
+      h('div', { class: 'pr-name' }, p.name, h('span', { class: 'pr-id num', title: 'Registration code' }, regCode(p.id))),
       sub ? h('div', { class: 'pr-sub' }, sub) : null),
     state,
     h('button', {
@@ -473,7 +473,7 @@ function renderDesk() {
         : chip('ok', 'check', 'Synced');
       return h('li', null,
         h('span', { class: 'desk-t num' }, fmtTimeSec(r.t)),
-        h('span', { class: 'desk-main' }, h('span', { class: 'desk-name' }, p?.name ?? `#${regCode(r.a)}`), h('span', { class: 'desk-cp' }, cp?.label ?? '')),
+        h('span', { class: 'desk-main' }, h('span', { class: 'desk-name' }, p?.name ?? regCode(r.a)), h('span', { class: 'desk-cp' }, cp?.label ?? '')),
         state);
     }),
   );

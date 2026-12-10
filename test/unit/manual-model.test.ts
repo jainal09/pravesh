@@ -236,14 +236,18 @@ describe('toPerson', () => {
 
   it('is found by the registration code on the pass', () => {
     const p = toPerson([7, 'A', '', '', '', 0]);
-    for (const q of ['#0007', '0007', '#7', '7']) expect(search([p], q).hits.map((x) => x.id)).toEqual([7]);
+    for (const q of ['#0007', '0007', '#7', '7', 'QC-0007', 'qc0007']) expect(search([p], q).hits.map((x) => x.id)).toEqual([7]);
   });
 });
 
 describe('registration code', () => {
-  it('pads to four digits and reads back what a volunteer types', () => {
-    expect(regCode(7)).toBe('0007');
-    expect(regCode(12345)).toBe('12345');
+  it('shows QC- and four digits, and reads back what a volunteer types, with or without QC', () => {
+    expect(regCode(7)).toBe('QC-0007');
+    expect(regCode(12345)).toBe('QC-12345');
+    expect(idFromCode('QC-0123')).toBe(123);
+    expect(idFromCode('qc 0123')).toBe(123);
+    expect(idFromCode('QC0123')).toBe(123);
+    expect(idFromCode('QCX0123')).toBeNull();
     expect(idFromCode('0123')).toBe(123);
     expect(idFromCode(' #123 ')).toBe(123);
     expect(idFromCode('# 0007')).toBe(7);

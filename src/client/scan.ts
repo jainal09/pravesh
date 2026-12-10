@@ -3,7 +3,7 @@
 import './base.css';
 import './scan.css';
 import {
-  $, api, ApiError, deviceId, fmtDay, fmtTime, h, isMeal, KIND_LABEL, KIND_LETTER, mount, resultLine, showResult, sound, toast, idFromCode, regCode, themeSwitch, todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone, tips,
+  $, api, ApiError, CODE_PREFIX, deviceId, fmtDay, fmtTime, h, isMeal, KIND_LABEL, KIND_LETTER, mount, resultLine, showResult, sound, toast, idFromCode, regCode, themeSwitch, todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone, tips,
 } from './lib';
 import type { Checkpoint, CheckpointsResponse, Day, Me, ScanRequest, ScanResponse } from '../shared/api';
 import { Camera, CameraError, hasNativeQr, loadJsqr, type CameraProblem } from './scan/camera';
@@ -547,7 +547,7 @@ function openCode() {
     autocorrect: 'off',
     spellcheck: 'false',
     enterkeyhint: 'go',
-    placeholder: 'e.g. 0123',
+    placeholder: '0123',
   });
   // Digits only, as typed. A pasted pass link (or its long code) is kept as it is.
   input.addEventListener('input', () => {
@@ -566,15 +566,16 @@ function openCode() {
         const code = idFromCode(input.value);
         const token = code ? null : tokenFromQr(input.value);
         if (!code && !token) {
-          err.textContent = 'Type the number under the QR on their pass, e.g. 0123, or paste their pass link.';
+          err.textContent = 'Type the digits after QC- under the QR on their pass, e.g. 0123, or paste their pass link.';
           return;
         }
         close();
         void submit(code ? { code } : { token: token! });
       },
     },
-    h('label', { for: 'code-in' }, 'The number under the QR on their pass'),
-    input,
+    h('label', { for: 'code-in' }, 'The registration code under the QR on their pass'),
+    // QC- is printed on every pass; only the digits are typed.
+    h('div', { class: 'code-field' }, h('span', { class: 'code-pre', 'aria-hidden': 'true' }, CODE_PREFIX), input),
     h('p', { class: 'muted small code-hint' }, 'Or paste the link to their pass, for example from their email or WhatsApp.'),
     err,
     h('p', { class: 'muted small' }, sel ? `Checks in for ${sel.label}. Make sure the name that comes up is theirs.` : 'Choose your counter first.'),

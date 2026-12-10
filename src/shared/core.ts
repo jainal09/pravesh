@@ -169,11 +169,16 @@ export function activeCheckpoint<T extends CheckpointLite>(list: T[], now: numbe
 }
 
 /** The registration code printed on the pass: the attendee number, at least four digits. */
-export const regCode = (id: number) => String(id).padStart(4, '0');
+/** Every registration code is shown with this in front ("QC-0123"), for the QuizCon feel. Nobody has to type it. */
+export const CODE_PREFIX = 'QC-';
+/** A registration code's digits: "0123". */
+export const regDigits = (id: number) => String(id).padStart(4, '0');
+/** The registration code as shown on passes, emails, exports and screens: "QC-0123". */
+export const regCode = (id: number) => CODE_PREFIX + regDigits(id);
 
-/** A typed registration code ("0123", "#123", "123") as an attendee id, or null. */
+/** A typed registration code ("0123", "123", "#123", "QC-0123", "qc 0123") as an attendee id, or null. */
 export function idFromCode(text: string): number | null {
-  const m = text.trim().match(/^#?\s*(\d{1,9})$/);
+  const m = text.trim().match(/^(?:qc)?[\s-]*#?\s*(\d{1,9})$/i);
   const n = m ? Number(m[1]) : 0;
   return n > 0 ? n : null;
 }

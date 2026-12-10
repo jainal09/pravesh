@@ -117,7 +117,14 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--accent-i
 .fig-days { margin-top: 4px; font-size: var(--t-sm); font-weight: 600; color: var(--ink); }
 .fig-sub a { font-weight: 650; }
 /* Registered per event: the same strip, each event in its colour */
-.figures-sub { margin-top: 16px; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 0; }
+/* Six events: one row of six on wide screens, else rows of three (two on phones), never a lone card. */
+.figures-sub { margin-top: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 0; }
+.figures-sub > .fig-sm:nth-child(3n + 2) { border-left: 0; }
+@media (min-width: 1400px) {
+  .figures-sub { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .figures-sub > .fig-sm:nth-child(3n + 2) { border-left: 1px solid var(--rule); }
+  .figures-sub > .fig-sm:nth-child(2) { border-left: 0; }
+}
 .fig-caption { grid-column: 1 / -1; padding: 12px 18px 0; font: 700 var(--t-xl) / 1.1 var(--sign); }
 .fig-sm { border-top: 6px solid var(--ev); border-left: 0; margin: 10px 0 0; }
 .fig-sm + .fig-sm { border-left: 1px solid var(--rule); }
@@ -341,11 +348,6 @@ tr.is-past .w-name { color: var(--ink-2); }
 @media (max-width: 1080px) {
   .ov-grid, .detail-grid { grid-template-columns: minmax(0, 1fr); }
 }
-/* Small tablets: the five events in rows of three */
-@media (max-width: 700px) {
-  .figures-sub { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .fig-sm:nth-child(5) { border-left: 0; }
-}
 @media (max-width: 820px) {
   .layout { display: block; background: none; }
   .layout > .sidenav { background: var(--paper); }
@@ -379,7 +381,8 @@ tr.is-past .w-name { color: var(--ink-2); }
   .fig-n { font-size: var(--t-2xl); }
   .figures-sub { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .figures-sub .fig { border-left: 0; border-top: 6px solid var(--ev); }
-  .figures > .fig:last-child:nth-child(odd), .figures-sub > .fig:last-child { grid-column: 1 / -1; }
+  /* An odd card out takes the whole row (the caption is the strip's first child). */
+  .figures:not(.figures-sub) > .fig:last-child:nth-child(odd), .figures-sub > .fig:last-child:nth-child(even) { grid-column: 1 / -1; }
   .event-name { display: none; }
   .fig-actions { grid-column: 1 / -1; }
   .person-head h1 { font-size: var(--t-xl); }

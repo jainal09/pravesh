@@ -323,6 +323,15 @@ interface RowInputs {
 /** 24-hour HH:MM text box. Accepts "9:00", "930" or "0930" and tidies them on blur. */
 function timeInput(value: string, label: string) {
   const el = h('input', { type: 'text', value, 'aria-label': label, class: 'in-time', inputmode: 'numeric', maxlength: 5, placeholder: 'HH:MM', autocomplete: 'off' });
+  // Only digits and one colon (or a dot, read as a colon) can be typed: "0a:20" cannot happen.
+  el.addEventListener('beforeinput', (e) => {
+    const ev = e as InputEvent;
+    if (ev.data && /[^\d:.]/.test(ev.data)) ev.preventDefault();
+  });
+  el.addEventListener('input', () => {
+    const clean = el.value.replace(/\./g, ':').replace(/[^\d:]/g, '').replace(/:(?=.*:)/g, '').slice(0, 5);
+    if (clean !== el.value) el.value = clean;
+  });
   el.addEventListener('blur', () => {
     const t = normTime(el.value);
     if (t && t !== el.value) {

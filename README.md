@@ -34,7 +34,7 @@ the same thing at a glance.
 
 Each registrant gets a link to their own pass, sent from the organiser's Google account.
 
-- A ticket with their name, a large QR code and a short **registration code** for when a camera
+- A ticket with their name, a large QR code and a short **registration code** (QC-0747; volunteers type just the digits) for when a camera
   will not read the screen.
 - One coloured stripe for each event they registered for, so a volunteer can see what they are
   allowed into without scanning.

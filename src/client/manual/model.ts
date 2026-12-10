@@ -2,7 +2,7 @@
 // No DOM or storage access here, so it can be unit tested on its own.
 
 import type { AttendeeRow, Checkpoint, Day, EligRow, ManualItem, ManualPull, ManualSyncResponse, Me } from '../../shared/api';
-import { KIND_BIT, fold, regCode } from '../../shared/core';
+import { KIND_BIT, fold, regCode, regDigits } from '../../shared/core';
 
 /** A check-in known to this laptop, from the server or made at this desk. */
 export interface Rec {
@@ -68,8 +68,8 @@ const pairKey = (a: number, c: number) => `${a}:${c}`;
 export function toPerson(r: AttendeeRow): Person {
   const [id, name, email, phone, inst, mask, flags = 0, cats] = r;
   const ph = phone ?? '';
-  // "#7" and "#0007" (the registration code on the pass) both find this person.
-  const parts = [name, email, ph, ph.replace(/\D/g, ''), inst, '#' + id, '#' + regCode(id)];
+  // "#7", "0007", "QC-0007" and "QC0007" (the registration code on the pass) all find this person.
+  const parts = [name, email, ph, ph.replace(/\D/g, ''), inst, '#' + id, '#' + regDigits(id), regCode(id), 'QC' + regDigits(id)];
   return {
     id,
     name: name ?? '',

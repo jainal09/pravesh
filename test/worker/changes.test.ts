@@ -41,8 +41,8 @@ describe('changes list', () => {
 
     const lines = (await latest()).slice(0, 8).map((x) => x.what);
     expect(lines[0]).toBe('Deleted window Lunch (Conference day)');
-    expect(lines[1]).toMatch(/^Restored .+ \(code \d{4}\)$/);
-    expect(lines[2]).toMatch(/^Cancelled .+ \(code \d{4}\): Not coming$/);
+    expect(lines[1]).toMatch(/^Restored .+ \(code QC-\d{4}\)$/);
+    expect(lines[2]).toMatch(/^Cancelled .+ \(code QC-\d{4}\): Not coming$/);
     expect(lines.slice(3)).toEqual([
       'Reset test pass Test: Demo',
       'Added test pass Test: Demo',

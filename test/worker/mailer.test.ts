@@ -46,7 +46,7 @@ describe('mailer API', () => {
     const id1 = await idOf('person1@example.com');
     expect(p.people[0]).toEqual({
       id: id1, name: 'Person 001', email: 'person1@example.com',
-      link: `${BASE}/p/${await tokenOf('person1@example.com')}`, code: String(id1).padStart(4, '0'), round: 0,
+      link: `${BASE}/p/${await tokenOf('person1@example.com')}`, code: `QC-${String(id1).padStart(4, '0')}`, round: 0,
     });
     expect(p.people[1].id).toBeGreaterThan(id1);
   });
