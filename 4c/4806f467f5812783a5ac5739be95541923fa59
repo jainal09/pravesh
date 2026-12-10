@@ -1,0 +1,33 @@
+src/worker/admin/windows.ts
+  s_c9f4a9039a87dd::t_11343bd2a09d08 6,100,134
+src/client/admin/windows.ts
+  s_c9f4a9039a87dd::t_11343bd2a09d08 484,490
+  s_c9f4a9039a87dd::t_d31c77f14348b5 3
+src/shared/core.ts
+  s_c9f4a9039a87dd::t_cc479da25ebfc8 19,31,120
+  s_c9f4a9039a87dd::t_11343bd2a09d08 23-25
+src/client/admin/import.ts
+  s_c9f4a9039a87dd::t_cc479da25ebfc8 195-196
+README.md
+  s_c9f4a9039a87dd::t_cc479da25ebfc8 27
+src/client/scan.ts
+  s_c9f4a9039a87dd::t_cc479da25ebfc8 464
+test/unit/mapping.test.ts
+  s_c9f4a9039a87dd::t_11343bd2a09d08 341,353-354
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4c4806f467f5812783a5ac5739be95541923fa59",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
