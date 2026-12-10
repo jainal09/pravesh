@@ -227,7 +227,7 @@ tr.is-past .w-name { color: var(--ink-2); }
 .field-label { display: block; font-size: var(--t-sm); font-weight: 600; margin-bottom: 6px; }
 .checks { display: flex; flex-wrap: wrap; gap: 6px 16px; min-height: 40px; align-items: center; }
 .tests .row-actions { white-space: normal; }
-.tests .row-actions .btn { margin: 2px 0; }
+.tests .row-actions .btn { margin-top: 3px; margin-bottom: 3px; } /* wraps on narrow screens; keeps the side gap */
 .steps { margin: 0; padding-left: 1.4em; max-width: 72ch; }
 .steps li + li { margin-top: 6px; }
 .wedit { min-width: 1000px; table-layout: fixed; }
@@ -246,7 +246,7 @@ tr.is-past .w-name { color: var(--ink-2); }
 .wedit tr.is-dirty td { background: var(--warn-tint); }
 .wedit tfoot td { border-top: 1px solid var(--rule); background: var(--ground); }
 .row-actions { white-space: nowrap; text-align: right; }
-.row-actions > * + * { margin-left: 4px; }
+.row-actions > * + * { margin-left: 8px; }
 
 /* ---------- Import ---------- */
 .drop.is-over { border-color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-ink); }
@@ -408,6 +408,9 @@ tr.is-past .w-name { color: var(--ink-2); }
   .stack-sm td.num { text-align: left; }
   .stack-sm td > .chip, .stack-sm td > .btn { justify-self: start; }
   .stack-sm .row-actions { text-align: left; }
+  /* Action buttons sit side by side and wrap, with an even gap, instead of one per line. */
+  .stack-sm td.row-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
+  .stack-sm .row-actions > *, .stack-sm .row-actions .btn { margin: 0; }
   .stack-sm input:not([type='checkbox']), .stack-sm select { width: 100%; max-width: none; }
   .wedit tr.is-dirty { background: var(--warn-tint); }
   .wedit tfoot tr { background: var(--ground); }
