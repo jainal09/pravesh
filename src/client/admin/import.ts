@@ -192,7 +192,8 @@ export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
         );
         c.match = h('input', {
           type: 'text',
-          value: f.match ?? KIND_LABEL[k],
+          // The word as the sheet writes it ("High tea", not the event's name here).
+          value: f.match ?? (k === 'high_tea' ? 'High tea' : KIND_LABEL[k]),
           'aria-label': `Text to look for, ${FIELD_LABEL[k]}`,
           class: 'in-match',
           autocomplete: 'off',

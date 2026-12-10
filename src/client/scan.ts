@@ -461,7 +461,7 @@ function view(r: ScanResponse, code?: number): ResultView {
       const when = [r.at ? `at ${fmtTime(r.at)}` : '', r.by ? `by ${r.by}` : ''].filter(Boolean).join(' · ');
       return {
         tone: 'error',
-        title: meal ? `Already had ${KIND_LABEL[r.kind].toLowerCase()}` : 'Already checked in',
+        title: meal ? `Already had ${r.label.toLowerCase()}` : 'Already checked in',
         name: r.name,
         detail: when || r.label,
         ms: 2500,

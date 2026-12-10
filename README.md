@@ -24,7 +24,7 @@ mistake.
 ## One colour per event
 
 Every event has a sign colour and a letter, like the lines on a metro map: **Q** Quiz, **C**
-Conference, **B** Breakfast, **L** Lunch, **H** High tea. The same colour shows on the attendee's
+Conference, **B** Breakfast, **L** Lunch, **T** Tea and high tea (every tea break: morning tea, afternoon tea). The same colour shows on the attendee's
 pass, on the sign over the volunteer's counter and on the organiser's dashboard, so everyone reads
 the same thing at a glance.
 

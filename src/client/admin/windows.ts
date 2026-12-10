@@ -1,6 +1,6 @@
 // Windows: event days and their check-in windows (checkpoints), edited inline.
 
-import { KINDS, KIND_LABEL, admits, api, fmtDay, fmtTime, h, isMeal, mount, toast, todayIst, type Kind, tips } from '../lib';
+import { KINDS, KIND_LABEL, admits, api, fmtDay, fmtTime, h, isMeal, mount, toast, todayIst, windowLabel, type Kind, tips } from '../lib';
 import type { Checkpoint, CheckpointInput, CheckpointsResponse, Day, RegistrantFacets, Stats, WindowStat } from '../../shared/api';
 import {
   checkpoints,
@@ -481,13 +481,13 @@ function addRow(day: Day, cps: Checkpoint[], reload: () => Promise<void>) {
   const have = new Set(cps.map((c) => c.kind));
   const first = KINDS.find((k) => !have.has(k)) ?? 'lunch';
   const kind = h('select', { 'aria-label': 'Kind' }, kindOptions(first));
-  const i = inputs(KIND_LABEL[first], ...DEFAULT_TIMES[first], first, '');
+  const i = inputs(windowLabel(first), ...DEFAULT_TIMES[first], first, '');
   i.label.placeholder = 'Label';
   let labelTouched = false;
   i.label.addEventListener('input', () => (labelTouched = true));
   kind.addEventListener('change', () => {
     const k = kind.value as Kind;
-    if (!labelTouched) i.label.value = KIND_LABEL[k];
+    if (!labelTouched) i.label.value = windowLabel(k);
     [i.start.value, i.end.value] = DEFAULT_TIMES[k];
     const who = i.who.value;
     whoOptions(i.who, k, who === k ? '' : who);

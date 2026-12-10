@@ -3,7 +3,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import type { Checkpoint, Day } from '../../shared/api';
-import { KIND_LABEL, fmtDay, fmtTime, istToUtc, isKind, type Kind } from '../../shared/core';
+import { KIND_LABEL, fmtDay, fmtTime, istToUtc, isKind, windowLabel, type Kind } from '../../shared/core';
 import { WINDOW_NAME_SQL, idParam, isUniqueError, logChange, readJson, str, toCheckpoint, toDay, type CheckpointDbRow } from '../db';
 import { HttpError } from '../util';
 import { FOR_COUNT_SQL } from './upload';
@@ -97,7 +97,7 @@ windows.post('/days/:id/template', async (c) => {
          SELECT ?1, ?2, ?3, ?4, ?5, 0, ?6
          WHERE NOT EXISTS (SELECT 1 FROM checkpoints WHERE day_id = ?1 AND kind = ?2)
          RETURNING ${CP_COLS}`,
-      ).bind(id, t.kind, KIND_LABEL[t.kind], istToUtc(day.date, t.start), istToUtc(day.date, t.end), now),
+      ).bind(id, t.kind, windowLabel(t.kind), istToUtc(day.date, t.start), istToUtc(day.date, t.end), now),
     ),
   );
   const checkpoints = res
@@ -131,7 +131,7 @@ function parseInput(b: Record<string, unknown>): ParsedInput {
   // Pasted lines often come in quotes; the pass adds its own.
   const tagline = str(b.tagline, 300).replace(/\s+/g, ' ').replace(/^["“”'‘’\s]+|["“”'‘’\s]+$/g, '') || null;
   return {
-    dayId, kind: b.kind, label: str(b.label, 60) || KIND_LABEL[b.kind], startTime, endTime, everyone, forKind,
+    dayId, kind: b.kind, label: str(b.label, 60) || windowLabel(b.kind), startTime, endTime, everyone, forKind,
     forCol: cat ? forCol : null, forVal: cat ? forVal : null, tagline,
   };
 }

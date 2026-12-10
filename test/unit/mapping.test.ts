@@ -338,7 +338,7 @@ describe('plan and summary', () => {
       [4, ['email']],
     ]);
     expect(describeChange(p.changes[0])).toEqual(['Name: Riya Sha → Riya Shah']);
-    expect(describeChange(p.changes[1])).toEqual(['Registrations: + Lunch, + High tea']);
+    expect(describeChange(p.changes[1])).toEqual(['Registrations: + Lunch, + Tea and high tea']);
     expect(describeChange(p.changes[2])).toEqual(['Email: none → meera.iyer@outlook.com']);
     expect(p.missing.map((e) => e.id)).toEqual([9]);
     expect(summaryText(p)).toBe('5 people in the file · 2 unchanged · 0 new · 3 to update · 1 row left out');
@@ -350,8 +350,8 @@ describe('plan and summary', () => {
     before[1][5] = KIND_BIT.conference;
     before[1][6] = JSON.stringify({ ...raw, 'Meals required': '', Year: 'PG' });
     const [ch] = plan(c, before).changes;
-    expect(describeChange(ch, mappedColumns(guessMapping(sheet)))).toEqual(['Registrations: + Lunch, + High tea', 'Year: PG → Intern']);
-    expect(describeChange(ch)).toEqual(['Registrations: + Lunch, + High tea', 'Other columns: Year, Meals required']);
+    expect(describeChange(ch, mappedColumns(guessMapping(sheet)))).toEqual(['Registrations: + Lunch, + Tea and high tea', 'Year: PG → Intern']);
+    expect(describeChange(ch)).toEqual(['Registrations: + Lunch, + Tea and high tea', 'Other columns: Year, Meals required']);
   });
 
   it('matches a corrected email by name and phone', () => {

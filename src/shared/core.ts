@@ -16,16 +16,19 @@ export const KIND_LABEL: Record<Kind, string> = {
   conference: 'Conference',
   breakfast: 'Breakfast',
   lunch: 'Lunch',
-  high_tea: 'High tea',
+  high_tea: 'Tea and high tea', // one event for every tea break: morning tea, afternoon tea
 };
 
 /** The letter on an event's sign (the disc next to its name, like a line on a metro map). */
+/** A new window's name: one tea break is "High tea" (renamed "Morning tea" and so on as needed). */
+export const windowLabel = (k: Kind) => (k === 'high_tea' ? 'High tea' : KIND_LABEL[k]);
+
 export const KIND_LETTER: Record<Kind, string> = {
   quiz: 'Q',
   conference: 'C',
   breakfast: 'B',
   lunch: 'L',
-  high_tea: 'H',
+  high_tea: 'T',
 };
 
 export const isKind = (k: unknown): k is Kind => typeof k === 'string' && (KINDS as readonly string[]).includes(k);
@@ -114,7 +117,7 @@ export function resultLine(r: ResultCode, kind: Kind, label: string, more: Resul
       return meal ? `${label}: enjoy your meal` : `${label}: checked in`;
     case 'duplicate':
       return meal
-        ? `Already had ${lc(KIND_LABEL[kind])}${at ? ` at ${fmtTime(at)}` : ''}`
+        ? `Already had ${lc(label)}${at ? ` at ${fmtTime(at)}` : ''}`
         : `Already checked in to ${lc(label)}${at ? ` at ${fmtTime(at)}` : ''}`;
     case 'not_eligible':
       if (forVal) return `${label} is only for ${forVal}`;
