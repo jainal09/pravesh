@@ -28,14 +28,17 @@ You need: the sheet's copy link and the API key, both from the organiser.
    - **Subject** and **Body**: change the wording if you like. Keep `{link}` in the body, and
      `{name}` in the subject: a team captain can get several passes at one address, and the
      name tells them apart. `{name}`, `{code}` (registration code) and `{event}` are filled in
-     for each person.
+     for each person. Any web address in the body (a WhatsApp group link, say) is clickable.
 3. **Conference Mailer → Send one test email to me.**
    - The first time, Google asks you to approve the script: **Continue**, pick your account.
    - You will likely see **"Google hasn't verified this app"**. That is expected for a script in
      your own sheet. Click **Advanced → Go to Conference Mailer (unsafe)**, then **Allow**.
    - If nothing was sent after approving, choose **Send one test email to me** again.
    - Check your inbox: the test is the real email the next person will get, marked `[Test]`.
-     Nobody else is emailed.
+     Nobody else is emailed. Gmail can file an email you sent to yourself under Sent or Spam;
+     search for `[Test]` if it is not in the inbox.
+   - To see how it arrives outside the university (a personal Gmail, say), use **Send a test
+     email to another address…**. Only that address gets it.
 4. **Conference Mailer → Start sending.** It sends the first batch straight away, then one batch
    every 10 minutes (100 emails at most per batch) until everyone has their pass. You can close the
    sheet; it keeps going. People who register later are emailed automatically.

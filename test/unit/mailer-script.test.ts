@@ -52,6 +52,7 @@ function setup(opts: { people?: Person[]; quota?: number } = {}) {
   };
   const mail = { quota: opts.quota ?? 1500, reject: new Set<string>(), quotaErrorAfter: Infinity };
   const alerts: string[] = [];
+  const ui = { answer: { button: 'OK', text: '' } };
 
   const respond = (code: number, body: unknown) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(body) });
   const ctx: any = {
@@ -67,6 +68,7 @@ function setup(opts: { people?: Person[]; quota?: number } = {}) {
       }),
       getUi: () => ({
         alert: (_t: string, msg: string) => (alerts.push(msg), 'OK'),
+        prompt: () => ({ getSelectedButton: () => ui.answer.button, getResponseText: () => ui.answer.text }),
         ButtonSet: { OK: 'OK', OK_CANCEL: 'OK_CANCEL' },
         Button: { OK: 'OK', CANCEL: 'CANCEL' },
         createMenu: () => {
@@ -128,7 +130,7 @@ function setup(opts: { people?: Person[]; quota?: number } = {}) {
   set('API key', KEY);
   const log = () => sheets.get('Log')!.data.slice(1);
   const status = (label: string) => settings.data.find((r) => r[0] === label)?.[1];
-  return { ctx, site, mail, sent, log, set, status, triggers, alerts };
+  return { ctx, site, mail, sent, log, set, status, triggers, alerts, ui };
 }
 
 describe('Conference Mailer script', () => {
@@ -165,6 +167,17 @@ describe('Conference Mailer script', () => {
     expect(m.body).toContain('registration code: 0007');
     expect(m.htmlBody).toContain('Dear Ravi &lt;b&gt;&amp;&lt;/b&gt;,');
     expect(m.htmlBody).toContain('<a href="https://site.test/p/tok7">https://site.test/p/tok7</a>');
+  });
+
+  it('makes other web addresses in the body clickable too, without the full stop after them', () => {
+    t.set('Body', 'Pass: {link}\nJoin the group: https://chat.whatsapp.com/AbC12?x=1&y=2. See you.');
+    t.ctx.sendPending();
+    const html = t.sent[0].htmlBody;
+    expect(html).toContain('Pass: <a href="https://site.test/p/tok1">https://site.test/p/tok1</a><br>');
+    expect(html).toContain(
+      'group: <a href="https://chat.whatsapp.com/AbC12?x=1&amp;y=2">https://chat.whatsapp.com/AbC12?x=1&amp;y=2</a>. See you.',
+    );
+    expect(t.sent[0].body).toContain('Join the group: https://chat.whatsapp.com/AbC12?x=1&y=2. See you.');
   });
 
   it('never emails someone twice when the site could not be told (marks them on the next run)', () => {
@@ -240,6 +253,22 @@ describe('Conference Mailer script', () => {
     expect(t.sent[0].body).toContain('https://site.test/p/tok1');
     expect(t.site.people.some((p) => p.emailed)).toBe(false);
     expect(t.alerts[0]).toMatch(/3 people are waiting/);
+  });
+
+  it('test email to another address goes only there; a typo or Cancel sends nothing', () => {
+    t.ui.answer = { button: 'CANCEL', text: 'me@gmail.com' };
+    t.ctx.sendTestEmailTo();
+    t.ui.answer = { button: 'OK', text: 'not an address' };
+    t.ctx.sendTestEmailTo();
+    expect(t.sent).toHaveLength(0);
+    expect(t.alerts[0]).toMatch(/is not an email address. Nothing was sent/);
+
+    t.ui.answer = { button: 'OK', text: '  me@gmail.com ' };
+    t.ctx.sendTestEmailTo();
+    expect(t.sent).toHaveLength(1);
+    expect(t.sent[0]).toMatchObject({ to: 'me@gmail.com', subject: '[Test] Your entry pass for QUIZCON: Person 1' });
+    expect(t.site.people.some((p) => p.emailed)).toBe(false);
+    expect(t.log().at(-1)?.slice(2, 4)).toEqual(['me@gmail.com', 'test']);
   });
 
   it('Start installs one 10-minute trigger and sends the first batch; Stop removes it', () => {

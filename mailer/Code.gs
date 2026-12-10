@@ -7,6 +7,7 @@
  * approved it.
  *
  *   Conference Mailer → Send one test email to me
+ *   Conference Mailer → Send a test email to another address…
  *   Conference Mailer → Start sending   (every 10 minutes until everyone has their email)
  *   Conference Mailer → Stop sending
  *
@@ -55,6 +56,7 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu(MENU)
     .addItem('Send one test email to me', 'sendTestEmail')
+    .addItem('Send a test email to another address…', 'sendTestEmailTo')
     .addItem('Start sending', 'startSending')
     .addSeparator()
     .addItem('Stop sending', 'stopSending')
@@ -64,10 +66,23 @@ function onOpen() {
 
 /** Sends one email to you: the next person's email, or a sample. Nobody else is emailed or marked. */
 function sendTestEmail() {
+  sendTest_(Session.getEffectiveUser().getEmail());
+}
+
+/** The same test email, to an address you type: e.g. a personal Gmail, to see how it arrives outside. */
+function sendTestEmailTo() {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.prompt(MENU, 'Send the test email to which address? Only this address is emailed.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const to = r.getResponseText().trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return ui.alert(MENU, '"' + to + '" is not an email address. Nothing was sent.', ui.ButtonSet.OK);
+  sendTest_(to);
+}
+
+function sendTest_(to) {
   const ui = SpreadsheetApp.getUi();
   const s = readSettings_();
   if (s.problems.length) return ui.alert(MENU, problemsText_(s), ui.ButtonSet.OK);
-  const me = Session.getEffectiveUser().getEmail();
   let data;
   try {
     data = api_(s, 'get', '/api/mailer/pending?limit=1');
@@ -77,14 +92,15 @@ function sendTestEmail() {
   const real = data.people[0];
   const p = real || { name: 'Test Attendee', link: s.base + '/p/example', code: '0000' };
   try {
-    sendOne_(s, data.eventName, p, me, true);
+    sendOne_(s, data.eventName, p, to, true);
   } catch (e) {
     return ui.alert(MENU, 'Could not send the test email: ' + errText_(e), ui.ButtonSet.OK);
   }
-  appendLog_(p.name, me, 'test', real ? 'Test copy of the email for ' + real.email : 'Sample email', '');
+  appendLog_(p.name, to, 'test', real ? 'Test copy of the email for ' + real.email : 'Sample email', '');
   ui.alert(
     MENU,
-    'Sent a test email to ' + me + (real ? ', made with ' + real.name + '\'s pass link' : '') + '. Nobody else was emailed.\n\n' +
+    'Sent a test email to ' + to + (real ? ', made with ' + real.name + '\'s pass link' : '') + '. Nobody else was emailed. ' +
+      'Its subject starts with [Test]; if it is not in the inbox, look in Spam.\n\n' +
       'The connection to the check-in site works. ' + peopleText_(data.remaining) + ' waiting for their pass email.\n\n' +
       'If the email looks right, choose ' + MENU + ' → Start sending.',
     ui.ButtonSet.OK,
@@ -233,15 +249,20 @@ function fill_(text, vals) {
   });
 }
 
-/** The same text as HTML: escaped, line breaks kept, and the pass link clickable. */
+// A web address in the email text; it ends before trailing punctuation such as a full stop.
+const URL_RE = /(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)'])/;
+
+/** The same text as HTML: escaped, line breaks kept, and every web address (the pass link too) clickable. */
 function toHtml_(text, vals) {
   const esc = function (t) {
     return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   };
-  const html = esc(text).replace(PLACEHOLDER, function (m, k) {
-    const v = esc(vals[k] == null ? '' : vals[k]);
-    return k === 'link' ? '<a href="' + v + '">' + v + '</a>' : v;
-  });
+  const html = fill_(text, vals)
+    .split(URL_RE)
+    .map(function (part, i) {
+      return i % 2 ? '<a href="' + esc(part) + '">' + esc(part) + '</a>' : esc(part);
+    })
+    .join('');
   return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5">' + html.replace(/\r?\n/g, '<br>') + '</div>';
 }
 
