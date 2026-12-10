@@ -1,0 +1,26 @@
+mailer/README.md
+  s_c9f4a9039a87dd::t_973465f4e3cb6b 27-28
+  s_c9f4a9039a87dd::t_10dec5bff2744e 38,40
+test/unit/mailer-script.test.ts
+  s_c9f4a9039a87dd::t_10dec5bff2744e 252,269
+mailer/Code.gs
+  s_c9f4a9039a87dd::t_973465f4e3cb6b 44
+  s_c9f4a9039a87dd::t_10dec5bff2744e 202
+  s_c9f4a9039a87dd::t_084fc25c8eddd0 95,103,231,235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "15f5e155cdfc303334a2bf5396518f710b101327",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
