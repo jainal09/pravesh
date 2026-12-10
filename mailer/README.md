@@ -24,7 +24,8 @@ You need: the sheet's copy link and the API key, both from the organiser.
    next to *Help*.
 2. In the **Settings** tab:
    - **API key**: paste the key. Keep it private; do not share your copy of the sheet.
-   - **From name**: the sender name people see, e.g. `QUIZCON, Bhaikaka University`.
+   - **From name**: the sender name people see, normally your own name as in your Google
+     account. If it is empty, people see only the email address.
    - **Subject** and **Body**: change the wording if you like. Keep `{link}` in the body, and
      `{name}` in the subject: a team captain can get several passes at one address, and the
      name tells them apart. `{name}`, `{code}` (registration code) and `{event}` are filled in
@@ -34,9 +35,9 @@ You need: the sheet's copy link and the API key, both from the organiser.
    - You will likely see **"Google hasn't verified this app"**. That is expected for a script in
      your own sheet. Click **Advanced → Go to Conference Mailer (unsafe)**, then **Allow**.
    - If nothing was sent after approving, choose **Send one test email to me** again.
-   - Check your inbox: the test is the real email the next person will get, marked `[Test]`.
+   - Check your inbox: the test is an exact copy of the email the next person will get.
      Nobody else is emailed. Gmail can file an email you sent to yourself under Sent or Spam;
-     search for `[Test]` if it is not in the inbox.
+     search for the subject if it is not in the inbox.
    - To see how it arrives outside the university (a personal Gmail, say), use **Send a test
      email to another address…**. Only that address gets it.
 4. **Conference Mailer → Start sending.** It sends the first batch straight away, then one batch

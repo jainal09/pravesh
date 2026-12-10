@@ -41,7 +41,7 @@ const DEFAULT_BODY = [
 const SETTINGS = [
   ['API base URL', 'https://pravesh.quizcon.workers.dev', 'The check-in site address.'],
   ['API key', '', 'Paste the key you were given. Keep it private: do not share this sheet once the key is in it.'],
-  ['From name', '', 'Sender name people see, e.g. "QUIZCON, Bhaikaka University". Leave empty to use your own name.'],
+  ['From name', '', 'Sender name people see, normally your own name as in your Google account. If empty, people see only the email address.'],
   ['Reply-to', '', 'Optional. Where replies go, if not to this account.'],
   ['Subject', 'Your entry pass for {event}: {name}', 'Can use {name} and {event}. Keep {name} in it: a team captain can get several passes at one address.'],
   ['Body', DEFAULT_BODY, 'Plain text. {name} and {link} are filled in for each person; {code} is their registration code and {event} the event name.'],
@@ -92,7 +92,7 @@ function sendTest_(to) {
   const real = data.people[0];
   const p = real || { name: 'Test Attendee', link: s.base + '/p/example', code: '0000' };
   try {
-    sendOne_(s, data.eventName, p, to, true);
+    sendOne_(s, data.eventName, p, to);
   } catch (e) {
     return ui.alert(MENU, 'Could not send the test email: ' + errText_(e), ui.ButtonSet.OK);
   }
@@ -100,7 +100,7 @@ function sendTest_(to) {
   ui.alert(
     MENU,
     'Sent a test email to ' + to + (real ? ', made with ' + real.name + '\'s pass link' : '') + '. Nobody else was emailed. ' +
-      'Its subject starts with [Test]; if it is not in the inbox, look in Spam.\n\n' +
+      'It is an exact copy of the real email; if it is not in the inbox, look in Spam.\n\n' +
       'The connection to the check-in site works. ' + peopleText_(data.remaining) + ' waiting for their pass email.\n\n' +
       'If the email looks right, choose ' + MENU + ' → Start sending.',
     ui.ButtonSet.OK,
@@ -199,7 +199,7 @@ function runBatch_() {
     } else {
       if (sent >= cap || Date.now() - started > RUN_LIMIT_MS) break;
       try {
-        sendOne_(s, data.eventName, p, p.email, false);
+        sendOne_(s, data.eventName, p, p.email);
         appendLog_(p.name, p.email, 'sent', '', ref);
         log.sent[ref] = true;
         toMark.push(p.id);
@@ -228,11 +228,11 @@ function runBatch_() {
 
 // ---------- Email ----------
 
-function sendOne_(s, eventName, p, to, isTest) {
+function sendOne_(s, eventName, p, to) {
   const vals = { name: p.name, link: p.link, code: p.code, event: eventName || 'the event' };
   const msg = {
     to: to,
-    subject: (isTest ? '[Test] ' : '') + fill_(s.subject, vals),
+    subject: fill_(s.subject, vals),
     body: fill_(s.body, vals),
     htmlBody: toHtml_(s.body, vals),
   };

@@ -249,7 +249,7 @@ describe('Conference Mailer script', () => {
   it('test email goes only to the owner and marks nobody', () => {
     t.ctx.sendTestEmail();
     expect(t.sent).toHaveLength(1);
-    expect(t.sent[0]).toMatchObject({ to: 'prof@university.test', subject: '[Test] Your entry pass for QUIZCON: Person 1' });
+    expect(t.sent[0]).toMatchObject({ to: 'prof@university.test', subject: 'Your entry pass for QUIZCON: Person 1' });
     expect(t.sent[0].body).toContain('https://site.test/p/tok1');
     expect(t.site.people.some((p) => p.emailed)).toBe(false);
     expect(t.alerts[0]).toMatch(/3 people are waiting/);
@@ -266,7 +266,7 @@ describe('Conference Mailer script', () => {
     t.ui.answer = { button: 'OK', text: '  me@gmail.com ' };
     t.ctx.sendTestEmailTo();
     expect(t.sent).toHaveLength(1);
-    expect(t.sent[0]).toMatchObject({ to: 'me@gmail.com', subject: '[Test] Your entry pass for QUIZCON: Person 1' });
+    expect(t.sent[0]).toMatchObject({ to: 'me@gmail.com', subject: 'Your entry pass for QUIZCON: Person 1' });
     expect(t.site.people.some((p) => p.emailed)).toBe(false);
     expect(t.log().at(-1)?.slice(2, 4)).toEqual(['me@gmail.com', 'test']);
   });
