@@ -1,0 +1,44 @@
+src/shared/core.ts
+  s_c9f4a9039a87dd::t_faa47f6ecfa42f 172-179,181
+src/client/manual/model.ts
+  s_c9f4a9039a87dd::t_350aa39fc23a15 5
+  s_c9f4a9039a87dd::t_faa47f6ecfa42f 71-72
+src/client/scan.ts
+  s_c9f4a9039a87dd::t_350aa39fc23a15 6,550,569,576-578
+src/client/scan.css
+  s_c9f4a9039a87dd::t_e2c11dc80a737f 283-286
+test/unit/manual-model.test.ts
+  s_c9f4a9039a87dd::t_6f8b368527fd83 244-250
+  s_c9f4a9039a87dd::t_79a331d4b62d87 239
+README.md
+  s_c9f4a9039a87dd::t_757ed8cee1eec1 37
+src/client/admin/windows.ts
+  s_c9f4a9039a87dd::t_e2c11dc80a737f 326-334
+src/pages/help.html
+  s_c9f4a9039a87dd::t_757ed8cee1eec1 114
+src/client/admin.css
+  s_c9f4a9039a87dd::t_a1c04ebf2f6542 385
+  s_c9f4a9039a87dd::t_256d8d6e900ce6 120-127,384
+test/worker/changes.test.ts
+  s_c9f4a9039a87dd::t_6f8b368527fd83 44-45
+src/client/manual.ts
+  s_c9f4a9039a87dd::t_350aa39fc23a15 441,476
+test/worker/mailer.test.ts
+  s_c9f4a9039a87dd::t_6f8b368527fd83 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e2b12fe08c4056a904ea56739465666d9dba5509",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
