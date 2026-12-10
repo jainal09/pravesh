@@ -288,4 +288,8 @@ body.scan {
 .scan > .tips { flex: none; margin: 0; padding: 8px 12px; background: #000; }
 .scan > .tips .tip-help { color: #fff; }
 .pn-help { color: #fff; font-size: var(--t-sm); text-align: center; }
-.practice { flex: none; padding: 8px 14px; background: #ffcf33; color: #000; font-size: var(--t-sm); font-weight: 600; }
+.practice { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 14px; background: #ffcf33; color: #000; font-size: var(--t-sm); font-weight: 600; }
+.practice > span:first-child { flex: 1 1 16em; }
+.practice-off { min-height: 36px; padding: 4px 14px; border: 2px solid #000; border-radius: 6px; background: transparent; color: #000; font: inherit; font-weight: 700; cursor: pointer; }
+.practice-off:disabled { opacity: 0.5; }
+.practice-who { font-weight: 400; }

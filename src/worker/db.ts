@@ -2,7 +2,7 @@
 
 import type { Context } from 'hono';
 import type { Checkpoint, Day } from '../shared/api';
-import { isKind, type Kind } from '../shared/core';
+import { isKind, utcToIst, type Kind } from '../shared/core';
 import { SESSION_SQL, sessionIdFrom, userFromRow } from './auth';
 import type { AppEnv, AuthUser } from './env';
 import { HttpError } from './util';
@@ -36,11 +36,18 @@ export async function logChange(db: D1Database, who: string, what: string): Prom
 export const WINDOW_NAME_SQL = (cp: string) =>
   `(SELECT w.label || ' (' || d.label || ')' FROM checkpoints w JOIN event_days d ON d.id = w.day_id WHERE w.id = ${cp})`;
 /** The practice clock (Test passes page): test passes are checked as if it were this time. */
-export const PRACTICE_SQL = "SELECT key, value FROM meta WHERE key IN ('practice_at', 'practice_cp')";
+export const PRACTICE_SQL = "SELECT key, value FROM meta WHERE key IN ('practice_at', 'practice_cp', 'practice_set')";
 const practiceValue = (r: D1Result | undefined, key: string) =>
   Number((r?.results as { key: string; value: string }[] | undefined)?.find((x) => x.key === key)?.value) || null;
-/** The practice clock's time, or null when it is off. */
-export const practiceAt = (r: D1Result | undefined): number | null => practiceValue(r, 'practice_at');
+/**
+ * The practice clock's time, or null when it is off. It turns itself off at midnight (IST) after it
+ * was turned on, so a practice session can never be left running into the event day.
+ */
+export function practiceAt(r: D1Result | undefined, now = Date.now()): number | null {
+  const at = practiceValue(r, 'practice_at');
+  const set = practiceValue(r, 'practice_set');
+  return at && set && utcToIst(set).date === utcToIst(now).date ? at : null;
+}
 /** The window it was set to, so the Test passes page shows that choice again. */
 export const practiceCp = (r: D1Result | undefined): number | null => (practiceAt(r) ? practiceValue(r, 'practice_cp') : null);
 /** Every window, in the organisers' order (see windowOrder): by day, then as arranged, else by time. */

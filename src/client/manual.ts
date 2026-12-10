@@ -158,9 +158,25 @@ function renderBanners() {
     );
   }
   if (st.meta.practiceAt) {
+    // Organisers can turn it off here; it also turns itself off at midnight.
+    const off = h('button', { class: 'btn btn-sm', type: 'button' }, 'Turn off');
+    off.onclick = async () => {
+      off.disabled = true;
+      try {
+        await api('/api/admin/practice', { method: 'PUT', body: { at: null } });
+        st.meta.practiceAt = null;
+        await putMeta({ practiceAt: null });
+        renderBanners();
+        toast('Practice clock off', 'ok');
+      } catch (e) {
+        off.disabled = false;
+        toast(e instanceof ApiError && e.status === 0 ? 'You are offline. Turn it off when you are back online.' : e instanceof Error ? e.message : 'Could not turn it off', 'error');
+      }
+    };
     out.push(
       h('div', { class: 'notice notice-warn banner' }, ic('clock'),
-        `Practice clock on: test passes are checked as if it were ${fmtDay(utcToIst(st.meta.practiceAt).date)}, ${fmtTime(st.meta.practiceAt)}. Real passes use the real time.`),
+        h('span', null, `Practice clock on: test passes are checked as if it were ${fmtDay(utcToIst(st.meta.practiceAt).date)}, ${fmtTime(st.meta.practiceAt)}. Real passes use the real time. `),
+        st.meta.me?.role === 'admin' ? off : h('span', null, 'An organiser can turn it off on Test passes.')),
     );
   }
   const skew = st.meta.skew ?? 0;

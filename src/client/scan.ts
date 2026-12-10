@@ -370,15 +370,37 @@ function resume() {
   setBusy(false);
 }
 
-/** A strip under the sign while the practice clock is on (Test passes page). */
+let practiceAt: number | null = null;
+
+/**
+ * A strip under the sign while the practice clock is on (Test passes page). Organisers can turn it
+ * off right here; volunteers are told who can. It also turns itself off at midnight.
+ */
 function showPractice(at: number | null) {
+  practiceAt = at;
   let el = document.getElementById('practice');
   if (!at) return el?.remove();
   if (!el) {
     el = h('div', { id: 'practice', class: 'practice', role: 'status' });
     $('#cp').after(el);
   }
-  el.textContent = `Practice clock on: test passes are checked as if it were ${fmtDay(utcToIst(at).date)}, ${fmtTime(at)}. Real passes use the real time.`;
+  const off = h('button', { class: 'practice-off', type: 'button' }, 'Turn off');
+  off.onclick = async () => {
+    off.disabled = true;
+    try {
+      await call('/api/admin/practice', { method: 'PUT', body: { at: null } });
+      showPractice(null);
+      toast('Practice clock off', 'ok');
+    } catch (e) {
+      off.disabled = false;
+      toast(e instanceof Error ? e.message : 'Could not turn it off', 'error');
+    }
+  };
+  mount(
+    el,
+    h('span', null, `Practice clock on: test passes are checked as if it were ${fmtDay(utcToIst(at).date)}, ${fmtTime(at)}. Real passes use the real time.`),
+    isAdmin ? off : h('span', { class: 'practice-who' }, 'An organiser can turn it off on Test passes.'),
+  );
 }
 
 /** Who to check in: the pass token from a QR, or a registration code typed in. */
@@ -587,6 +609,7 @@ async function init() {
     });
     me.catch(() => {});
     await Promise.all([me, loadCheckpoints()]);
+    showPractice(practiceAt); // now that we know whether this is an organiser
     showStart();
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return;

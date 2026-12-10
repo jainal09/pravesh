@@ -231,15 +231,17 @@ tr.is-past .w-name { color: var(--ink-2); }
 .steps { margin: 0; padding-left: 1.4em; max-width: 72ch; }
 .steps li + li { margin-top: 6px; }
 .wedit { min-width: 1000px; table-layout: fixed; }
-.wedit .c-drag { width: 34px; }
+.wedit .c-drag { width: 40px; }
 .wedit .c-kind { width: 140px; }
 .wedit .add-row td:nth-child(2) select { width: 100%; }
 .wedit .grip-cell { padding-right: 0; }
 /* The handle to drag a window up or down (touch-action: none, so a finger drags instead of scrolling). */
-.grip { display: inline-grid; place-items: center; width: 28px; height: 40px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink-2); cursor: grab; touch-action: none; }
+.grip { display: inline-grid; place-items: center; width: 36px; height: 44px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink-2); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .grip:hover, .grip:focus-visible { color: var(--ink); background: var(--rule-2); }
 .wedit tr.dragging { opacity: 0.85; outline: 2px solid var(--accent); outline-offset: -2px; background: var(--paper); }
 .wedit tr.dragging .grip { cursor: grabbing; }
+/* One-step move buttons: only on phones, where rows are tall cards and long drags are awkward. */
+.step-up, .step-down { display: none; }
 .wedit .c-time { width: 96px; }
 .wedit .c-every { width: 265px; }
 .wedit .in-who { width: 100%; }
@@ -416,6 +418,10 @@ tr.is-past .w-name { color: var(--ink-2); }
   .stack-sm td.num { text-align: left; }
   .stack-sm td > .chip, .stack-sm td > .btn { justify-self: start; }
   .stack-sm .row-actions { text-align: left; }
+  .wedit td.grip-cell { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; }
+  /* The tag line sits under the label, in the value column, not squeezed under the column name. */
+  .wedit td > .in-tag, .wedit td > .form-error { grid-column: 2; }
+  .wedit .step-up, .wedit .step-down { display: inline-grid; place-items: center; width: 44px; height: 40px; border: 2px solid var(--rule); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 18px; font-weight: 700; cursor: pointer; }
   /* Action buttons sit side by side and wrap, with an even gap, instead of one per line. */
   .stack-sm td.row-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
   .stack-sm .row-actions > *, .stack-sm .row-actions .btn { margin: 0; }
@@ -459,3 +465,15 @@ h1 .chip-hand { font-size: 13px; position: relative; top: -4px; }
 .teams .team-warn { color: var(--warn-ink, var(--warn)); }
 .teams .team-muted { color: var(--ink-2); }
 .changes td:last-child { min-width: 22ch; }
+
+/* An on/off switch: a real checkbox (role="switch") drawn as a sliding track. */
+.switch { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; font-weight: 700; }
+.switch input { position: absolute; opacity: 0; width: 44px; height: 26px; margin: 0; cursor: pointer; }
+.switch-track { position: relative; width: 44px; height: 26px; border-radius: 13px; background: var(--rule); transition: background 0.15s; }
+.switch-track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s; }
+.switch input:checked + .switch-track { background: var(--accent); }
+.switch input:checked + .switch-track::after { transform: translateX(18px); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch input:disabled + .switch-track { opacity: 0.5; }
+.switch-text { min-width: 2.2em; }
+@media (prefers-reduced-motion: reduce) { .switch-track, .switch-track::after { transition: none; } }

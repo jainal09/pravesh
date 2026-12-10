@@ -130,6 +130,13 @@ describe('the practice clock', () => {
     await admin.put('/api/admin/practice', { at });
     await admin.put('/api/admin/practice', { at: null });
     expect(await admin.get('/api/checkpoints')).toMatchObject({ practiceAt: null, practiceCp: null });
+
+    // Left on overnight, it turns itself off: it only counts on the (IST) day it was turned on.
+    await admin.put('/api/admin/practice', { at, cp: later.id });
+    expect((await admin.get('/api/checkpoints')).practiceAt).toBe(at);
+    await env.DB.prepare("UPDATE meta SET value = ?1 WHERE key = 'practice_set'").bind(String(Date.now() - 86_400_000)).run();
+    expect(await admin.get('/api/checkpoints')).toMatchObject({ practiceAt: null, practiceCp: null });
+    await admin.put('/api/admin/practice', { at: null });
     await admin.post('/api/admin/test-people/reset', { id: quizP.id });
     expect((await scan(quizP, later)).result).toBe('no_window');
   });

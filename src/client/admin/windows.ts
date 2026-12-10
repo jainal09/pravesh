@@ -467,7 +467,13 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
   const tr: HTMLTableRowElement = h(
     'tr',
     { 'data-id': c.id },
-    h('td', { class: 'grip-cell' }, grip),
+    h(
+      'td',
+      { class: 'grip-cell' },
+      grip,
+      h('button', { class: 'step-up', type: 'button', 'aria-label': `Move ${c.label} up` }, '↑'),
+      h('button', { class: 'step-down', type: 'button', 'aria-label': `Move ${c.label} down` }, '↓'),
+    ),
     h('td', { class: 'nowrap' }, h('span', { class: `chip chip-k k-${c.kind}` }, KIND_LABEL[c.kind])),
     h('td', null, i.label, i.tag, err),
     h('td', null, i.start),
@@ -509,50 +515,88 @@ function sortable(tbody: HTMLElement, day: Day, reload: () => Promise<void>): HT
     }, 400);
   };
 
+  // The finger or mouse is followed on the whole page while dragging: moving the row in the table
+  // drops any pointer capture, and touch events would then stop reaching the table.
   let dragging: HTMLTableRowElement | null = null;
-  tbody.addEventListener('pointerdown', (e) => {
-    const grip = (e.target as Element).closest<HTMLElement>('.grip');
-    if (!grip || e.button > 0) return;
-    dragging = grip.closest('tr');
-    dragging?.classList.add('dragging');
-    grip.setPointerCapture(e.pointerId);
-    e.preventDefault();
-  });
-  tbody.addEventListener('pointermove', (e) => {
+  let lastY = 0;
+  let frame = 0;
+  /** Put the dragged row where the pointer is: before or after the row under it, or first or last. */
+  const place = (y: number) => {
     if (!dragging) return;
-    // Near the top or bottom of the screen, scroll so a row can go anywhere.
-    if (e.clientY < 70) window.scrollBy(0, -14);
-    else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
-    const over = rows().find((r) => {
+    const list = rows();
+    const over = list.find((r) => {
       const b = r.getBoundingClientRect();
-      return r !== dragging && e.clientY >= b.top && e.clientY <= b.bottom;
+      return r !== dragging && y >= b.top && y <= b.bottom;
     });
-    if (!over) return;
-    const b = over.getBoundingClientRect();
-    if (e.clientY < b.top + b.height / 2) over.before(dragging);
-    else over.after(dragging);
-  });
+    if (over) {
+      const b = over.getBoundingClientRect();
+      if (y < b.top + b.height / 2) over.before(dragging);
+      else over.after(dragging);
+    } else if (y < list[0].getBoundingClientRect().top && list[0] !== dragging) list[0].before(dragging);
+    else if (y > list[list.length - 1].getBoundingClientRect().bottom && list[list.length - 1] !== dragging) list[list.length - 1].after(dragging);
+  };
+  // Held near the top or bottom of the screen, the page keeps scrolling (faster nearer the edge).
+  const edge = () => {
+    if (!dragging) return;
+    const zone = 90;
+    const d = lastY < zone ? -(zone - lastY) : lastY > innerHeight - zone ? lastY - (innerHeight - zone) : 0;
+    if (d) {
+      scrollBy(0, Math.max(-22, Math.min(22, d / 3)));
+      place(lastY);
+    }
+    frame = requestAnimationFrame(edge);
+  };
+  const move = (e: PointerEvent) => {
+    if (!dragging) return;
+    e.preventDefault();
+    lastY = e.clientY;
+    place(lastY);
+  };
   const drop = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', drop);
+    removeEventListener('pointercancel', drop);
+    cancelAnimationFrame(frame);
     if (!dragging) return;
     dragging.classList.remove('dragging');
     dragging = null;
     save();
   };
-  tbody.addEventListener('pointerup', drop);
-  tbody.addEventListener('pointercancel', drop);
+  tbody.addEventListener('pointerdown', (e) => {
+    const grip = (e.target as Element).closest<HTMLElement>('.grip');
+    if (!grip || e.button > 0) return;
+    dragging = grip.closest('tr');
+    dragging?.classList.add('dragging');
+    lastY = e.clientY;
+    e.preventDefault();
+    addEventListener('pointermove', move, { passive: false });
+    addEventListener('pointerup', drop);
+    addEventListener('pointercancel', drop);
+    frame = requestAnimationFrame(edge);
+  });
+  // One step up or down: the arrow keys on the grip, or the ↑ ↓ buttons shown on phones.
+  const step = (tr: HTMLTableRowElement, up: boolean) => {
+    const list = rows();
+    const to = list[list.indexOf(tr) + (up ? -1 : 1)];
+    if (!to) return false;
+    if (up) to.before(tr);
+    else to.after(tr);
+    tr.scrollIntoView({ block: 'nearest' });
+    save();
+    return true;
+  };
+  tbody.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('.step-up, .step-down');
+    if (!b) return;
+    step(b.closest('tr')!, b.classList.contains('step-up'));
+    b.focus();
+  });
   tbody.addEventListener('keydown', (e) => {
     const grip = (e.target as Element).closest<HTMLElement>('.grip');
     if (!grip || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-    const tr = grip.closest('tr')!;
-    const list = rows();
-    const at = list.indexOf(tr);
-    const to = list[at + (e.key === 'ArrowUp' ? -1 : 1)];
     e.preventDefault();
-    if (!to) return;
-    if (e.key === 'ArrowUp') to.before(tr);
-    else to.after(tr);
+    step(grip.closest('tr')!, e.key === 'ArrowUp');
     grip.focus();
-    save();
   });
   return tbody;
 }

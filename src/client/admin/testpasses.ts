@@ -209,47 +209,33 @@ function howTo() {
  * were that time. The Scanner and Manual check-in show a strip while it is on.
  */
 function practiceClock() {
-  const sel = h('select', { 'aria-label': 'Practice clock' }, h('option', { value: '' }, 'Loading…'));
+  // On/off, and which window it pretends to be in. It also turns itself off at midnight.
+  const on = h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Practice clock', disabled: true });
+  const sel = h('select', { 'aria-label': 'Window to practise', disabled: true }, h('option', { value: '' }, 'Loading…'));
   const state = h('p', { class: 'small muted' });
   const box = h(
     'section',
     { class: 'panel panel-body stack-tight', id: 'practice-clock' },
     h('h2', { class: 'form-title' }, 'Practice clock'),
-    h('p', { class: 'small' }, 'Test passes follow the real counter times, just like real passes. To practise a counter that is not open right now, pick it here: test passes (only they) are then checked as if it were that time, until you turn it off. Real passes always use the real time.'),
-    h('div', { class: 'row' }, sel),
+    h('p', { class: 'small' }, 'Test passes follow the real counter times, just like real passes. To practise a counter that is not open right now, turn this on and pick it: test passes (only they) are then checked as if it were that time. Real passes always use the real time. It turns itself off at midnight.'),
+    h('div', { class: 'row' }, h('label', { class: 'switch' }, on, h('span', { class: 'switch-track', 'aria-hidden': 'true' }), h('span', { class: 'switch-text' }, 'Off')), sel),
     state,
   );
-  const show = (at: number | null) =>
-    (state.textContent = at
-      ? `On: test passes are checked as if it were ${fmtDay(utcToIst(at).date)}, ${fmtTime(at)}. The Scanner and Manual check-in show this too.`
-      : 'Off: test passes use the real time.');
+  let current: number | null = null;
+  const show = (at: number | null) => {
+    current = at;
+    on.checked = !!at;
+    sel.disabled = !at;
+    (box.querySelector('.switch-text') as HTMLElement).textContent = at ? 'On' : 'Off';
+    state.textContent = at
+      ? `On: test passes are checked as if it were ${fmtDay(utcToIst(at).date)}, ${fmtTime(at)}. The Scanner and Manual check-in show this, with a button to turn it off. Turns itself off at midnight.`
+      : 'Off: test passes use the real time, like real passes.';
+  };
   const mid = (c: { start: number; end: number }) => Math.round((c.start + c.end) / 2 / 60_000) * 60_000;
   let windows: { id: number; start: number; end: number }[] = [];
-  void checkpoints(true)
-    .then((r) => {
-      windows = r.checkpoints;
-      const day = new Map(r.days.map((d) => [d.id, d.label]));
-      // The window it was set to; for a clock set before windows were remembered, the first at that time.
-      const chosen = r.practiceAt
-        ? r.checkpoints.find((c) => c.id === r.practiceCp) ?? r.checkpoints.find((c) => mid(c) === r.practiceAt)
-        : undefined;
-      mount(
-        sel,
-        h('option', { value: '', selected: !r.practiceAt }, 'Off: real time'),
-        // The middle of each window, so a test pass lands well inside it.
-        r.checkpoints.map((c) => h('option', { value: String(c.id), selected: c === chosen }, `During ${day.get(c.dayId) ?? ''}: ${c.label} (${fmtTime(mid(c))})`)),
-        r.practiceAt && !chosen
-          ? h('option', { value: 'other', selected: true }, `${fmtDay(utcToIst(r.practiceAt).date)}, ${fmtTime(r.practiceAt)}`)
-          : null,
-      );
-      show(r.practiceAt);
-    })
-    .catch(() => mount(sel, h('option', { value: '' }, 'Could not load the windows')));
-  sel.onchange = async () => {
-    const w = windows.find((c) => String(c.id) === sel.value);
-    if (sel.value === 'other') return;
+  const save = async (w: { id: number; start: number; end: number } | undefined) => {
     const at = w ? mid(w) : null;
-    sel.disabled = true;
+    on.disabled = sel.disabled = true;
     try {
       await api('/api/admin/practice', { method: 'PUT', body: { at, cp: w?.id ?? null } });
       dropCheckpointCache();
@@ -257,9 +243,38 @@ function practiceClock() {
       toast(at ? 'Practice clock on' : 'Practice clock off', 'ok');
     } catch (e) {
       toast(errMsg(e), 'error');
+      show(current); // back to how it was
     } finally {
-      sel.disabled = false;
+      on.disabled = false;
+      sel.disabled = !on.checked;
     }
+  };
+  void checkpoints(true)
+    .then((r) => {
+      windows = r.checkpoints;
+      if (!windows.length) {
+        mount(sel, h('option', { value: '' }, 'Add windows first'));
+        show(null);
+        return;
+      }
+      const day = new Map(r.days.map((d) => [d.id, d.label]));
+      // The window it was set to; for a clock set before windows were remembered, the first at that time.
+      const chosen = r.practiceAt
+        ? r.checkpoints.find((c) => c.id === r.practiceCp) ?? r.checkpoints.find((c) => mid(c) === r.practiceAt)
+        : undefined;
+      mount(
+        sel,
+        // The middle of each window, so a test pass lands well inside it.
+        r.checkpoints.map((c) => h('option', { value: String(c.id), selected: c === chosen }, `During ${day.get(c.dayId) ?? ''}: ${c.label} (${fmtTime(mid(c))})`)),
+      );
+      on.disabled = false;
+      show(r.practiceAt);
+    })
+    .catch(() => mount(sel, h('option', { value: '' }, 'Could not load the windows')));
+  const picked = () => windows.find((c) => String(c.id) === sel.value);
+  on.onchange = () => void save(on.checked ? picked() ?? windows[0] : undefined);
+  sel.onchange = () => {
+    if (on.checked) void save(picked());
   };
   return box;
 }

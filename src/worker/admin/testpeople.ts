@@ -129,6 +129,7 @@ testPeople.put('/practice', async (c) => {
     db.prepare(`SELECT ${WINDOW_NAME_SQL('?1')} AS name`).bind(cp ?? 0),
     db.prepare(set).bind('practice_at', String(at ?? 0)),
     db.prepare(set).bind('practice_cp', String(cp ?? 0)),
+    db.prepare(set).bind('practice_set', String(at ? Date.now() : 0)), // it turns itself off at midnight
     // Offline laptops fetch the test passes again on their next sync, so they surely know which
     // people the practice clock is for (a laptop that downloaded before may not have been told).
     db.prepare('UPDATE attendees SET updated_at = ?1 WHERE is_test = 1').bind(Date.now()),
