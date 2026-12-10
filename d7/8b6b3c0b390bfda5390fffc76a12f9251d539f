@@ -1,0 +1,21 @@
+mailer/Code.gs
+  s_c9f4a9039a87dd::t_c38ce9bd90957f 46
+mailer/README.md
+  s_c9f4a9039a87dd::t_f1f9cee4b75d03 28-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d78b6b3c0b390bfda5390fffc76a12f9251d539f",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "unknown"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
