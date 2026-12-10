@@ -20,10 +20,10 @@ const toBatch = (r: Record<string, unknown>): EmailBatch => ({
   by: (r.username as string | null) ?? null,
 });
 
-/** People without a usable email, and what the sheet's email column says for them. */
+/** People without a usable email whose pass was not given another way, and what the sheet's email column says. */
 async function whoHasNoEmail(db: D1Database): Promise<EmailSummary['noEmailPeople']> {
   const [people, map] = await db.batch([
-    db.prepare("SELECT id, name, raw_json FROM attendees WHERE email = '' AND is_test = 0 AND cancelled_at IS NULL ORDER BY name COLLATE NOCASE LIMIT 50"),
+    db.prepare("SELECT id, name, raw_json FROM attendees WHERE email = '' AND is_test = 0 AND cancelled_at IS NULL AND pass_given_at IS NULL ORDER BY name COLLATE NOCASE LIMIT 50"),
     db.prepare('SELECT mapping_json FROM column_mappings WHERE id = 1'),
   ]);
   const col = parseJson<ColumnMapping | null>((map.results[0] as { mapping_json?: string } | undefined)?.mapping_json, null)?.fields?.email?.column ?? '';
@@ -41,12 +41,14 @@ mail.get('/email', async (c) => {
   const [meta, batches] = await db.batch([
     db.prepare(
       `SELECT key, value FROM meta WHERE key IN ('attendees_total', 'attendees_emailed', 'mailer_seen', 'mailer_sent')
-       UNION ALL SELECT 'no_email', COUNT(*) FROM attendees WHERE email = '' AND is_test = 0 AND cancelled_at IS NULL`,
+       UNION ALL SELECT 'no_email', COUNT(*) FROM attendees WHERE email = '' AND is_test = 0 AND cancelled_at IS NULL
+       UNION ALL SELECT 'pass_given', COUNT(*) FROM attendees WHERE email = '' AND is_test = 0 AND cancelled_at IS NULL AND pass_given_at IS NOT NULL`,
     ),
     db.prepare(`${BATCH_SQL} ORDER BY b.id DESC LIMIT 100`),
   ]);
   const m = Object.fromEntries((meta.results as { key: string; value: string }[]).map((r) => [r.key, Number(r.value) || 0]));
-  const noEmailPeople = m.no_email ? await whoHasNoEmail(db) : [];
+  const passGiven = m.pass_given ?? 0;
+  const noEmailPeople = (m.no_email ?? 0) > passGiven ? await whoHasNoEmail(db) : [];
   const total = m.attendees_total ?? 0;
   const emailed = m.attendees_emailed ?? 0;
   c.header('cache-control', 'no-store');
@@ -54,7 +56,8 @@ mail.get('/email', async (c) => {
     total,
     emailed,
     notEmailed: Math.max(total - emailed - (m.no_email ?? 0), 0),
-    noEmail: m.no_email ?? 0,
+    noEmail: Math.max((m.no_email ?? 0) - passGiven, 0),
+    passGiven,
     noEmailPeople,
     batches: (batches.results as Record<string, unknown>[]).map(toBatch),
     mailer: { configured: !!c.env.MAILER_KEY, lastSeen: m.mailer_seen || null, lastSent: m.mailer_sent || null },

@@ -188,6 +188,7 @@ export interface RegistrantSummary {
   byHand: boolean; // added on the dashboard, not from the sheet
   cancelled: boolean;
   checkedIn: boolean; emailed: boolean;
+  passGiven: boolean; // no usable email, pass given another way
   checkins: CheckinTag[]; // what they checked in for, by day then time
 }
 /** One check-in in the registrants list: "Lunch on Day 1 at 12:41". */
@@ -242,6 +243,7 @@ export interface RegistrantDetail {
   raw: Record<string, string>; // the whole Excel row
   emailedAt: number | null; createdAt: number;
   emailedVia: 'mailer' | 'csv' | null; // the mailer sheet, or a CSV mail merge batch
+  passGiven: { at: number; by: string | null } | null; // no usable email, pass handed over another way
   upload: { id: number; filename: string; createdAt: number } | null;
   byHand: { by: string | null } | null; // added on the dashboard (by that admin), not from the sheet
   team: string | null; // quiz team
@@ -249,6 +251,8 @@ export interface RegistrantDetail {
   history: HistoryItem[]; // newest first
 }
 // POST /api/admin/registrants/:id/resend -> { ok }   clears "emailed" so the mailer (or the next CSV export) sends it again
+// POST /api/admin/registrants/:id/pass-given { given: boolean } -> { ok }   someone without a usable email got their pass
+//      another way (or not, to undo); it only takes them off the Email page's reminder
 // POST /api/admin/checkins/:id/undo    { reason } -> { ok }
 // GET  /api/admin/duplicates           -> { items: DuplicateItem[] }
 // POST /api/admin/checkins/:id/review  -> { ok }
@@ -349,7 +353,8 @@ export interface MailerStatus {
 export interface EmailSummary {
   total: number; emailed: number;
   notEmailed: number; // still to email, people without an address left out
-  noEmail: number; // no usable address in the sheet
+  noEmail: number; // no usable address in the sheet, and their pass not given another way yet
+  passGiven: number; // no usable address, pass given another way
   noEmailPeople: { id: number; name: string; typed: string }[]; // who (up to 50), and what the sheet says
   batches: EmailBatch[]; mailer: MailerStatus;
 }

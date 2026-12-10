@@ -42,6 +42,7 @@ const toSummary = (r: Record<string, unknown>, checkins: CheckinTag[] = []): Reg
   regs: r.reg_mask as number,
   checkedIn: r.first_checkin_at !== null,
   emailed: r.emailed_at !== null,
+  passGiven: r.pass_given_at !== null && r.pass_given_at !== undefined,
   checkins,
 });
 
@@ -88,7 +89,7 @@ const SORT_SQL: Record<RegistrantSort, (dir: string) => string> = {
   emailed: (d) => `a.emailed_at ${d}`, // NULL (not yet) first when ascending
   checked_in: (d) => `a.first_checkin_at ${d}`,
 };
-const LIST_COLS = 'a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.first_checkin_at, a.emailed_at, a.added_by, a.cancelled_at';
+const LIST_COLS = 'a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.first_checkin_at, a.emailed_at, a.added_by, a.cancelled_at, a.pass_given_at';
 
 /**
  * The registrants list filters as SQL (see RegistrantPage in api.ts), shared by the list and its CSV.
@@ -184,6 +185,23 @@ people.post('/registrants/:id/resend', async (c) => {
     db.prepare('UPDATE attendees SET emailed_at = NULL, emailed_via = NULL, mail_round = mail_round + 1 WHERE id = ?1').bind(id),
   ]);
   if (!upd.meta.changes) throw new HttpError(404, 'Registrant not found.');
+  return c.json({ ok: true });
+});
+
+/** Someone without a usable email got their pass another way (or, given: false, undo that). */
+people.post('/registrants/:id/pass-given', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const given = (await readJson(c.req)).given !== false;
+  const row = await c.env.DB.prepare(
+    `UPDATE attendees SET pass_given_at = CASE WHEN ?2 THEN ?3 END, pass_given_by = CASE WHEN ?2 THEN ?4 END
+     WHERE id = ?1 AND is_test = 0 RETURNING name`,
+  ).bind(id, given ? 1 : 0, Date.now(), c.get('user').id).first<{ name: string }>();
+  if (!row) throw new HttpError(404, 'Registrant not found.');
+  await logChange(
+    c.env.DB,
+    c.get('user').username,
+    given ? `Marked ${row.name}'s pass as given another way (no usable email)` : `Took back "pass given another way" for ${row.name}`,
+  );
   return c.json({ ok: true });
 });
 
@@ -321,9 +339,9 @@ people.get('/registrants/:id', async (c) => {
     db.prepare(
       `SELECT a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.token, a.raw_json, a.emailed_at, a.emailed_via, a.created_at,
               a.upload_id, u.filename, u.created_at AS upload_at, a.added_by, ab.username AS added_by_name,
-              a.cancelled_at, a.cancel_note, cb.username AS cancelled_by_name, a.team
+              a.cancelled_at, a.cancel_note, cb.username AS cancelled_by_name, a.team, a.pass_given_at, pg.username AS pass_given_by_name
        FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id LEFT JOIN admins ab ON ab.id = a.added_by
-       LEFT JOIN admins cb ON cb.id = a.cancelled_by WHERE a.id = ?1`,
+       LEFT JOIN admins cb ON cb.id = a.cancelled_by LEFT JOIN admins pg ON pg.id = a.pass_given_by WHERE a.id = ?1`,
     ).bind(id),
     db.prepare('SELECT kind, day FROM eligibility WHERE attendee_id = ?1').bind(id),
     db.prepare(
@@ -383,6 +401,7 @@ people.get('/registrants/:id', async (c) => {
     raw: parseJson<Record<string, string>>(a.raw_json, {}),
     emailedAt: (a.emailed_at as number | null) ?? null,
     emailedVia: a.emailed_via === 'mailer' || a.emailed_via === 'csv' ? a.emailed_via : null,
+    passGiven: a.pass_given_at !== null ? { at: a.pass_given_at as number, by: (a.pass_given_by_name as string | null) ?? null } : null,
     createdAt: a.created_at as number,
     upload: a.upload_id && a.filename !== null
       ? { id: a.upload_id as number, filename: a.filename as string, createdAt: a.upload_at as number }

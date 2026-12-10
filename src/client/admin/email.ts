@@ -1,6 +1,7 @@
 // Email: status of the Conference Mailer sheet, and CSV batches for a mail merge as the fallback.
 
 import { api, h, mount, relTime, toast, tips } from '../lib';
+import { markPassGiven } from './people';
 import type { EmailBatch, EmailSummary, MailerStatus } from '../../shared/api';
 import { confirmDialog, download, failed, loading, nf, pageHead, plural, run, stamp, type View } from './ui';
 
@@ -47,7 +48,7 @@ export const email: View = (root) => {
         { class: 'panel figures-panel' },
         h('div', { class: 'figures' }, fig(s.total, 'Registered'), fig(s.emailed, 'Emailed'), fig(s.notEmailed, 'Not emailed yet')),
       ),
-      noEmailNotice(s),
+      noEmailNotice(s, () => void load()),
     );
     mount(
       csvTools,
@@ -244,8 +245,16 @@ function howTo() {
 }
 
 /** Who has no usable email, what the sheet says for them, and what to do about it. */
-function noEmailNotice(s: EmailSummary) {
-  if (!s.noEmail) return null;
+function noEmailNotice(s: EmailSummary, reload: () => void) {
+  const given = s.passGiven
+    ? h('p', { class: 'small muted' }, `${s.passGiven === 1 ? '1 person' : `${nf(s.passGiven)} people`} without a usable email got their pass another way. Undo on their page.`)
+    : null;
+  if (!s.noEmail) return given;
+  const giveBtn = (id: number) => {
+    const b = h('button', { class: 'btn btn-sm', type: 'button', title: 'They got their pass on WhatsApp or at the help desk' }, 'Pass given another way');
+    b.onclick = () => void markPassGiven(id, true, b, reload);
+    return b;
+  };
   const more = s.noEmail - s.noEmailPeople.length;
   return h(
     'div',
@@ -255,7 +264,13 @@ function noEmailNotice(s: EmailSummary) {
       'ul',
       { class: 'plain-list' },
       s.noEmailPeople.map((p) =>
-        h('li', null, h('a', { href: `#/people/${p.id}` }, p.name), p.typed ? h('span', { class: 'muted' }, ` (the sheet says “${p.typed}”)`) : h('span', { class: 'muted' }, ' (the email cell is empty)')),
+        h(
+          'li',
+          null,
+          h('a', { href: `#/people/${p.id}` }, p.name),
+          p.typed ? h('span', { class: 'muted' }, ` (the sheet says “${p.typed}”) `) : h('span', { class: 'muted' }, ' (the email cell is empty) '),
+          giveBtn(p.id),
+        ),
       ),
       more > 0 ? h('li', { class: 'muted' }, `and ${nf(more)} more`) : null,
     ),
@@ -264,7 +279,8 @@ function noEmailNotice(s: EmailSummary) {
       null,
       'Correct the email in the sheet and ',
       h('a', { href: '#/import' }, 'upload it again'),
-      '; their pass email then goes out. Until then the help desk can show them their pass: open their name, then Show QR.',
+      '; their pass email then goes out. Or send them the pass yourself (open their name: Copy link to send on WhatsApp, or Show QR at the help desk) and press Pass given another way.',
     ),
+    given,
   );
 }

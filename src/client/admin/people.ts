@@ -292,7 +292,7 @@ function list(root: HTMLElement, params: URLSearchParams) {
                   null,
                   p.emailed
                     ? h('span', null, h('span', { 'aria-hidden': 'true', class: 'ok-mark' }, icon.check + ' '), 'Yes')
-                    : h('span', { class: 'muted' }, p.email ? 'Not yet' : 'No'),
+                    : h('span', { class: 'muted' }, p.email ? 'Not yet' : p.passGiven ? 'Given another way' : 'No'),
                 ),
                 h('td', { class: 'p-ck' }, checkinTags(p.checkins)),
               ),
@@ -557,9 +557,30 @@ function rawPanel(raw: Record<string, string>) {
 
 // ---------- Email status and "Send again" ----------
 
+/** "Pass given another way" for someone without a usable email, or undo it. */
+export async function markPassGiven(id: number, given: boolean, btn: HTMLButtonElement, done: () => void) {
+  await run(btn, async () => {
+    await api(`/api/admin/registrants/${id}/pass-given`, { body: { given } });
+    toast(given ? 'Marked: pass given another way' : 'Back on the “no usable email” list', 'ok');
+    done();
+  });
+}
+
 function emailedFact(d: RegistrantDetail, reload: () => void) {
   if (!d.email) {
-    return h('span', { class: 'warn-text' }, 'No usable email in the registration sheet. Fix it there and upload the sheet again; the pass email then goes out.');
+    if (d.passGiven) {
+      const undo = h('button', { class: 'btn btn-sm', type: 'button' }, 'Undo');
+      undo.onclick = () => void markPassGiven(d.id, false, undo, reload);
+      return h('span', { class: 'emailed' }, `No usable email · pass given another way ${stamp(d.passGiven.at)}${d.passGiven.by ? ` by ${d.passGiven.by}` : ''} `, undo);
+    }
+    const given = h('button', { class: 'btn btn-sm', type: 'button', title: 'They got their pass on WhatsApp or at the help desk; takes them off the Email page’s reminder' }, 'Pass given another way');
+    given.onclick = () => void markPassGiven(d.id, true, given, reload);
+    return h(
+      'span',
+      { class: 'stack-tight' },
+      h('span', { class: 'warn-text' }, 'No usable email in the registration sheet. Fix it there and upload the sheet again; the pass email then goes out. Or send them the pass yourself (Copy link, Show QR) and mark it: '),
+      given,
+    );
   }
   if (!d.emailedAt) return h('span', { class: 'muted' }, 'Not yet · in the queue for the mailer sheet and the next CSV export');
   const again = h('button', { class: 'btn btn-sm', type: 'button' }, 'Send again');

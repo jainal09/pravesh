@@ -55,6 +55,28 @@ describe('people in the registration sheet', () => {
     expect(batch.count).toBe(3);
   });
 
+  it('takes someone off the no-email reminder once their pass was given another way, and back', async () => {
+    const meher = byName('Dr. Meher Ali (PT)')[0];
+    await c.post(`/api/admin/registrants/${meher}/pass-given`, { given: true });
+    let s = await c.get<EmailSummary>('/api/admin/email');
+    expect(s).toMatchObject({ total: 4, notEmailed: 3, noEmail: 0, passGiven: 1, noEmailPeople: [] });
+    const d = await c.get<RegistrantDetail>(`/api/admin/registrants/${meher}`);
+    expect(d.passGiven).toMatchObject({ by: 'reup' });
+    expect(d.passGiven!.at).toBeGreaterThan(0);
+    const list = await c.get('/api/admin/registrants?status=no_email');
+    expect(list.rows.map((r: { name: string; passGiven: boolean }) => [r.name, r.passGiven])).toEqual([['Dr. Meher Ali (PT)', true]]);
+    // Still never in the mailer's queue.
+    expect((await pending()).people.some((p) => p.id === meher)).toBe(false);
+    const changes = await c.get('/api/admin/changes');
+    expect(changes.changes[0].what).toBe("Marked Dr. Meher Ali (PT)'s pass as given another way (no usable email)");
+
+    await c.post(`/api/admin/registrants/${meher}/pass-given`, { given: false });
+    s = await c.get<EmailSummary>('/api/admin/email');
+    expect(s).toMatchObject({ noEmail: 1, passGiven: 0 });
+    expect((await c.get<RegistrantDetail>(`/api/admin/registrants/${meher}`)).passGiven).toBeNull();
+    await c.post('/api/admin/registrants/999999/pass-given', { given: true }, 404);
+  });
+
   it('updates changed people: registrations, a corrected email, a corrected name', async () => {
     const asha = byName('Asha Verma')[0];
     const meher = byName('Dr. Meher Ali (PT)')[0];
