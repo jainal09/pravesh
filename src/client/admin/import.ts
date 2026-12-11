@@ -13,7 +13,6 @@ import {
   mappingReady,
   plan,
   readWorkbook,
-  looksLikeTeams,
   toReport,
   reconcile,
   summaryParts,
@@ -28,8 +27,6 @@ const MAX_BYTES = 15 * 1024 * 1024;
 const LIST_LIMIT = 100;
 /** Column choice for an event everyone in the file is registered for. */
 const ALL = '\u0000all';
-/** Team choice: every 3 quiz rows, in sheet order. */
-const GROUPS = '\u0000groups';
 
 interface Controls {
   col: HTMLSelectElement;
@@ -134,11 +131,6 @@ export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
       lastResult = null;
       const saved = await savedMapping;
       mapping = reconcile(saved, s);
-      // No Team column, but the quiz rows come in full groups of 3: read them as teams. Only when no
-      // choice was saved for Team, so "Not in this file" sticks once picked.
-      if (!saved?.fields?.team && mapping.fields.team.mode !== 'groups' && !mapping.fields.team.column && looksLikeTeams(s, mapping)) {
-        mapping.fields.team = { column: null, mode: 'groups', size: 3 };
-      }
       fileInfo.textContent = `${f.name}, ${plural(s.rows.length, 'row')}${s.parts.length > 1 ? ` in ${s.parts.length} sheets` : s.name && !csv ? `, sheet “${s.name}”` : ''}`;
       showSheets(s);
       chooseBtn.textContent = 'Choose another file';
@@ -178,7 +170,6 @@ export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
         { 'aria-label': `Column for ${FIELD_LABEL[k]}` },
         h('option', { value: '' }, isRegField(k) ? 'Nobody' : 'Not in this file'),
         isRegField(k) ? h('option', { value: ALL, selected: f.mode === 'all' }, 'Everyone in the file') : null,
-        k === 'team' ? h('option', { value: GROUPS, selected: f.mode === 'groups' }, 'Every 3 quiz rows, in sheet order') : null,
         s.headers.map((hd) => h('option', { value: hd, selected: hd === f.column }, hd)),
       );
       const c: Controls = { col, result: h('td', { class: 'map-result small' }) };
@@ -255,9 +246,8 @@ export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
   function readControls() {
     if (!mapping) return;
     for (const [k, c] of controls) {
-      const column = c.col.value && c.col.value !== ALL && c.col.value !== GROUPS ? c.col.value : null;
-      if (k === 'team' && c.col.value === GROUPS) mapping.fields[k] = { column: null, mode: 'groups', size: 3 };
-      else if (!isRegField(k)) mapping.fields[k] = { column, mode: 'text' };
+      const column = c.col.value && c.col.value !== ALL ? c.col.value : null;
+      if (!isRegField(k)) mapping.fields[k] = { column, mode: 'text' };
       else {
         const all = c.col.value === ALL;
         const contains = c.mode!.value === 'contains';
@@ -278,16 +268,6 @@ export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
     const valid = checked.valid;
     for (const [k, c] of controls) {
       const f = mapping.fields[k];
-      if (k === 'team' && (f.mode === 'groups' || f.column)) {
-        const teams = new Set(valid.map((r) => r.team).filter(Boolean)).size;
-        const uneven = checked.uneven ?? 0;
-        mount(
-          c.result,
-          h('span', { class: teams ? '' : 'warn-text' }, teams ? `${nf(teams)} teams` : '! No teams found'),
-          uneven ? h('div', { class: 'warn-text' }, `! ${plural(uneven, 'team')} not of 3: check the sheet order`) : null,
-        );
-        continue;
-      }
       if (f.mode === 'all') {
         mount(c.result, h('span', null, `Everyone (${nf(valid.length)})`));
         continue;
@@ -655,16 +635,6 @@ function reportDetails(r: UploadReport, added?: UploadDetail['added']): HTMLElem
       r.missing.map((e) => [regCode(e.id), person(e.id, e.name), e.email || muted('None')]),
       false,
     ),
-    r.teams?.length
-      ? box(
-          `${plural(r.teams.length, 'team')}`,
-          'Quiz teams as read from the sheet. Check a few against the registrations; see who of each team has checked in on the Teams page.',
-          ['Team', 'College', 'Members'],
-          r.teams.map((t) => [t.team, t.college, t.members.join(', ')]),
-          false,
-          1000,
-        )
-      : null,
     r.cut ? h('p', { class: 'small muted' }, 'Some lists were very long and are shortened here.') : null,
   ];
   const shown = boxes.filter(Boolean);

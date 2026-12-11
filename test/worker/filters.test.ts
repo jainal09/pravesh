@@ -1,6 +1,6 @@
 // Registrants list filters: college, status and the sheet's own category columns.
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { ImportRow, RegistrantFacets, RegistrantPage, ScanResponse, Team } from '../../src/shared/api';
+import type { ImportRow, RegistrantFacets, RegistrantPage, ScanResponse } from '../../src/shared/api';
 import { KIND_BIT } from '../../src/shared/core';
 import { Client, adminClient, createDay, openWindow, uid } from './helpers';
 
@@ -95,28 +95,13 @@ describe('registrants filters', () => {
   });
 });
 
-describe('teams', () => {
-  it('lists each team with who checked in at a window', async () => {
-    const day = (await c.get('/api/checkpoints')).days[0];
-    const quizWin = await openWindow(c, day.id, 'quiz', false, 'Quiz registration');
-    const { uploadId } = await c.post('/api/admin/upload/start', { filename: 't.xlsx', total: 2, skipped: 0, invalid: 0, mapping: null });
-    await c.post('/api/admin/upload/rows', {
-      uploadId,
-      rows: [
-        { ...person(11, 'North College', 'Quiz + Conference', 'Junior Quiz', 'IV BPT'), team: 'Team 7' },
-        { ...person(12, 'North College', 'Quiz + Conference', 'Junior Quiz', 'IV BPT'), team: 'Team 7' },
-        { ...person(13, 'North College', 'Quiz + Conference', 'Junior Quiz', 'IV BPT'), team: 'Team 10' },
-      ],
-    });
+describe('teams are gone', () => {
+  it('has no teams page, and a team sent with a row is ignored', async () => {
+    await c.get('/api/admin/teams', 404);
+    const { uploadId } = await c.post('/api/admin/upload/start', { filename: 't.xlsx', total: 1, skipped: 0, invalid: 0, mapping: null });
+    await c.post('/api/admin/upload/rows', { uploadId, rows: [{ ...person(11, 'North College', 'Quiz + Conference', 'Junior Quiz', 'IV BPT'), team: 'Team 7' }] });
     await c.post('/api/admin/upload/finish', { uploadId });
     const p11 = (await get('q=Person%2011')).rows[0];
-    const tok = (await c.get(`/api/admin/registrants/${p11.id}`)).token;
-    await c.post('/api/scan', { scanId: uid('s'), token: tok, checkpointId: quizWin.id, deviceId: 'd', clientTime: Date.now() });
-    const { teams } = await c.get<{ teams: Team[] }>(`/api/admin/teams?at=${quizWin.id}`);
-    expect(teams.map((t) => [t.team, t.category, t.members.map((m) => [m.name, !!m.at])])).toEqual([
-      ['Team 7', 'Junior Quiz', [['Person 11', true], ['Person 12', false]]],
-      ['Team 10', 'Junior Quiz', [['Person 13', false]]],
-    ]);
-    expect((await c.get(`/api/admin/registrants/${p11.id}`)).team).toBe('Team 7');
+    expect((await c.get(`/api/admin/registrants/${p11.id}`)).team).toBeUndefined();
   });
 });

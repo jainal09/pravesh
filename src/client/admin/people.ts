@@ -427,7 +427,6 @@ function detail(root: HTMLElement, id: string) {
             fact('Registration code', h('b', { class: 'num' }, regCode(d.id))),
             fact('Pass link', h('code', { class: 'break' }, d.passUrl)),
             fact('Registered for', kindChips(d.regs)),
-            d.team ? fact('Team', h('a', { href: `#/teams?q=${encodeURIComponent(d.team)}` }, d.team)) : null,
             fact('Emailed', emailedFact(d, () => void load())),
             d.byHand
               ? fact('Added', [byHandChip(), ' ', stamp(d.createdAt), d.byHand.by ? h('span', { class: 'muted' }, `, by ${d.byHand.by}`) : null])

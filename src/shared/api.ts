@@ -204,11 +204,6 @@ export type RegistrantStatus = 'in' | 'out' | 'no_email' | 'not_emailed' | 'canc
 // POST /api/admin/registrants/:id/restore           -> { ok }
 // GET  /api/admin/registrants.csv?<the list filters> -> text/csv   the list as shown, every page
 // GET  /api/admin/export/attendance.csv              -> text/csv   one row per person, one column per window
-// GET /api/admin/teams?at=<checkpointId> -> { teams: Team[] }   with who checked in at that window
-export interface Team {
-  team: string; college: string | null; category: string | null; // category: the sheet's quiz category, if it has one
-  members: { id: number; name: string; at: number | null }[];
-}
 // POST /api/admin/registrants  NewPerson -> { person: AddedPerson }
 //      409 { error, matches } when someone like this is already registered; send confirm: true to add anyway
 //      (not possible when the same name and email are already there).
@@ -246,7 +241,6 @@ export interface RegistrantDetail {
   passGiven: { at: number; by: string | null } | null; // no usable email, pass handed over another way
   upload: { id: number; filename: string; createdAt: number } | null;
   byHand: { by: string | null } | null; // added on the dashboard (by that admin), not from the sheet
-  team: string | null; // quiz team
   cancelled: { at: number; by: string | null; note: string | null } | null;
   history: HistoryItem[]; // newest first
 }
@@ -273,13 +267,12 @@ export interface DuplicateItem extends CheckinRef {
 // POST /api/admin/upload/finish    { uploadId } -> { upload: UploadLog }
 // GET  /api/admin/uploads          -> { uploads: UploadLog[] }   newest first
 // GET  /api/admin/uploads/:id      -> UploadDetail   the saved report and everyone this upload added
-export type FieldKey = 'name' | 'email' | 'phone' | 'institution' | 'team' | Kind;
+export type FieldKey = 'name' | 'email' | 'phone' | 'institution' | Kind;
 export interface FieldMap {
   column: string | null; // header text
-  // all: everyone in the file, no column needed; groups (team): every `size` quiz rows in sheet order
-  mode: 'text' | 'yesno' | 'contains' | 'all' | 'groups';
+  // all: everyone in the file, no column needed
+  mode: 'text' | 'yesno' | 'contains' | 'all';
   match?: string; // contains: the item to look for, e.g. "Quiz" in "Quiz, Conference"
-  size?: number; // groups: people per team
 }
 export interface ColumnMapping { fields: Record<FieldKey, FieldMap> }
 export interface UploadStart { filename: string; total: number; skipped: number; invalid: number; mapping: ColumnMapping; report?: UploadReport }
@@ -296,7 +289,6 @@ export interface UploadReport {
   invalid: { where: string; name: string; email: string; reason: string }[];
   changes: { id: number; name: string; lines: string[] }[];
   missing: { id: number; name: string; email: string }[]; // in Pravesh, not in the file
-  teams?: { team: string; college: string; members: string[] }[];
   cut?: boolean; // some lists were too long and were shortened
 }
 export interface UploadDetail { upload: UploadLog; report: UploadReport | null; added: { id: number; name: string; email: string }[] }
@@ -305,13 +297,12 @@ export interface ImportRow {
   name: string;
   phone?: string;
   institution?: string;
-  team?: string; // quiz team: "Team 9", or the sheet's Team column
   regs: number; // KIND_BIT mask
   raw: Record<string, string>; // the whole row, header -> cell text
 }
 export interface UpdateRow extends ImportRow { id: number }
-/** [id, email, name, phone, institution, regs, raw_json, added by hand (1) or from the sheet (0), team] */
-export type PersonRow = [number, string, string, string, string, number, string, number?, string?];
+/** [id, email, name, phone, institution, regs, raw_json, added by hand (1) or from the sheet (0)] */
+export type PersonRow = [number, string, string, string, string, number, string, number?];
 export interface UploadLog {
   id: number; filename: string;
   total: number; // people in the file

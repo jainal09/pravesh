@@ -34,7 +34,7 @@ const UPLOAD_SQL =
 const MAX_REPORT = 400_000;
 
 interface CleanRow {
-  key: string; email: string; name: string; phone: string | null; institution: string | null; team: string | null; regs: number; raw: string;
+  key: string; email: string; name: string; phone: string | null; institution: string | null; regs: number; raw: string;
 }
 
 /** Keeps the whole sheet row, within sane limits. */
@@ -53,8 +53,7 @@ function cleanRow(r: unknown): CleanRow | null {
   const phone = str(o.phone, 50) || null;
   const regs = typeof o.regs === 'number' && Number.isFinite(o.regs) ? Math.trunc(o.regs) & ALL_BITS : 0;
   return {
-    key: personKey(email, name, phone), email, name, phone, institution: str(o.institution, 200) || null, team: str(o.team, 100) || null,
-    regs, raw: cleanRaw(o.raw),
+    key: personKey(email, name, phone), email, name, phone, institution: str(o.institution, 200) || null, regs, raw: cleanRaw(o.raw),
   };
 }
 
@@ -80,8 +79,7 @@ upload.get('/upload/mapping', async (c) => {
 /** Everyone already imported, so the browser can tell new people from changed and unchanged ones. */
 upload.get('/upload/people', async (c) => {
   const people = await c.env.DB.prepare(
-    `SELECT id, email, name, COALESCE(phone, ''), COALESCE(institution, ''), reg_mask, COALESCE(raw_json, '{}'), added_by IS NOT NULL,
-            COALESCE(team, '')
+    `SELECT id, email, name, COALESCE(phone, ''), COALESCE(institution, ''), reg_mask, COALESCE(raw_json, '{}'), added_by IS NOT NULL
      FROM attendees WHERE is_test = 0 ORDER BY id`,
   ).raw<PersonRow>();
   c.header('cache-control', 'no-store');
@@ -130,12 +128,12 @@ upload.post('/upload/rows', async (c) => {
 
   const db = c.env.DB;
   const now = Date.now();
-  const json = JSON.stringify(rows.map((r) => [r.key, r.email, r.name, r.phone, r.institution, newToken(), r.regs, r.raw, r.team]));
+  const json = JSON.stringify(rows.map((r) => [r.key, r.email, r.name, r.phone, r.institution, newToken(), r.regs, r.raw]));
   // match_key is unique, so a chunk sent twice (a retry) adds nobody the second time.
   // Selecting through the WHERE refuses rows for an upload that does not exist.
   const insert = db.prepare(
-    `INSERT OR IGNORE INTO attendees (match_key, email, name, phone, institution, token, reg_mask, raw_json, team, upload_id, created_at)
-     SELECT ${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(col).join(', ')}, ?1, ?2 FROM json_each(?3) j
+    `INSERT OR IGNORE INTO attendees (match_key, email, name, phone, institution, token, reg_mask, raw_json, upload_id, created_at)
+     SELECT ${[0, 1, 2, 3, 4, 5, 6, 7].map(col).join(', ')}, ?1, ?2 FROM json_each(?3) j
      WHERE EXISTS (SELECT 1 FROM uploads WHERE id = ?1)`,
   ).bind(uploadId, now, json);
   // The rows just inserted are exactly those with this upload id and this timestamp (attendees_upload index).
@@ -171,18 +169,18 @@ upload.post('/upload/update', async (c) => {
 
   const db = c.env.DB;
   const now = Date.now();
-  const json = JSON.stringify(rows.map((r) => [r.id, r.key, r.email, r.name, r.phone, r.institution, r.regs, r.raw, r.team]));
+  const json = JSON.stringify(rows.map((r) => [r.id, r.key, r.email, r.name, r.phone, r.institution, r.regs, r.raw]));
   const ids = '(SELECT json_extract(value, \'$[0]\') FROM json_each(?1))';
   const [upd] = await db.batch([
     // OR IGNORE: a row whose new key belongs to someone else is left as it was.
     db.prepare(
       `UPDATE OR IGNORE attendees SET match_key = u.k, email = u.e, name = u.n, phone = u.p, institution = u.i,
-         reg_mask = u.m, raw_json = u.r, team = u.t, updated_at = ?2,
+         reg_mask = u.m, raw_json = u.r, updated_at = ?2,
          emailed_at = CASE WHEN attendees.email = u.e THEN attendees.emailed_at END,
          emailed_via = CASE WHEN attendees.email = u.e THEN attendees.emailed_via END,
          mail_round = attendees.mail_round + (attendees.email != u.e AND attendees.emailed_at IS NOT NULL)
        FROM (SELECT ${col(0)} AS id, ${col(1)} AS k, ${col(2)} AS e, ${col(3)} AS n, ${col(4)} AS p, ${col(5)} AS i,
-               ${col(6)} AS m, ${col(7)} AS r, ${col(8)} AS t FROM json_each(?1) j) AS u
+               ${col(6)} AS m, ${col(7)} AS r FROM json_each(?1) j) AS u
        WHERE attendees.id = u.id AND attendees.is_test = 0 AND EXISTS (SELECT 1 FROM uploads WHERE id = ?3)`,
     ).bind(json, now, uploadId),
     db.prepare(

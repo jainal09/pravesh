@@ -50,7 +50,7 @@
     <ul class="check">
       <li><label><input type="checkbox"><span>Change weak passwords, and give each volunteer their own login. <a href="/admin#/accounts">Accounts</a></span></label></li>
       <li><label><input type="checkbox"><span>Check the days, counter times and tag lines. <a href="/admin#/windows">Windows</a></span></label></li>
-      <li><label><input type="checkbox"><span>Upload the final Excel and look at the teams. <a href="/admin#/import">Import</a>, <a href="/admin#/teams">Teams</a></span></label></li>
+      <li><label><input type="checkbox"><span>Upload the final Excel. <a href="/admin#/import">Import</a></span></label></li>
       <li><label><input type="checkbox"><span>Send the pass emails from a college Google account (up to 1,500 a day), after a test email to a personal Gmail lands in its inbox, not Spam. Start early. <a href="/admin#/email">Email</a></span></label></li>
       <li><label><input type="checkbox"><span>Tell attendees to open their pass link once before the day. It then works without internet. A screenshot of the QR also works.</span></label></li>
       <li><label><input type="checkbox"><span>Practise with test passes on the volunteers’ own phones, at the venue, to check the mobile signal at each counter. <a href="/admin#/test">Test passes</a></span></label></li>
@@ -64,7 +64,7 @@
 
     <h3 id="import">Uploading the registration Excel</h3>
     <p>Upload the whole file every time it changes. Pravesh reads every sheet, counts someone listed twice once, fixes obvious email typos (gmail.con), adds new people and updates people whose row changed. An upload never removes anyone.</p>
-    <p>Before you press the button, open the lists under step 3: emails corrected, people without an email, shared emails, teams. Click a row in the upload log to see an earlier upload’s report again.</p>
+    <p>Before you press the button, open the lists under step 3: emails corrected, people without an email, shared emails. Click a row in the upload log to see an earlier upload’s report again.</p>
 
     <h3 id="windows">Days, counters and times</h3>
     <p>Each window is one counter on one day, with a start and an end time. A person can check in once per window. Changes apply to the very next scan.</p>
@@ -80,9 +80,6 @@
 
     <h3 id="cancel">Cancelling a registration</h3>
     <p>Open the person on <a href="/admin#/people">Registrants</a>, then <em>Cancel registration</em>. Their pass stops working and they leave every count and the pass emails. <em>Restore registration</em> undoes it.</p>
-
-    <h3 id="teams">Quiz teams</h3>
-    <p><a href="/admin#/teams">Teams</a> shows each team with its college and members, and who has checked in at the window you pick (the quiz registration by default). Click “Someone missing” to see only the teams that are not complete.</p>
 
     <h3 id="email">Pass emails</h3>
     <p>The Conference Mailer Google Sheet sends the passes through the Gmail of the sending Google account, 30 every 10 minutes, and keeps going with the laptop closed. New registrants from a later Excel upload are emailed by themselves, and nobody is emailed twice. <a href="/admin#/email">Email</a> shows how many have gone out, who has no usable email, and what to do if emails land in Spam. To send one person’s pass again, open them on Registrants and press <em>Send again</em>.</p>
@@ -156,8 +153,6 @@
       <p>The scanner needs a connection for each scan. Try a phone on another network, or a hotspot. The help desk laptop keeps working without internet.</p></details>
     <details><summary>The Excel changed</summary>
       <p>Upload the whole file again on <a href="/admin#/import">Import</a>. New people are added and changed ones updated; nobody is removed.</p></details>
-    <details><summary>A team member is missing</summary>
-      <p><a href="/admin#/teams">Teams</a>, with the quiz registration chosen: click “Someone missing” to see which teams are not complete, and who.</p></details>
     <details><summary>Someone was checked in by mistake</summary>
       <p>Open them on Registrants and undo that check-in in their history. They can then check in again.</p></details>
     <details><summary>What do the Overview numbers mean?</summary>
