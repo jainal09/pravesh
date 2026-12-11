@@ -1,0 +1,36 @@
+src/client/admin/import.ts
+  s_c9f4a9039a87dd::t_cc8bd292c86491 249-250
+test/unit/mapping.test.ts
+  s_c9f4a9039a87dd::t_00c23047ca07f4 517-518,521-524
+test/worker/filters.test.ts
+  s_c9f4a9039a87dd::t_00c23047ca07f4 3,98-102,105
+src/pages/help.html
+  s_c9f4a9039a87dd::t_f05d071c8ccb8a 53,67
+src/shared/api.ts
+  s_c9f4a9039a87dd::t_043096aeef6c03 270,273-274,304-305
+migrations/0014_drop_teams.sql
+  s_c9f4a9039a87dd::t_18b845c525586c 1-6
+src/worker/admin/upload.ts
+  s_c9f4a9039a87dd::t_9dbbde06b9e276 37,56,82,131,135-136,172,178,183
+src/worker/admin/people.ts
+  s_c9f4a9039a87dd::t_9dbbde06b9e276 6,315
+src/client/admin/mapping.ts
+  s_c9f4a9039a87dd::t_2142cde4ee232d 473,491,499
+  s_c9f4a9039a87dd::t_51958948ac04fb 9,382,397
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b907723d7dc6ac6188baa264def07437ab2bfd14",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
