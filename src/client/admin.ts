@@ -57,6 +57,9 @@ function buildNav() {
 // then emails them on its next run. Shown above every page so nobody forgets.
 
 const mailBar = $('#mail-bar');
+// An SVG, not the ✉ character: fonts draw that one tiny or as an outline, especially in dark mode.
+const ENVELOPE =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
 let mailSeq = 0;
 
 async function refreshMail() {
@@ -89,11 +92,14 @@ async function refreshMail() {
       if (/^#\/?(email|people)/.test(location.hash) || location.hash === '') void route();
     });
   };
+  const envelope = h('span', { class: 'mb-icon', 'aria-hidden': 'true' });
+  envelope.innerHTML = ENVELOPE;
   mailBar.replaceChildren(
     h(
       'span',
       { class: 'mb-text' },
-      h('strong', null, `✉ ${held.count === 1 ? '1 person is' : `${nf(held.count)} people are`} waiting for their pass email`),
+      envelope,
+      h('strong', null, `${held.count === 1 ? '1 person is' : `${nf(held.count)} people are`} waiting for their pass email`),
       h('span', { class: 'mb-names' }, `: ${shown.join(', ')}${more > 0 ? ` and ${nf(more)} more` : ''}. They are emailed only after you press Send.`),
     ),
     h('span', { class: 'mb-actions' }, h('a', { class: 'btn btn-sm', href: '#/people?status=held' }, 'Review'), send),

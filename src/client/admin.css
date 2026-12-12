@@ -36,6 +36,7 @@ body.booting .layout { visibility: hidden; }
 .mail-bar.hidden { display: none; }
 .mail-bar .mb-text { flex: 1 1 320px; min-width: 0; }
 .mail-bar .mb-names { color: var(--ink-2); }
+.mail-bar .mb-icon { display: inline-flex; vertical-align: -4px; margin-right: 7px; color: var(--warn-ink); }
 .mail-bar .mb-actions { display: flex; gap: 8px; align-items: center; }
 
 /* ---------- Layout ---------- */
