@@ -1,0 +1,68 @@
+mailer/Code.gs
+  s_c9f4a9039a87dd::t_1bba29d098cc33 130
+migrations/0015_mail_hold_and_edits.sql
+  s_c9f4a9039a87dd::t_6a1379784e984c 1-8
+test/worker/testpasses.test.ts
+  s_c9f4a9039a87dd::t_6c0a7ad9d8af3a 21
+src/shared/api.ts
+  s_c9f4a9039a87dd::t_34660789a07005 202,242,249-252,349-351,357
+src/pages/admin.html
+  s_c9f4a9039a87dd::t_f747e9cdf70f5e 24
+src/client/admin/ui.ts
+  s_c9f4a9039a87dd::t_f747e9cdf70f5e 18-19
+src/worker/admin/people.ts
+  s_c9f4a9039a87dd::t_25099a6df63e0f 16,80,186-187,193-249,374-375,438,500-501
+src/worker/mailer.ts
+  s_c9f4a9039a87dd::t_25099a6df63e0f 12,49-50,52-54,68
+src/client/admin/people.ts
+  s_c9f4a9039a87dd::t_95f95ee867e56a 4,7,10
+  s_c9f4a9039a87dd::t_f747e9cdf70f5e 59,404,560-599,627
+src/client/admin.css
+  s_c9f4a9039a87dd::t_f747e9cdf70f5e 29-40,461
+src/client/admin/addperson.ts
+  s_c9f4a9039a87dd::t_9131e4155fe7d5 10
+  s_c9f4a9039a87dd::t_37ab3c1f510e28 109,172
+src/client/admin/email.ts
+  s_c9f4a9039a87dd::t_9131e4155fe7d5 49-56,182-183,217-222
+src/worker/admin/upload.ts
+  s_c9f4a9039a87dd::t_6a1379784e984c 82-85,138-140,160-162,177-192,198,201-202,204,224-268
+  s_c9f4a9039a87dd::t_38ee57048987df 269
+test/worker/email.test.ts
+  s_c9f4a9039a87dd::t_dcfdd318a7e403 37-39
+  s_c9f4a9039a87dd::t_6c0a7ad9d8af3a 14
+test/worker/edit-person.test.ts
+  s_c9f4a9039a87dd::t_080b45fdef67ac 1-149
+src/pages/help.html
+  s_c9f4a9039a87dd::t_1bba29d098cc33 78-80,88,141-142
+mailer/README.md
+  s_c9f4a9039a87dd::t_1bba29d098cc33 46-47,111-118,143
+test/worker/mailer.test.ts
+  s_c9f4a9039a87dd::t_6c0a7ad9d8af3a 25-26
+src/worker/admin/mail.ts
+  s_c9f4a9039a87dd::t_25099a6df63e0f 5,7-8,46-47,60-61,80,115-129,131-136
+  s_c9f4a9039a87dd::t_34660789a07005 130
+  s_c9f4a9039a87dd::t_dbf468a972b957 137
+src/client/admin.ts
+  s_c9f4a9039a87dd::t_f747e9cdf70f5e 6-8,55-102,138,165,182-185
+src/client/admin/import.ts
+  s_c9f4a9039a87dd::t_9131e4155fe7d5 23,441,444
+test/worker/reupload.test.ts
+  s_c9f4a9039a87dd::t_e29bdbf00aa9af 5,113,115-120
+  s_c9f4a9039a87dd::t_6c0a7ad9d8af3a 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "40be577eee05dba7c74071cf8a2d7cc62f85fc53",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
