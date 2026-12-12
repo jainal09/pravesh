@@ -50,6 +50,10 @@ mail.get('/email', async (c) => {
   ]);
   const m = Object.fromEntries((meta.results as { key: string; value: string }[]).map((r) => [r.key, Number(r.value) || 0]));
   const passGiven = m.pass_given ?? 0;
+  // Who the sheet sends to on its next run.
+  const queue = await db
+    .prepare("SELECT id, name FROM attendees WHERE emailed_at IS NULL AND email != '' AND mail_hold = 0 AND is_test = 0 AND cancelled_at IS NULL ORDER BY id LIMIT 10")
+    .all<{ id: number; name: string }>();
   const noEmailPeople = (m.no_email ?? 0) > passGiven ? await whoHasNoEmail(db) : [];
   const total = m.attendees_total ?? 0;
   const emailed = m.attendees_emailed ?? 0;
@@ -59,6 +63,7 @@ mail.get('/email', async (c) => {
     emailed,
     notEmailed: Math.max(total - emailed - (m.no_email ?? 0) - (m.held ?? 0), 0),
     held: m.held ?? 0,
+    queuePeople: queue.results,
     noEmail: Math.max((m.no_email ?? 0) - passGiven, 0),
     passGiven,
     noEmailPeople,

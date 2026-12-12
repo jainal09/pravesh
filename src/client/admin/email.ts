@@ -25,7 +25,7 @@ export const email: View = (root) => {
   async function load() {
     const s = await api<EmailSummary>('/api/admin/email');
     renderSummary(s);
-    mount(mailer, mailerStatus(s.mailer, s.notEmailed));
+    mount(mailer, mailerStatus(s.mailer, s.notEmailed, s.queuePeople));
     renderBatches(s.batches);
   }
 
@@ -51,8 +51,8 @@ export const email: View = (root) => {
           { class: 'figures' },
           fig(s.total, 'Registered'),
           fig(s.emailed, 'Emailed'),
-          fig(s.notEmailed, 'In the queue'),
-          s.held ? fig(s.held, 'Waiting for Send new emails') : null,
+          fig(s.notEmailed, 'In the queue', '#/people?status=queued'),
+          s.held ? fig(s.held, 'Waiting for Send new emails', '#/people?status=held') : null,
         ),
       ),
       noEmailNotice(s, () => void load()),
@@ -148,7 +148,7 @@ export const email: View = (root) => {
 
 const GUIDE = 'https://github.com/jainal09/pravesh/blob/main/mailer/README.md';
 
-function mailerStatus(m: MailerStatus, waiting: number) {
+function mailerStatus(m: MailerStatus, waiting: number, queue: EmailSummary['queuePeople'] = []) {
   const now = Date.now();
   const recent = m.lastSeen !== null && now - m.lastSeen < 25 * 60_000; // the sheet runs every 10 minutes
   const state = !m.configured
@@ -169,7 +169,18 @@ function mailerStatus(m: MailerStatus, waiting: number) {
       fact('Status', state),
       fact('Last checked in', when(m.lastSeen, 'Never')),
       fact('Last emails sent', when(m.lastSent, 'None yet')),
-      fact('Waiting', waiting ? `${nf(waiting)} not emailed yet` : 'Nobody'),
+      fact(
+        'In the queue',
+        waiting
+          ? h(
+              'span',
+              null,
+              queue.flatMap((p, i) => [i ? ', ' : '', h('a', { href: `#/people/${p.id}` }, p.name)]),
+              waiting > queue.length ? [` and ${nf(waiting - queue.length)} more (`, h('a', { href: '#/people?status=queued' }, 'see all'), ')'] : '',
+              h('span', { class: 'muted' }, recent ? ' · goes out on the sheet’s next run, within 10 minutes' : ' · goes out once the sheet runs again'),
+            )
+          : 'Nobody',
+      ),
     ),
     h(
       'p',
@@ -186,8 +197,10 @@ function mailerStatus(m: MailerStatus, waiting: number) {
   ];
 }
 
-function fig(n: number, label: string) {
-  return h('div', { class: 'fig' }, h('div', { class: 'fig-n digits' }, nf(n)), h('div', { class: 'fig-l' }, label));
+/** A figure; with `href`, it opens the list of those people. */
+function fig(n: number, label: string, href?: string) {
+  const kids = [h('div', { class: 'fig-n digits' }, nf(n)), h('div', { class: 'fig-l' }, label)];
+  return href && n ? h('a', { class: 'fig fig-link', href, title: `Show who: ${label.toLowerCase()}` }, ...kids) : h('div', { class: 'fig' }, ...kids);
 }
 
 function howTo() {

@@ -34,6 +34,10 @@ describe('Send new emails', () => {
     expect((await held()).count).toBe(0);
     expect(await queued()).toEqual(['person1@example.com', 'person2@example.com', 'person3@example.com']);
     expect(await c.post('/api/admin/email/release')).toEqual({ released: 0 });
+    // The Email page names who is in the queue, and Registrants can list them.
+    const s = await c.get<EmailSummary>('/api/admin/email');
+    expect(s.queuePeople.map((p) => p.name)).toEqual(['Person 001', 'Person 002', 'Person 003']);
+    expect((await c.get<RegistrantPage>('/api/admin/registrants?status=queued')).total).toBe(3);
   });
 
   it('holds someone added by hand', async () => {

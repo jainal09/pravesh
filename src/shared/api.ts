@@ -199,7 +199,8 @@ export interface RegistrantFacets {
   colleges: { value: string; n: number }[];
   categories: { column: string; values: { value: string; n: number }[] }[]; // e.g. Batch, Quiz Category
 }
-export type RegistrantStatus = 'in' | 'out' | 'no_email' | 'not_emailed' | 'cancelled' | 'held'; // held: waiting for Send new emails
+// held: waiting for Send new emails; queued: in the mailer's queue (goes out on the sheet's next run)
+export type RegistrantStatus = 'in' | 'out' | 'no_email' | 'not_emailed' | 'cancelled' | 'held' | 'queued';
 // POST /api/admin/registrants/:id/cancel { reason? } -> { ok }   the pass stops working; they leave every count
 // POST /api/admin/registrants/:id/restore           -> { ok }
 // GET  /api/admin/registrants.csv?<the list filters> -> text/csv   the list as shown, every page
@@ -355,6 +356,7 @@ export interface EmailSummary {
   noEmail: number; // no usable address in the sheet, and their pass not given another way yet
   passGiven: number; // no usable address, pass given another way
   held: number; // new or changed, waiting for Send new emails (not in notEmailed)
+  queuePeople: { id: number; name: string }[]; // who is in the queue (notEmailed), first 10
   noEmailPeople: { id: number; name: string; typed: string }[]; // who (up to 50), and what the sheet says
   batches: EmailBatch[]; mailer: MailerStatus;
 }

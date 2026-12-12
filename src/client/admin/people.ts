@@ -57,6 +57,7 @@ const STATUS: Record<RegistrantStatus, string> = {
   not_emailed: 'Pass not emailed yet',
   cancelled: 'Cancelled',
   held: 'Email waiting for Send',
+  queued: 'In the mail queue',
 };
 
 function list(root: HTMLElement, params: URLSearchParams) {

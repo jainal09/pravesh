@@ -78,6 +78,7 @@ const STATUS_SQL: Record<RegistrantStatus, string> = {
   not_emailed: "a.emailed_at IS NULL AND a.email != ''",
   cancelled: 'a.cancelled_at IS NOT NULL',
   held: HELD(),
+  queued: "a.emailed_at IS NULL AND a.email != '' AND a.mail_hold = 0",
 };
 const MAX_FILTERS = 6;
 const EVENT_COUNT = KINDS.map((k) => `((a.reg_mask & ${KIND_BIT[k]}) != 0)`).join(' + ');
