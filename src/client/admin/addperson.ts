@@ -7,7 +7,7 @@ import { ApiError, KINDS, KIND_BIT, KIND_LABEL, api, h, mount, regCode, toast, t
 import type { AddedPerson, ColumnMapping, PersonMatch, RegistrantFacets } from '../../shared/api';
 import { cellFlag } from './mapping';
 import { qrSvg } from './people';
-import { copyWithToast, errMsg, loading, pageHead, run, type View } from './ui';
+import { app, copyWithToast, errMsg, loading, pageHead, run, type View } from './ui';
 
 let seq = 0;
 
@@ -106,6 +106,7 @@ function form(mapping: ColumnMapping | null, facets: RegistrantFacets) {
           },
         });
         toast(`${person.name} added`, 'ok');
+        app.refreshMail();
         mount(el.parentElement!, added(person, () => mount(el.parentElement!, form(mapping, facets))));
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
@@ -168,7 +169,7 @@ function added(p: AddedPerson, again: () => void) {
         'div',
         { class: 'stack-tight' },
         h('p', null, 'Let them scan this QR with their phone camera to open their pass, or scan it with the Scanner to check them in now.'),
-        h('p', { class: 'muted' }, p.email ? `Their pass email goes to ${p.email} with the mailer’s next run.` : 'No email given, so no pass email: they open the pass from this QR.'),
+        h('p', { class: 'muted' }, p.email ? `Their pass email to ${p.email} waits for Send new emails in the yellow bar at the top.` : 'No email given, so no pass email: they open the pass from this QR.'),
         h(
           'div',
           { class: 'row' },

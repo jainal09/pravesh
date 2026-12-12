@@ -127,7 +127,7 @@ function startSending() {
     MENU,
     peopleText_(data.remaining) + ' waiting for their pass email.\n\n' +
       'Sending starts now and then runs every ' + EVERY_MINUTES + ' minutes, up to ' + s.perRun + ' emails each time, until everyone has theirs. ' +
-      'People who register later are picked up automatically. It keeps going when this sheet is closed.\n\n' +
+      'New people and changed emails are picked up once an organiser presses Send new emails on the dashboard. It keeps going when this sheet is closed.\n\n' +
       'Emails the script can still send in the next 24 hours: ' + Math.max(quotaLeft_(s, readLog_()), 0) + '.',
     ui.ButtonSet.OK_CANCEL,
   );

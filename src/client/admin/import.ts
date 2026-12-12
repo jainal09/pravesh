@@ -20,7 +20,7 @@ import {
   type Checked,
   type Sheet,
 } from './mapping';
-import { bar, errMsg, failed, loading, nf, pageHead, plural, run, stamp, type View, type ViewCtx } from './ui';
+import { app, bar, errMsg, failed, loading, nf, pageHead, plural, run, stamp, type View, type ViewCtx } from './ui';
 
 const CHUNK = 100;
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -438,9 +438,10 @@ export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
         'div',
         { class: 'notice notice-ok', role: 'status' },
         h('strong', null, `✓ ${done}.`),
-        inserted ? [' Next: ', h('a', { href: '#/email' }, 'send them their passes'), '.'] : '',
+        inserted ? ' Their pass emails wait in the yellow bar at the top: press Send new emails when you are ready.' : '',
       );
       toast(done, 'ok');
+      app.refreshMail();
     } catch (e) {
       err.textContent = `Import stopped after ${nf(sent)} of ${nf(work)}: ${errMsg(e)} Click the button again to continue; people already added are not added twice.`;
     } finally {

@@ -13,7 +13,7 @@ import { T, WINDOW_NAME_SQL, idParam, logChange, parseJson, readJson, str } from
 import { passUrl } from '../pass';
 import { REAL } from '../checkin';
 import { HttpError, clampInt, csvResponse, isoIst, newToken, toCsv } from '../util';
-import { countStatements } from './upload';
+import { HELD, SHEET_FIELDS, countStatements, fieldsOf, recordEdit, type SheetFields } from './upload';
 
 const PAGE_SIZE = 50;
 const ALL_BITS = KINDS.reduce((m, k) => m | KIND_BIT[k], 0);
@@ -77,6 +77,7 @@ const STATUS_SQL: Record<RegistrantStatus, string> = {
   no_email: "a.email = ''",
   not_emailed: "a.emailed_at IS NULL AND a.email != ''",
   cancelled: 'a.cancelled_at IS NOT NULL',
+  held: HELD(),
 };
 const MAX_FILTERS = 6;
 const EVENT_COUNT = KINDS.map((k) => `((a.reg_mask & ${KIND_BIT[k]}) != 0)`).join(' + ');
@@ -182,10 +183,68 @@ people.post('/registrants/:id/resend', async (c) => {
       `UPDATE meta SET value = MAX(CAST(value AS INTEGER) - (SELECT COUNT(*) FROM attendees WHERE id = ?1 AND emailed_at IS NOT NULL), 0)
        WHERE key = 'attendees_emailed'`,
     ).bind(id),
-    db.prepare('UPDATE attendees SET emailed_at = NULL, emailed_via = NULL, mail_round = mail_round + 1 WHERE id = ?1').bind(id),
+    // An explicit "send it again": straight into the mailer's queue, no Send new emails needed.
+    db.prepare('UPDATE attendees SET emailed_at = NULL, emailed_via = NULL, mail_round = mail_round + 1, mail_hold = 0 WHERE id = ?1').bind(id),
   ]);
   if (!upd.meta.changes) throw new HttpError(404, 'Registrant not found.');
   return c.json({ ok: true });
+});
+
+/**
+ * Edit someone's details and registrations. A new email address clears "emailed" and waits for
+ * "Send new emails". For people from the sheet, the sheet's value of each edited field is kept
+ * (sheet_json), so a re-upload of an unchanged sheet does not undo the edit.
+ */
+people.put('/registrants/:id', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const b = await readJson(c.req);
+  const name = str(b.name, 200).replace(/\s+/g, ' ');
+  if (!nameKey(name)) throw new HttpError(400, 'Give their name.');
+  const typed = str(b.email, 254);
+  const email = fixEmail(typed).email;
+  if (typed && !email) throw new HttpError(400, 'That email address does not look right. Leave it empty if they have none.');
+  const regs = typeof b.regs === 'number' && Number.isFinite(b.regs) ? Math.trunc(b.regs) & ALL_BITS : 0;
+  if (!regs) throw new HttpError(400, 'Pick at least one event.');
+  const next: SheetFields = { email, name, phone: str(b.phone, 50), institution: str(b.institution, 200), regs };
+  const db = c.env.DB;
+  const cur = await db
+    .prepare('SELECT email, name, phone, institution, reg_mask, sheet_json, added_by FROM attendees WHERE id = ?1 AND is_test = 0')
+    .bind(id)
+    .first<{ email: string; name: string; phone: string | null; institution: string | null; reg_mask: number; sheet_json: string | null; added_by: number | null }>();
+  if (!cur) throw new HttpError(404, 'Registrant not found.');
+  const before = fieldsOf(cur);
+  const changed = SHEET_FIELDS.filter((f) => next[f] !== before[f]);
+  if (!changed.length) return c.json({ ok: true, emailChanged: false, held: false });
+
+  const key = personKey(email, name, next.phone || null);
+  const other = await db.prepare('SELECT id, name FROM attendees WHERE match_key = ?1 AND id != ?2').bind(key, id).first<{ id: number; name: string }>();
+  if (other) throw new HttpError(409, `${other.name} (code ${regCode(other.id)}) already has this name and email.`);
+  const base = cur.added_by === null ? recordEdit(before, parseJson<Partial<SheetFields>>(cur.sheet_json, {}), next) : {};
+  const emailChanged = email !== cur.email;
+  const kinds = KINDS.filter((k) => regs & KIND_BIT[k]);
+  await db.batch([
+    // updated_at: offline laptops pick the change up on their next sync.
+    db.prepare(
+      `UPDATE attendees SET match_key = ?2, email = ?3, name = ?4, phone = ?5, institution = ?6, reg_mask = ?7, sheet_json = ?8, updated_at = ?9,
+         emailed_at = CASE WHEN ?10 THEN NULL ELSE emailed_at END,
+         emailed_via = CASE WHEN ?10 THEN NULL ELSE emailed_via END,
+         mail_round = mail_round + (?10 AND emailed_at IS NOT NULL),
+         mail_hold = CASE WHEN ?10 THEN 1 ELSE mail_hold END
+       WHERE id = ?1`,
+    ).bind(id, key, email, name, next.phone || null, next.institution || null, regs, Object.keys(base).length ? JSON.stringify(base) : null, Date.now(), emailChanged ? 1 : 0),
+    db.prepare('DELETE FROM eligibility WHERE attendee_id = ?1 AND day = 0 AND kind NOT IN (SELECT value FROM json_each(?2))').bind(id, JSON.stringify(kinds)),
+    db.prepare(`INSERT OR IGNORE INTO eligibility (attendee_id, kind, day) SELECT ?1, value, 0 FROM json_each(?2)`).bind(id, JSON.stringify(kinds)),
+    ...countStatements(db),
+  ]);
+  const label: Record<(typeof SHEET_FIELDS)[number], string> = { email: 'email', name: 'name', phone: 'phone', institution: 'college', regs: 'events' };
+  const what = changed.map((f) => {
+    if (f !== 'regs') return `${label[f]} ${before[f] || 'none'} → ${next[f] || 'none'}`;
+    const add = KINDS.filter((k) => regs & KIND_BIT[k] && !(before.regs & KIND_BIT[k])).map((k) => `+ ${KIND_LABEL[k]}`);
+    const del = KINDS.filter((k) => before.regs & KIND_BIT[k] && !(regs & KIND_BIT[k])).map((k) => `− ${KIND_LABEL[k]}`);
+    return `events ${[...add, ...del].join(', ')}`;
+  });
+  await logChange(db, c.get('user').username, `Edited ${name} (code ${regCode(id)}): ${what.join('; ')}`);
+  return c.json({ ok: true, emailChanged, held: emailChanged && email !== '' });
 });
 
 /** Someone without a usable email got their pass another way (or, given: false, undo that). */
@@ -312,7 +371,8 @@ people.get('/registrants/:id', async (c) => {
     db.prepare(
       `SELECT a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.token, a.raw_json, a.emailed_at, a.emailed_via, a.created_at,
               a.upload_id, u.filename, u.created_at AS upload_at, a.added_by, ab.username AS added_by_name,
-              a.cancelled_at, a.cancel_note, cb.username AS cancelled_by_name, a.pass_given_at, pg.username AS pass_given_by_name
+              a.cancelled_at, a.cancel_note, cb.username AS cancelled_by_name, a.pass_given_at, pg.username AS pass_given_by_name,
+              (${HELD()}) AS held
        FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id LEFT JOIN admins ab ON ab.id = a.added_by
        LEFT JOIN admins cb ON cb.id = a.cancelled_by LEFT JOIN admins pg ON pg.id = a.pass_given_by WHERE a.id = ?1`,
     ).bind(id),
@@ -375,6 +435,7 @@ people.get('/registrants/:id', async (c) => {
     emailedAt: (a.emailed_at as number | null) ?? null,
     emailedVia: a.emailed_via === 'mailer' || a.emailed_via === 'csv' ? a.emailed_via : null,
     passGiven: a.pass_given_at !== null ? { at: a.pass_given_at as number, by: (a.pass_given_by_name as string | null) ?? null } : null,
+    mailHeld: a.held === 1,
     createdAt: a.created_at as number,
     upload: a.upload_id && a.filename !== null
       ? { id: a.upload_id as number, filename: a.filename as string, createdAt: a.upload_at as number }
@@ -436,8 +497,8 @@ people.post('/registrants', async (c) => {
   const now = Date.now();
   const [ins] = await db.batch([
     db.prepare(
-      `INSERT INTO attendees (match_key, email, name, phone, institution, token, reg_mask, raw_json, added_by, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING id`,
+      `INSERT INTO attendees (match_key, email, name, phone, institution, token, reg_mask, raw_json, added_by, created_at, mail_hold)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1) RETURNING id`,
     ).bind(key, email, name, phone, institution, token, regs, JSON.stringify(clipRaw(b.raw)), c.get('user').id, now),
     db.prepare(
       `INSERT INTO eligibility (attendee_id, kind, day)

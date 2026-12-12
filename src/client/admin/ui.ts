@@ -15,6 +15,8 @@ export const app = {
   me: null as Me | null,
   setFlagged(_n: number) {},
   setEventName(_s: string) {},
+  /** Re-reads who waits for "Send new emails" (the banner above every page). Call after adding or editing people. */
+  refreshMail() {},
 };
 
 // ---------- Tables on phones ----------

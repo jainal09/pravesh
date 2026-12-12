@@ -22,6 +22,8 @@ const markSent = (ids: unknown, sent_at?: unknown, status = 200) => call('POST',
 beforeAll(async () => {
   admin = await adminClient();
   await importRows(admin, [1, 2, 3, 4, 5].map((i) => person(i, ['lunch'])));
+  // New people wait for Send new emails before the sheet sees them.
+  expect(await admin.post('/api/admin/email/release')).toEqual({ released: 5 });
 });
 
 describe('mailer API', () => {

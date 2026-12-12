@@ -1,12 +1,13 @@
 // Registrants: paginated list with search and event filter, and the per-person detail view.
 
 import {
-  KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, isRegistrantSort, mount, regCode, toast, utcToIst, windowOrder, type Kind, type RegistrantSort, tips,
+  KINDS, KIND_BIT, KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, isRegistrantSort, mount, regCode, toast, utcToIst, windowOrder, type Kind, type RegistrantSort, tips,
 } from '../lib';
 import type {
-  CheckinTag, Checkpoint, CheckpointsResponse, Day, HistoryItem, RegistrantDetail, RegistrantFacets, RegistrantPage, RegistrantStatus,
+  CheckinTag, Checkpoint, CheckpointsResponse, Day, EditPerson, HistoryItem, RegistrantDetail, RegistrantFacets, RegistrantPage, RegistrantStatus,
 } from '../../shared/api';
 import {
+  app,
   checkpoints,
   confirmDialog,
   copyWithToast,
@@ -55,6 +56,7 @@ const STATUS: Record<RegistrantStatus, string> = {
   no_email: 'No usable email',
   not_emailed: 'Pass not emailed yet',
   cancelled: 'Cancelled',
+  held: 'Email waiting for Send',
 };
 
 function list(root: HTMLElement, params: URLSearchParams) {
@@ -399,6 +401,7 @@ function detail(root: HTMLElement, id: string) {
         h(
           'div',
           { class: 'page-tools' },
+          h('button', { class: 'btn btn-sm', type: 'button', onclick: () => void editPerson(d, () => void load()) }, 'Edit details'),
           h('button', { class: 'btn btn-sm', type: 'button', onclick: () => copyWithToast(d.passUrl, 'Pass link copied') }, 'Copy link'),
           h('button', { class: 'btn btn-sm', type: 'button', onclick: () => void showQr(d) }, 'Show QR'),
           h('a', { class: 'btn btn-sm', href: d.passUrl, target: '_blank', rel: 'noopener' }, 'Open pass ↗'),
@@ -554,6 +557,46 @@ function rawPanel(raw: Record<string, string>) {
   );
 }
 
+// ---------- Edit details ----------
+
+/** Name, contact details and events. A changed email waits for "Send new emails" in the banner. */
+function editPerson(d: RegistrantDetail, reload: () => void) {
+  const input = (label: string, value: string, attrs: Record<string, unknown> = {}) => {
+    const el = h('input', { type: 'text', autocomplete: 'off', value, ...attrs });
+    return { el, field: h('div', { class: 'field' }, h('label', null, label, el)) };
+  };
+  const name = input('Name *', d.name, { required: true, maxlength: 200 });
+  const email = input('Email', d.email, { type: 'email', maxlength: 254, placeholder: 'Leave empty if none' });
+  const phone = input('Phone', d.phone ?? '', { type: 'tel', maxlength: 50 });
+  const college = input('College', d.institution ?? '', { maxlength: 200 });
+  const boxes = KINDS.map((k) => {
+    const box = h('input', { type: 'checkbox', value: k, checked: (d.regs & KIND_BIT[k]) !== 0 });
+    return { k, box, label: h('label', { class: 'check' }, box, ` ${KIND_LABEL[k]}`) };
+  });
+  return openDialog({
+    title: `Edit ${d.name}`,
+    wide: true,
+    ok: 'Save',
+    body: [
+      h('div', { class: 'form-grid' }, name.field, email.field, phone.field, college.field),
+      h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Registered for *'), h('div', { class: 'checks' }, boxes.map((b) => b.label))),
+      h(
+        'p',
+        { class: 'small muted' },
+        'A new email address does not send anything yet: it waits in the yellow bar at the top until someone presses Send new emails. A later Excel upload keeps these changes unless the Excel itself changes the same detail.',
+      ),
+    ],
+    onOk: async () => {
+      const regs = boxes.reduce((m, b) => (b.box.checked ? m | KIND_BIT[b.k] : m), 0);
+      const body: EditPerson = { name: name.el.value, email: email.el.value, phone: phone.el.value, institution: college.el.value, regs };
+      const r = await api<{ emailChanged: boolean; held: boolean }>(`/api/admin/registrants/${d.id}`, { method: 'PUT', body });
+      toast(r.held ? 'Saved. Their pass email waits for Send new emails at the top.' : 'Saved', 'ok');
+      app.refreshMail();
+      reload();
+    },
+  });
+}
+
 // ---------- Email status and "Send again" ----------
 
 /** "Pass given another way" for someone without a usable email, or undo it. */
@@ -581,6 +624,7 @@ function emailedFact(d: RegistrantDetail, reload: () => void) {
       given,
     );
   }
+  if (!d.emailedAt && d.mailHeld) return h('span', { class: 'warn-text' }, 'Not yet · waiting for Send new emails (the yellow bar at the top)');
   if (!d.emailedAt) return h('span', { class: 'muted' }, 'Not yet · in the queue for the mailer sheet and the next CSV export');
   const again = h('button', { class: 'btn btn-sm', type: 'button' }, 'Send again');
   again.onclick = async () => {

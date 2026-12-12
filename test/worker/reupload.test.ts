@@ -2,7 +2,7 @@
 // their person, nobody is removed. Several people can share an email; some have none.
 import { SELF, env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { EmailSummary, ImportRow, MailerPending, ManualSyncResponse, PersonRow, RegistrantDetail, UploadDetail } from '../../src/shared/api';
+import type { EmailSummary, HeldMail, ImportRow, MailerPending, ManualSyncResponse, PersonRow, RegistrantDetail, UploadDetail } from '../../src/shared/api';
 import { KIND_BIT } from '../../src/shared/core';
 import { BASE, adminClient, importRows, meta, type Client } from './helpers';
 
@@ -34,6 +34,7 @@ beforeAll(async () => {
   c = await adminClient('reup', 'correct horse battery');
   const r = await importRows(c, sheet, 'QuizCon_2026.xlsx');
   expect(r.inserted).toBe(4);
+  await c.post('/api/admin/email/release');
   await load();
 });
 
@@ -109,8 +110,14 @@ describe('people in the registration sheet', () => {
     expect(JSON.parse(await meta('reg_counts'))).toMatchObject({ quiz: 4, conference: 5 });
     expect(await meta('attendees_total')).toBe('5');
     expect(await meta('attendees_emailed')).toBe('0');
+    // The corrected addresses and the new person wait for Send new emails.
     const s = await c.get<EmailSummary>('/api/admin/email');
-    expect(s).toMatchObject({ total: 5, notEmailed: 5, noEmail: 0 });
+    expect(s).toMatchObject({ total: 5, notEmailed: 2, held: 3, noEmail: 0 });
+    const held = await c.get<HeldMail>('/api/admin/email/held');
+    expect(held.people.map((p) => [p.name, p.why])).toEqual([['Dr. Meher Ali (PT)', 'new'], ['Asha Verma', 'changed'], ['Rohan Mehta', 'new']]);
+    expect((await pending()).people.map((p) => p.name)).not.toContain('Asha Verma');
+    expect(await c.post('/api/admin/email/release')).toEqual({ released: 3 });
+    expect((await pending()).people.map((p) => p.name)).toEqual(expect.arrayContaining(['Asha Verma', 'Dr. Meher Ali (PT)', 'Rohan Mehta']));
   });
 
   it('drops a registration the sheet no longer has', async () => {

@@ -79,7 +79,10 @@ upload.get('/upload/mapping', async (c) => {
 /** Everyone already imported, so the browser can tell new people from changed and unchanged ones. */
 upload.get('/upload/people', async (c) => {
   const people = await c.env.DB.prepare(
-    `SELECT id, email, name, COALESCE(phone, ''), COALESCE(institution, ''), reg_mask, COALESCE(raw_json, '{}'), added_by IS NOT NULL
+    // Where an admin edited a field, the sheet's value: a re-upload matches and compares against the sheet.
+    `SELECT id, COALESCE(json_extract(sheet_json, '$.email'), email), COALESCE(json_extract(sheet_json, '$.name'), name),
+            COALESCE(json_extract(sheet_json, '$.phone'), phone, ''), COALESCE(json_extract(sheet_json, '$.institution'), institution, ''),
+            COALESCE(json_extract(sheet_json, '$.regs'), reg_mask), COALESCE(raw_json, '{}'), added_by IS NOT NULL
      FROM attendees WHERE is_test = 0 ORDER BY id`,
   ).raw<PersonRow>();
   c.header('cache-control', 'no-store');
@@ -132,8 +135,9 @@ upload.post('/upload/rows', async (c) => {
   // match_key is unique, so a chunk sent twice (a retry) adds nobody the second time.
   // Selecting through the WHERE refuses rows for an upload that does not exist.
   const insert = db.prepare(
-    `INSERT OR IGNORE INTO attendees (match_key, email, name, phone, institution, token, reg_mask, raw_json, upload_id, created_at)
-     SELECT ${[0, 1, 2, 3, 4, 5, 6, 7].map(col).join(', ')}, ?1, ?2 FROM json_each(?3) j
+    // New people wait for "Send new emails" (mail_hold) before their pass email goes out.
+    `INSERT OR IGNORE INTO attendees (match_key, email, name, phone, institution, token, reg_mask, raw_json, upload_id, created_at, mail_hold)
+     SELECT ${[0, 1, 2, 3, 4, 5, 6, 7].map(col).join(', ')}, ?1, ?2, 1 FROM json_each(?3) j
      WHERE EXISTS (SELECT 1 FROM uploads WHERE id = ?1)`,
   ).bind(uploadId, now, json);
   // The rows just inserted are exactly those with this upload id and this timestamp (attendees_upload index).
@@ -153,8 +157,9 @@ upload.post('/upload/rows', async (c) => {
 });
 
 /**
- * People whose row changed in the sheet. Their registrations follow the sheet. A new email address
- * clears "emailed", so the pass goes out again to the corrected address.
+ * People whose row changed in the sheet. Their registrations follow the sheet, except fields an admin
+ * edited that the sheet did not change (mergeSheet). A new email address clears "emailed" and waits
+ * for "Send new emails", so the pass goes out again to the corrected address.
  */
 upload.post('/upload/update', async (c) => {
   const b = await readJson(c.req);
@@ -169,18 +174,34 @@ upload.post('/upload/update', async (c) => {
 
   const db = c.env.DB;
   const now = Date.now();
-  const json = JSON.stringify(rows.map((r) => [r.id, r.key, r.email, r.name, r.phone, r.institution, r.regs, r.raw]));
+  // Merge each row with the person now, so dashboard edits survive (see mergeSheet).
+  const { results: current } = await db
+    .prepare('SELECT id, email, name, phone, institution, reg_mask, sheet_json FROM attendees WHERE is_test = 0 AND id IN (SELECT value FROM json_each(?1))')
+    .bind(JSON.stringify(rows.map((r) => r.id)))
+    .all<{ id: number; email: string; name: string; phone: string | null; institution: string | null; reg_mask: number; sheet_json: string | null }>();
+  const byId = new Map(current.map((r) => [r.id, r]));
+  const merged = rows.flatMap((r) => {
+    const cur = byId.get(r.id);
+    if (!cur) return [];
+    const incoming: SheetFields = { email: r.email, name: r.name, phone: r.phone ?? '', institution: r.institution ?? '', regs: r.regs };
+    const { merged: m, base } = mergeSheet(fieldsOf(cur), parseJson<Partial<SheetFields>>(cur.sheet_json, {}), incoming);
+    const keep = Object.keys(base).length ? JSON.stringify(base) : null;
+    return [[r.id, personKey(m.email, m.name, m.phone || null), m.email, m.name, m.phone || null, m.institution || null, m.regs, r.raw, keep]];
+  });
+  if (!merged.length) return c.json({ updated: 0 });
+  const json = JSON.stringify(merged);
   const ids = '(SELECT json_extract(value, \'$[0]\') FROM json_each(?1))';
   const [upd] = await db.batch([
     // OR IGNORE: a row whose new key belongs to someone else is left as it was.
     db.prepare(
       `UPDATE OR IGNORE attendees SET match_key = u.k, email = u.e, name = u.n, phone = u.p, institution = u.i,
-         reg_mask = u.m, raw_json = u.r, updated_at = ?2,
+         reg_mask = u.m, raw_json = u.r, sheet_json = u.s, updated_at = ?2,
          emailed_at = CASE WHEN attendees.email = u.e THEN attendees.emailed_at END,
          emailed_via = CASE WHEN attendees.email = u.e THEN attendees.emailed_via END,
-         mail_round = attendees.mail_round + (attendees.email != u.e AND attendees.emailed_at IS NOT NULL)
+         mail_round = attendees.mail_round + (attendees.email != u.e AND attendees.emailed_at IS NOT NULL),
+         mail_hold = CASE WHEN attendees.email = u.e THEN attendees.mail_hold ELSE 1 END
        FROM (SELECT ${col(0)} AS id, ${col(1)} AS k, ${col(2)} AS e, ${col(3)} AS n, ${col(4)} AS p, ${col(5)} AS i,
-               ${col(6)} AS m, ${col(7)} AS r FROM json_each(?1) j) AS u
+               ${col(6)} AS m, ${col(7)} AS r, ${col(8)} AS s FROM json_each(?1) j) AS u
        WHERE attendees.id = u.id AND attendees.is_test = 0 AND EXISTS (SELECT 1 FROM uploads WHERE id = ?3)`,
     ).bind(json, now, uploadId),
     db.prepare(
@@ -199,6 +220,52 @@ upload.post('/upload/update', async (c) => {
 
 /** SQL: someone the counts include: not a test pass, not cancelled. `a` is the attendees alias. */
 export const COUNTED = (a = 'a') => `${a}.is_test = 0 AND ${a}.cancelled_at IS NULL`;
+
+/** SQL: someone whose pass email waits for "Send new emails" (new, or a changed address). */
+export const HELD = (a = 'a') => `${a}.mail_hold = 1 AND ${a}.emailed_at IS NULL AND ${a}.email != '' AND ${COUNTED(a)}`;
+
+// ---------- Dashboard edits and re-uploads ----------
+
+/** The fields an admin can edit; '' for none. sheet_json keeps the sheet's values for edited ones. */
+export interface SheetFields { email: string; name: string; phone: string; institution: string; regs: number }
+export const SHEET_FIELDS = ['email', 'name', 'phone', 'institution', 'regs'] as const;
+type Base = Partial<SheetFields>;
+
+export const fieldsOf = (r: { email: string; name: string; phone: string | null; institution: string | null; reg_mask: number }): SheetFields => ({
+  email: r.email, name: r.name, phone: r.phone ?? '', institution: r.institution ?? '', regs: r.reg_mask,
+});
+
+const pick = (from: SheetFields | Base, f: (typeof SHEET_FIELDS)[number], to: Base) => Object.assign(to, { [f]: from[f] });
+
+/**
+ * An admin edit: for each field changed now, remember what it said before (the sheet's value) the
+ * first time it is edited, and forget it when the field is edited back to that value.
+ */
+export function recordEdit(before: SheetFields, base: Base, next: SheetFields): Base {
+  const out: Base = { ...base };
+  for (const f of SHEET_FIELDS) {
+    if (next[f] === before[f]) continue;
+    if (!(f in out)) pick(before, f, out);
+    if (out[f] === next[f]) delete out[f];
+  }
+  return out;
+}
+
+/**
+ * A re-upload: a field the admin edited keeps the admin's value while the sheet still says what it
+ * said then; once the sheet changes that field too, the sheet's new value wins and the edit is forgotten.
+ */
+export function mergeSheet(cur: SheetFields, base: Base, incoming: SheetFields): { merged: SheetFields; base: Base } {
+  const merged: SheetFields = { ...incoming };
+  const left: Base = {};
+  for (const f of SHEET_FIELDS) {
+    if (f in base && base[f] === incoming[f]) {
+      pick(cur, f, merged);
+      pick(base, f, left);
+    }
+  }
+  return { merged, base: left };
+}
 
 const BIT_OF = (col: string) => `(CASE ${col} ${KINDS.map((k) => `WHEN '${k}' THEN ${KIND_BIT[k]}`).join(' ')} ELSE 0 END)`;
 

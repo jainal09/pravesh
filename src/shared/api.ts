@@ -199,7 +199,7 @@ export interface RegistrantFacets {
   colleges: { value: string; n: number }[];
   categories: { column: string; values: { value: string; n: number }[] }[]; // e.g. Batch, Quiz Category
 }
-export type RegistrantStatus = 'in' | 'out' | 'no_email' | 'not_emailed' | 'cancelled';
+export type RegistrantStatus = 'in' | 'out' | 'no_email' | 'not_emailed' | 'cancelled' | 'held'; // held: waiting for Send new emails
 // POST /api/admin/registrants/:id/cancel { reason? } -> { ok }   the pass stops working; they leave every count
 // POST /api/admin/registrants/:id/restore           -> { ok }
 // GET  /api/admin/registrants.csv?<the list filters> -> text/csv   the list as shown, every page
@@ -239,12 +239,17 @@ export interface RegistrantDetail {
   emailedAt: number | null; createdAt: number;
   emailedVia: 'mailer' | 'csv' | null; // the mailer sheet, or a CSV mail merge batch
   passGiven: { at: number; by: string | null } | null; // no usable email, pass handed over another way
+  mailHeld: boolean; // new or changed email, waiting for Send new emails
   upload: { id: number; filename: string; createdAt: number } | null;
   byHand: { by: string | null } | null; // added on the dashboard (by that admin), not from the sheet
   cancelled: { at: number; by: string | null; note: string | null } | null;
   history: HistoryItem[]; // newest first
 }
 // POST /api/admin/registrants/:id/resend -> { ok }   clears "emailed" so the mailer (or the next CSV export) sends it again
+// PUT  /api/admin/registrants/:id  EditPerson -> { ok, emailChanged, held }   409 when someone else has that name and email.
+//      A changed email clears "emailed" and waits for Send new emails (held). For people from the sheet, a later
+//      re-upload keeps the edit unless the sheet itself changes that field.
+export interface EditPerson { name: string; email: string; phone: string; institution: string; regs: number }
 // POST /api/admin/registrants/:id/pass-given { given: boolean } -> { ok }   someone without a usable email got their pass
 //      another way (or not, to undo); it only takes them off the Email page's reminder
 // POST /api/admin/checkins/:id/undo    { reason } -> { ok }
@@ -341,11 +346,15 @@ export interface MailerStatus {
   lastSeen: number | null; // last time the sheet asked for pending people
   lastSent: number | null; // last time the sheet marked people as sent
 }
+// GET  /api/admin/email/held    -> HeldMail   who waits for Send new emails (new people, changed addresses), first 30
+// POST /api/admin/email/release -> { released }   Send new emails: they join the mailer's queue and the next CSV export
+export interface HeldMail { count: number; people: { id: number; name: string; email: string; why: 'new' | 'changed' }[] }
 export interface EmailSummary {
   total: number; emailed: number;
   notEmailed: number; // still to email, people without an address left out
   noEmail: number; // no usable address in the sheet, and their pass not given another way yet
   passGiven: number; // no usable address, pass given another way
+  held: number; // new or changed, waiting for Send new emails (not in notEmailed)
   noEmailPeople: { id: number; name: string; typed: string }[]; // who (up to 50), and what the sheet says
   batches: EmailBatch[]; mailer: MailerStatus;
 }

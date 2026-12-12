@@ -26,6 +26,18 @@ body.booting .layout { visibility: hidden; }
 .admin .topbar :focus-visible { outline-color: #fff; }
 .admin .topbar .theme-btn { width: 34px; }
 
+/* ---------- "Send new emails" banner, above every page ---------- */
+.mail-bar {
+  position: sticky; top: 60px; z-index: 19;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  padding: 9px 20px; border-bottom: 2px solid var(--warn); background: var(--warn-tint); color: var(--ink);
+  font-size: var(--t-sm);
+}
+.mail-bar.hidden { display: none; }
+.mail-bar .mb-text { flex: 1 1 320px; min-width: 0; }
+.mail-bar .mb-names { color: var(--ink-2); }
+.mail-bar .mb-actions { display: flex; gap: 8px; align-items: center; }
+
 /* ---------- Layout ---------- */
 .layout {
   display: grid;
@@ -446,6 +458,7 @@ tr.is-past .w-name { color: var(--ink-2); }
    Scanner and Manual links on the second. It scrolls away instead of staying on top. */
 @media (max-width: 420px) {
   .admin .topbar { position: static; flex-wrap: wrap; height: auto; gap: 0 8px; padding: 0 10px 0 0; }
+  .mail-bar { top: 0; padding: 9px 12px; }
   .admin .topbar .plate { padding: 8px 10px; --logo-h: 34px; }
   .admin .topbar .spacer { flex: 1; }
   .top-links { order: 10; flex-basis: 100%; gap: 6px; padding: 8px 10px; }

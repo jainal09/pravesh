@@ -3,8 +3,9 @@
 import './base.css';
 import './admin.css';
 import { $, api, h, mount, themeSwitch } from './lib';
-import type { Me } from '../shared/api';
-import { app, errMsg, failed, loading, type View, type ViewCtx } from './admin/ui';
+import type { HeldMail, Me } from '../shared/api';
+import { app, confirmDialog, errMsg, failed, loading, nf, run, type View, type ViewCtx } from './admin/ui';
+import { toast } from './lib';
 import { overview } from './admin/overview';
 import { people } from './admin/people';
 import { windows } from './admin/windows';
@@ -51,6 +52,54 @@ function buildNav() {
   );
 }
 
+// ---------- "Send new emails" banner ----------
+// New people and changed email addresses wait here until an admin sends them on; the mailer sheet
+// then emails them on its next run. Shown above every page so nobody forgets.
+
+const mailBar = $('#mail-bar');
+let mailSeq = 0;
+
+async function refreshMail() {
+  const n = ++mailSeq;
+  let held: HeldMail;
+  try {
+    held = await api<HeldMail>('/api/admin/email/held');
+  } catch {
+    return; // keep what is shown; the next page change tries again
+  }
+  if (n !== mailSeq) return;
+  mailBar.classList.toggle('hidden', held.count === 0);
+  if (!held.count) return mailBar.replaceChildren();
+  const shown = held.people.slice(0, 3).map((p) => `${p.name} (${p.why === 'new' ? 'new' : 'email changed'})`);
+  const more = held.count - shown.length;
+  const send = h('button', { class: 'btn btn-sm btn-primary', type: 'button' }, 'Send new emails');
+  send.onclick = async () => {
+    const who = held.count === 1 ? '1 person' : `${nf(held.count)} people`;
+    const ok = await confirmDialog(
+      `Send pass emails to ${who}?`,
+      'The Conference Mailer sheet emails them on its next run, within about 10 minutes. People added or edited after this wait for the next Send.',
+      'Send new emails',
+    );
+    if (!ok) return;
+    await run(send, async () => {
+      const r = await api<{ released: number }>('/api/admin/email/release', { body: {} });
+      toast(r.released ? `${r.released === 1 ? '1 pass email' : `${nf(r.released)} pass emails`} sent to the mailer` : 'Nobody was waiting', 'ok');
+      await refreshMail();
+      // The Email page and the Registrants list show these counts too.
+      if (/^#\/?(email|people)/.test(location.hash) || location.hash === '') void route();
+    });
+  };
+  mailBar.replaceChildren(
+    h(
+      'span',
+      { class: 'mb-text' },
+      h('strong', null, `✉ ${held.count === 1 ? '1 person is' : `${nf(held.count)} people are`} waiting for their pass email`),
+      h('span', { class: 'mb-names' }, `: ${shown.join(', ')}${more > 0 ? ` and ${nf(more)} more` : ''}. They are emailed only after you press Send.`),
+    ),
+    h('span', { class: 'mb-actions' }, h('a', { class: 'btn btn-sm', href: '#/people?status=held' }, 'Review'), send),
+  );
+}
+
 async function route() {
   const n = ++seq;
   if (cleanup) cleanup();
@@ -86,6 +135,7 @@ async function route() {
     root.replaceChildren();
   } else view = section.view as View;
   cleanup = view(root, ctx);
+  void refreshMail();
 }
 
 async function start() {
@@ -112,6 +162,7 @@ async function start() {
     el.classList.toggle('hidden', count === 0);
     el.setAttribute('aria-label', `${count} to review`);
   };
+  app.refreshMail = () => void refreshMail();
   app.setEventName(me.eventName);
   $('#me').textContent = me.username;
   $('#logout').addEventListener('click', async (ev) => {
@@ -128,6 +179,10 @@ async function start() {
   buildNav();
   document.body.classList.remove('booting');
   addEventListener('hashchange', () => void route());
+  // Another organiser may add or edit people meanwhile: look again when the tab comes back.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void refreshMail();
+  });
   void route();
 }
 

@@ -18,6 +18,7 @@ const list = async () => (await admin.get<{ people: TestPerson[] }>('/api/admin/
 beforeAll(async () => {
   admin = await adminClient();
   await importRows(admin, [person(1, ['conference', 'lunch'])]);
+  await admin.post('/api/admin/email/release');
   const day = await createDay(admin);
   lunch = await openWindow(admin, day.id, 'lunch', false, 'Lunch');
   quizP = (await admin.post('/api/admin/test-people', { name: 'Test: Quiz + Conference', regs: ALL })).person;

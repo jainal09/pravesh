@@ -75,6 +75,9 @@
       <li><strong>Tag line</strong>: a short line that shows on the attendee’s pass after a scan at that counter.</li>
     </ul>
 
+    <h3 id="edit">Fixing someone’s details</h3>
+    <p>Open them on <a href="/admin#/people">Registrants</a>, then <em>Edit details</em>: name, email, phone, college and the events they are registered for. A new email address is not sent at once: it waits in the yellow bar at the top until you press <em>Send new emails</em>, so you can fix several people first. A later Excel upload keeps your changes, unless the Excel itself changes that same detail. Every edit is listed under Data → Changes.</p>
+
     <h3 id="add">Someone registers at the counter</h3>
     <p><a href="/admin#/add">Add person</a>: name, phone, college and registration type (the events tick themselves), then <em>Add and show the pass</em>. Let them scan the QR on screen with their phone camera to open their pass, or scan it with the Scanner to check them in at once. They are marked “Added by hand”. Pravesh warns you if someone with the same name, email or phone is already there.</p>
 
@@ -82,7 +85,7 @@
     <p>Open the person on <a href="/admin#/people">Registrants</a>, then <em>Cancel registration</em>. Their pass stops working and they leave every count and the pass emails. <em>Restore registration</em> undoes it.</p>
 
     <h3 id="email">Pass emails</h3>
-    <p>The Conference Mailer Google Sheet sends the passes through the Gmail of the sending Google account, 30 every 10 minutes, and keeps going with the laptop closed. New registrants from a later Excel upload are emailed by themselves, and nobody is emailed twice. <a href="/admin#/email">Email</a> shows how many have gone out, who has no usable email, and what to do if emails land in Spam. To send one person’s pass again, open them on Registrants and press <em>Send again</em>.</p>
+    <p>The Conference Mailer Google Sheet sends the passes through the Gmail of the sending Google account, 30 every 10 minutes, and keeps going with the laptop closed. New people (from Add person or a later Excel upload) and changed email addresses wait in a yellow bar at the top of every dashboard page until someone presses <em>Send new emails</em>; the sheet emails them on its next run. Nobody is emailed twice. <a href="/admin#/email">Email</a> shows how many have gone out, who has no usable email, and what to do if emails land in Spam. To send one person’s pass again, open them on Registrants and press <em>Send again</em>.</p>
 
     <h3 id="lists">Lists and attendance</h3>
     <p>On <a href="/admin#/people">Registrants</a>, the filters combine (college, registration type, batch, “Checked in at”, status). <em>Download list</em> gives the list as shown. For certificates, <a href="/admin#/data">Data</a> → <em>Attendance</em> gives one row per person with the time they checked in at each window.</p>
@@ -135,6 +138,8 @@
 
     <details><summary>Someone isn’t on the list</summary>
       <p>Search for them on <a href="/admin#/people">Registrants</a> by name, phone or registration code first. If they really are missing, add them on <a href="/admin#/add">Add person</a>; they get a pass at once.</p></details>
+    <details><summary>Someone gave a wrong email address</summary>
+      <p>Open them on <a href="/admin#/people">Registrants</a>, <em>Edit details</em>, correct the email and save. Then press <em>Send new emails</em> in the yellow bar at the top. Correcting it in the Excel and uploading again works too.</p></details>
     <details><summary>Someone didn’t get their pass email</summary>
       <p>Ask them to check spam and promotions. Then open them on <a href="/admin#/people">Registrants</a>: <em>Send again</em>, or <em>Show QR</em> to scan it from your screen, or <em>Copy link</em> to send on WhatsApp. If <a href="/admin#/email">Email</a> lists them as having no usable email, fix the email in the Excel and upload it again.</p></details>
     <details><summary>The scanner shows red. Why?</summary>

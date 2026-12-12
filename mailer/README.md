@@ -43,7 +43,8 @@ You need: the sheet's copy link and the API key, both from the organiser.
      email to another address…**. Only that address gets it.
 4. **Conference Mailer → Start sending.** It sends the first batch straight away, then one batch
    every 10 minutes (100 emails at most per batch) until everyone has their pass. You can close the
-   sheet; it keeps going. People who register later are emailed automatically.
+   sheet; it keeps going. People added later (by hand, or in a new Excel upload) and changed email
+   addresses are emailed once an organiser presses **Send new emails** on the dashboard.
 5. Watch progress in the **Log** tab, or on the dashboard under **Email**.
 6. **Conference Mailer → Stop sending** when you want it to stop (for example after the event).
 
@@ -107,10 +108,14 @@ The script asks for these permissions, and nothing more:
 - **Nobody is emailed twice.** The site is told after every 20 emails. If that fails, the Log
   remembers who was already emailed, and the next run tells the site instead of emailing them
   again. Do not delete rows from the Log tab while sending.
-- **A bad address** is logged as `failed` once and not retried every 10 minutes. A corrected
-  address arrives as a new row in the next Excel import and is emailed automatically. To retry the
-  same address, use **Send again** on the dashboard.
-- **Send again.** Dashboard → Registrants → the person → **Send again**. The next run emails them.
+- **New people and changed addresses wait for Send new emails.** Whether they come from Add
+  person, an Excel upload or Edit details on the dashboard, they show in a yellow bar at the top of
+  every dashboard page. The sheet sees them only after an organiser presses **Send new emails** there.
+- **A bad address** is logged as `failed` once and not retried every 10 minutes. Correct it with
+  **Edit details** on the dashboard (or in the Excel and upload again), then press **Send new
+  emails**. To retry the same address, use **Send again**.
+- **Send again.** Dashboard → Registrants → the person → **Send again**. The next run emails them,
+  without waiting for Send new emails.
 - **One run at a time.** A run that is still going makes the next one skip.
 
 ## If something goes wrong
@@ -135,7 +140,7 @@ For developers. Both calls send `Authorization: Bearer <MAILER_KEY>`.
 
 - `GET /api/mailer/pending?limit=100` →
   `{ eventName, remaining, people: [{ id, name, email, link, code, round }] }`, oldest
-  registrations first, only people not yet emailed.
+  registrations first, only people not yet emailed and not waiting for Send new emails.
 - `POST /api/mailer/mark-sent` with `{ "ids": [12, 13], "sent_at": "2026-12-05T10:42:00Z" }` →
   `{ marked, skipped }`. Idempotent; a marked person is not returned again until an admin clicks
   **Send again**, which increases their `round`.

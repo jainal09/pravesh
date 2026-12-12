@@ -46,7 +46,14 @@ export const email: View = (root) => {
       h(
         'section',
         { class: 'panel figures-panel' },
-        h('div', { class: 'figures' }, fig(s.total, 'Registered'), fig(s.emailed, 'Emailed'), fig(s.notEmailed, 'Not emailed yet')),
+        h(
+          'div',
+          { class: 'figures' },
+          fig(s.total, 'Registered'),
+          fig(s.emailed, 'Emailed'),
+          fig(s.notEmailed, 'In the queue'),
+          s.held ? fig(s.held, 'Waiting for Send new emails') : null,
+        ),
       ),
       noEmailNotice(s, () => void load()),
     );
@@ -172,8 +179,8 @@ function mailerStatus(m: MailerStatus, waiting: number) {
         : m.lastSeen && !recent && waiting
           ? 'The sheet has not checked in for a while and people are waiting. In the sheet, choose Conference Mailer → Start sending. '
           : recent && !waiting
-            ? 'Everyone with an email has their pass. The sheet stays on and checks every 10 minutes, so anyone added later (or sent again) is emailed by itself. After the event, choose Conference Mailer → Stop sending in the sheet. '
-            : 'The sheet sends a batch every 10 minutes from the sending Google account and picks up new registrants by itself, also after an Excel upload. Nobody is emailed twice. ',
+            ? 'Everyone in the queue has their pass. The sheet stays on and checks every 10 minutes: new people and changed emails go out after someone presses Send new emails (the yellow bar at the top), and Send again goes out at once. After the event, choose Conference Mailer → Stop sending in the sheet. '
+            : 'The sheet sends a batch every 10 minutes from the sending Google account. New people (hand-added or from an Excel upload) and changed emails wait until someone presses Send new emails in the yellow bar at the top. Nobody is emailed twice. ',
       h('a', { href: GUIDE, target: '_blank', rel: 'noopener' }, 'Setup guide ↗'),
     ),
   ];
@@ -207,7 +214,12 @@ function howTo() {
         ),
         li(
           h('strong', null, 'Conference Mailer → Start sending'),
-          '. It emails 30 people every 10 minutes until everyone has their pass (about 2 hours for 330 people), on Google’s servers: the laptop can be closed. Leave it on until after the event so new registrants and “Send again” go out by themselves.',
+          '. It emails 30 people every 10 minutes until everyone has their pass (about 2 hours for 330 people), on Google’s servers: the laptop can be closed. Leave it on until after the event.',
+        ),
+        li(
+          h('strong', null, 'Later changes:'),
+          ' new people (Add person or an Excel upload) and edited email addresses wait in the yellow bar at the top of every page. Press ', h('strong', null, 'Send new emails'),
+          ' there and the sheet emails them on its next run. Send again on a person’s page goes out at once.',
         ),
       ),
       h(

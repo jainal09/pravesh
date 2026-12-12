@@ -2,9 +2,10 @@
 
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import type { ColumnMapping, EmailBatch, EmailSummary } from '../../shared/api';
+import type { ColumnMapping, EmailBatch, EmailSummary, HeldMail } from '../../shared/api';
 import { CsvSender, renderPassEmail } from '../email';
-import { idParam, parseJson, readJson } from '../db';
+import { idParam, logChange, parseJson, readJson } from '../db';
+import { HELD } from './upload';
 import { passUrl } from '../pass';
 import { HttpError, csvResponse } from '../util';
 import { regCode } from '../../shared/core';
@@ -42,7 +43,8 @@ mail.get('/email', async (c) => {
     db.prepare(
       `SELECT key, value FROM meta WHERE key IN ('attendees_total', 'attendees_emailed', 'mailer_seen', 'mailer_sent')
        UNION ALL SELECT 'no_email', COUNT(*) FROM attendees WHERE email = '' AND is_test = 0 AND cancelled_at IS NULL
-       UNION ALL SELECT 'pass_given', COUNT(*) FROM attendees WHERE email = '' AND is_test = 0 AND cancelled_at IS NULL AND pass_given_at IS NOT NULL`,
+       UNION ALL SELECT 'pass_given', COUNT(*) FROM attendees WHERE email = '' AND is_test = 0 AND cancelled_at IS NULL AND pass_given_at IS NOT NULL
+       UNION ALL SELECT 'held', COUNT(*) FROM attendees a WHERE ${HELD()}`,
     ),
     db.prepare(`${BATCH_SQL} ORDER BY b.id DESC LIMIT 100`),
   ]);
@@ -55,7 +57,8 @@ mail.get('/email', async (c) => {
   return c.json<EmailSummary>({
     total,
     emailed,
-    notEmailed: Math.max(total - emailed - (m.no_email ?? 0), 0),
+    notEmailed: Math.max(total - emailed - (m.no_email ?? 0) - (m.held ?? 0), 0),
+    held: m.held ?? 0,
     noEmail: Math.max((m.no_email ?? 0) - passGiven, 0),
     passGiven,
     noEmailPeople,
@@ -74,7 +77,7 @@ mail.post('/email/batches', async (c) => {
     db.prepare('INSERT INTO email_batches (admin_id, scope, count, created_at) VALUES (?1, ?2, 0, ?3)').bind(c.get('user').id, scope, Date.now()),
     db.prepare(
       `INSERT INTO email_batch_items (batch_id, attendee_id)
-       SELECT ${thisBatch}, id FROM attendees WHERE email != '' AND is_test = 0 AND cancelled_at IS NULL ${scope === 'new' ? 'AND emailed_at IS NULL' : ''}`,
+       SELECT ${thisBatch}, id FROM attendees WHERE email != '' AND is_test = 0 AND cancelled_at IS NULL ${scope === 'new' ? 'AND emailed_at IS NULL AND mail_hold = 0' : ''}`,
     ),
     db.prepare(`UPDATE email_batches SET count = (SELECT COUNT(*) FROM email_batch_items WHERE batch_id = ${thisBatch}) WHERE id = ${thisBatch}`),
     db.prepare(`${BATCH_SQL} WHERE b.id = ${thisBatch}`),
@@ -107,6 +110,29 @@ mail.post('/email/batches/:id/mark', async (c) => {
   ]);
   if (!found.meta.changes) throw new HttpError(404, 'Batch not found.');
   return c.json({ marked: marked.meta.changes ?? 0 });
+});
+
+/** Who waits for "Send new emails": new people and changed addresses (the dashboard's banner). */
+mail.get('/email/held', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT a.id, a.name, a.email, a.mail_round, COUNT(*) OVER () AS n FROM attendees a WHERE ${HELD()} ORDER BY a.id LIMIT 30`,
+  ).all<{ id: number; name: string; email: string; mail_round: number; n: number }>();
+  c.header('cache-control', 'no-store');
+  return c.json<HeldMail>({
+    count: results[0]?.n ?? 0,
+    people: results.map((r) => ({ id: r.id, name: r.name, email: r.email, why: r.mail_round > 0 ? 'changed' : 'new' })),
+  });
+});
+
+/** "Send new emails": everyone waiting goes into the mailer's queue (and the next CSV export). */
+mail.post('/email/release', async (c) => {
+  const db = c.env.DB;
+  const { results } = await db.prepare(`UPDATE attendees AS a SET mail_hold = 0 WHERE ${HELD()} RETURNING name`).all<{ name: string }>();
+  if (results.length) {
+    const names = results.slice(0, 10).map((r) => r.name).join(', ') + (results.length > 10 ? ` and ${results.length - 10} more` : '');
+    await logChange(db, c.get('user').username, `Sent new emails: ${results.length === 1 ? '1 person' : `${results.length} people`} (${names})`);
+  }
+  return c.json({ released: results.length });
 });
 
 mail.get('/email/template', async (c) => {

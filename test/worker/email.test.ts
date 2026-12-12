@@ -11,6 +11,7 @@ const csvEmails = (csv: string) =>
 beforeAll(async () => {
   admin = await adminClient();
   await importRows(admin, [1, 2, 3].map((i) => person(i, ['lunch'])));
+  await admin.post('/api/admin/email/release');
 });
 
 describe('mail merge (acceptance 9)', () => {
@@ -33,6 +34,9 @@ describe('mail merge (acceptance 9)', () => {
     expect(marked).toBe(3);
     expect(await admin.post(`/api/admin/email/batches/${batch.id}/mark`)).toEqual({ marked: 0 });
 
+    // The new people wait for Send new emails, for a CSV export as for the sheet.
+    expect(await admin.get<EmailSummary>('/api/admin/email')).toMatchObject({ notEmailed: 0, held: 2 });
+    expect(await admin.post('/api/admin/email/release')).toEqual({ released: 2 });
     const next = await admin.post<{ batch: EmailBatch }>('/api/admin/email/batches', { scope: 'new' });
     expect(next.batch.count).toBe(2);
     const csv2 = await (await admin.req('GET', `/api/admin/email/batches/${next.batch.id}/csv`)).text();
