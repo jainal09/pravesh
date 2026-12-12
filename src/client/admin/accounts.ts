@@ -14,6 +14,8 @@ export const accounts: View = (root) => {
   // ---------- Create ----------
   const username = h('input', { type: 'text', required: true, autocomplete: 'off', autocapitalize: 'none', spellcheck: false, 'aria-label': 'Username', pattern: '[A-Za-z0-9._\\-]{2,32}', title: '2–32 letters, digits, dot, dash or underscore' });
   const role = h('select', { 'aria-label': 'Role' }, h('option', { value: 'volunteer' }, 'Volunteer'), h('option', { value: 'admin' }, 'Admin'));
+  // Shown as text: the admin types it to hand it on, so they need to read it back.
+  const newPass = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, 'aria-label': 'Password', placeholder: 'Empty: a random one', maxlength: 256 });
   const createBtn = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Create');
   const createErr = h('p', { class: 'form-error', role: 'alert' });
   const createForm = h(
@@ -27,9 +29,17 @@ export const accounts: View = (root) => {
         void run(
           createBtn,
           async () => {
-            const r = await api<{ account: Account; password: string }>('/api/admin/accounts', { body: { username: name, role: role.value as Role } });
+            const r = await api<{ account: Account; password: string | null }>('/api/admin/accounts', {
+              body: { username: name, role: role.value as Role, password: newPass.value },
+            });
             username.value = '';
-            mount(created, secretBox(`Password for ${r.account.username} (${ROLE_LABEL[r.account.role].toLowerCase()})`, r.password));
+            newPass.value = '';
+            mount(
+              created,
+              r.password
+                ? secretBox(`Password for ${r.account.username} (${ROLE_LABEL[r.account.role].toLowerCase()})`, r.password)
+                : h('p', { class: 'notice notice-ok' }, `✓ ${r.account.username} can log in with the password you typed.`),
+            );
             await load();
           },
           createErr,
@@ -38,6 +48,7 @@ export const accounts: View = (root) => {
     },
     h('div', { class: 'field' }, h('label', null, 'Username', username)),
     h('div', { class: 'field' }, h('label', null, 'Role', role)),
+    h('div', { class: 'field' }, h('label', null, 'Password', newPass)),
     h('div', { class: 'field field-btn' }, createBtn),
     createErr,
   );
@@ -51,7 +62,7 @@ export const accounts: View = (root) => {
       'section',
       { class: 'panel' },
       h('div', { class: 'panel-head' }, h('h2', null, 'Create an account')),
-      h('div', { class: 'panel-body' }, h('p', { class: 'small muted' }, ROLE_HELP, ' You get a random password to pass on; it is shown once.'), createForm, created),
+      h('div', { class: 'panel-body' }, h('p', { class: 'small muted' }, ROLE_HELP, ' Type a password of at least 10 characters, or leave it empty to get a random one (shown once).'), createForm, created),
     ),
     mine(),
   );
@@ -97,12 +108,25 @@ export const accounts: View = (root) => {
               };
               const reset = h('button', { class: 'btn btn-sm', type: 'button' }, 'Reset password');
               reset.onclick = async () => {
-                if (!(await confirmDialog(`Reset the password for ${a.username}?`, 'Their old password stops working and they are logged out everywhere. You will see the new password once.', 'Reset password'))) return;
-                await run(reset, async () => {
-                  const r = await api<{ password: string }>(`/api/admin/accounts/${a.id}/reset`, { body: {} });
-                  await openDialog({ title: `New password for ${a.username}`, body: [secretBox('Password', r.password)] });
-                  await load();
+                const pass = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, maxlength: 256, placeholder: 'Empty: a random one' });
+                let generated: string | null = null;
+                const done = await openDialog({
+                  title: `New password for ${a.username}`,
+                  body: [
+                    h('p', null, 'Their old password stops working and they are logged out everywhere.'),
+                    h('div', { class: 'field' }, h('label', null, 'New password', pass)),
+                    h('p', { class: 'small muted' }, 'Type one of at least 10 characters, or leave it empty for a random one, shown once.'),
+                  ],
+                  ok: 'Set password',
+                  onOk: async () => {
+                    const r = await api<{ password: string | null }>(`/api/admin/accounts/${a.id}/reset`, { body: { password: pass.value } });
+                    generated = r.password;
+                  },
                 });
+                if (!done) return;
+                if (generated) await openDialog({ title: `New password for ${a.username}`, body: [secretBox('Password', generated)] });
+                else toast(`${a.username}'s password is set to the one you typed`, 'ok');
+                await load();
               };
               const signOut = h('button', { class: 'btn btn-sm', type: 'button', disabled: a.sessions === 0 }, 'Log out sessions');
               signOut.onclick = () =>

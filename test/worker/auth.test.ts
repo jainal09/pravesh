@@ -92,6 +92,31 @@ describe('authentication (acceptance 10)', () => {
 });
 
 describe('accounts', () => {
+  it('takes a password the admin types when creating or resetting an account', async () => {
+    await seedAccount('chief', 'chief password here');
+    const admin = new Client();
+    await admin.login('chief', 'chief password here');
+
+    await admin.post('/api/admin/accounts', { username: 'desk2', role: 'volunteer', password: 'short' }, 400);
+    expect((await admin.post('/api/admin/accounts', { username: 'desk2', role: 'volunteer', password: 'desk2' }, 400)).error).toMatch(/at least 10/);
+    expect((await admin.post('/api/admin/accounts', { username: 'desk2longer', role: 'volunteer', password: 'DESK2LONGER' }, 400)).error).toMatch(/cannot be the username/);
+    const made = await admin.post('/api/admin/accounts', { username: 'desk2', role: 'volunteer', password: 'tea counter 2026' });
+    expect(made.password).toBeNull(); // the admin typed it: not sent back
+    const vol = new Client();
+    await vol.login('desk2', 'tea counter 2026');
+
+    const typed = await admin.post(`/api/admin/accounts/${made.account.id}/reset`, { password: 'lunch counter 2026' });
+    expect(typed).toEqual({ password: null });
+    await vol.get('/api/me', 401);
+    await vol.post('/api/login', { username: 'desk2', password: 'tea counter 2026' }, 401);
+    await vol.login('desk2', 'lunch counter 2026');
+    await admin.post(`/api/admin/accounts/${made.account.id}/reset`, { password: 'tiny' }, 400);
+    // Empty still means a random one, shown once.
+    expect((await admin.post(`/api/admin/accounts/${made.account.id}/reset`, { password: '' })).password).toMatch(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/);
+    await admin.post('/api/admin/accounts/999999/reset', { password: 'whatever 12345' }, 404);
+    expect((await admin.get('/api/admin/changes')).changes[1].what).toBe('New password for desk2 (typed by hand)');
+  });
+
   it('creates, resets, disables and deletes accounts, but never yourself', async () => {
     await seedAccount('root', 'root password here');
     const admin = new Client();

@@ -33,6 +33,8 @@
 .pend-has b { font-weight: 700; }
 .sync-err { display: inline-flex; align-items: center; gap: 4px; color: #ffb3ae; font-weight: 600; max-width: 24ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-syncbtn { min-width: 92px; border-color: #fff; background: #fff; color: var(--accent); font-weight: 700; }
+.m-logout { border-color: rgba(255, 255, 255, 0.7); background: transparent; color: #fff; }
+.m-logout:hover { background: rgba(255, 255, 255, 0.14); }
 .m-syncbtn:hover { background: #e4e9f1; }
 /* How many check-ins are waiting to be sent, so it is clear a sync is needed. */
 .m-pendn { display: inline-block; min-width: 1.6em; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #ffcf33; color: #000; font-size: 12px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }

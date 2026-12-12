@@ -313,6 +313,16 @@ export function tips(page: string, list: Tip[], help = '/help'): HTMLElement | n
 // ---------- Formatting ----------
 
 /** "just now", "2 min ago", "1 h ago". */
+/** Ends this session and opens the login page. If the call fails, the cookie still expires by itself. */
+export async function logOut(next?: string): Promise<void> {
+  try {
+    await api('/api/logout', { method: 'POST', body: {}, noRedirect: true });
+  } catch {
+    // leave anyway
+  }
+  location.href = next ? `/login?next=${encodeURIComponent(next)}` : '/login';
+}
+
 export function relTime(ms: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 10) return 'just now';

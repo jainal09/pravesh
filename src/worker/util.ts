@@ -42,6 +42,13 @@ export function safeEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /** Readable random password: 4 groups of 4 from an unambiguous alphabet (~80 bits). */
+/** Why a password typed by a person is refused, or null. One rule everywhere: 10 to 256 characters, not the username. */
+export function passwordProblem(password: string, username: string): string | null {
+  if (password.length < 10 || password.length > 256) return 'Use a password of at least 10 characters.';
+  if (password.trim().toLowerCase() === username.toLowerCase()) return 'The password cannot be the username.';
+  return null;
+}
+
 export function newPassword(): string {
   const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
   const r = crypto.getRandomValues(new Uint8Array(16));

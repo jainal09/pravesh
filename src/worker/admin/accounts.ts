@@ -1,11 +1,11 @@
-// Admin and volunteer accounts. Passwords are generated here and shown once.
+// Admin and volunteer accounts. A password is either typed by the admin, or generated here and shown once.
 
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import type { Account, Role } from '../../shared/api';
 import { hashPassword, iterationsFor } from '../auth';
 import { idParam, isUniqueError, logChange, readJson } from '../db';
-import { HttpError, newPassword } from '../util';
+import { HttpError, newPassword, passwordProblem } from '../util';
 
 const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,31}$/;
 const isRole = (r: unknown): r is Role => r === 'admin' || r === 'volunteer';
@@ -30,20 +30,30 @@ accounts.get('/accounts', async (c) => {
   return c.json({ accounts: (results as Record<string, unknown>[]).map(toAccount) });
 });
 
+/** The password from the body (checked), or a random one when none was typed. */
+function chosenPassword(b: Record<string, unknown>, username: string): { password: string; generated: boolean } {
+  const typed = typeof b.password === 'string' ? b.password : '';
+  if (!typed) return { password: newPassword(), generated: true };
+  const problem = passwordProblem(typed, username);
+  if (problem) throw new HttpError(400, problem);
+  return { password: typed, generated: false };
+}
+
 accounts.post('/accounts', async (c) => {
   const b = await readJson(c.req);
   const username = typeof b.username === 'string' ? b.username.trim().toLowerCase() : '';
   if (!USERNAME_RE.test(username)) throw new HttpError(400, 'Usernames are 2-32 characters: a-z, 0-9, dot, dash, underscore.');
   const role = isRole(b.role) ? b.role : 'volunteer';
-  const password = newPassword();
+  const { password, generated } = chosenPassword(b, username);
   const h = await hashPassword(password, iterationsFor(c.env));
   try {
     const row = await c.env.DB.prepare(
       `INSERT INTO admins (username, pass_hash, salt, iterations, role, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
        RETURNING id, username, role, disabled, created_at, 0 AS sessions`,
     ).bind(username, h.pass_hash, h.salt, h.iterations, role, Date.now()).first();
-    await logChange(c.env.DB, c.get('user').username, `Added account ${username} (${role})`);
-    return c.json({ account: toAccount(row!), password });
+    await logChange(c.env.DB, c.get('user').username, `Added account ${username} (${role})${generated ? '' : ', with a password typed by hand'}`);
+    // A typed password is not sent back: the admin already knows it.
+    return c.json({ account: toAccount(row!), password: generated ? password : null });
   } catch (e) {
     if (isUniqueError(e)) throw new HttpError(409, 'That username is taken.');
     throw e;
@@ -53,7 +63,9 @@ accounts.post('/accounts', async (c) => {
 accounts.post('/accounts/:id/reset', async (c) => {
   const id = idParam(c.req.param('id'));
   const db = c.env.DB;
-  const password = newPassword();
+  const target = await db.prepare('SELECT username FROM admins WHERE id = ?1').bind(id).first<{ username: string }>();
+  if (!target) throw new HttpError(404, 'Account not found.');
+  const { password, generated } = chosenPassword(await readJson(c.req), target.username);
   const h = await hashPassword(password, iterationsFor(c.env));
   const [upd, , , who] = await db.batch([
     db.prepare('UPDATE admins SET pass_hash = ?2, salt = ?3, iterations = ?4 WHERE id = ?1').bind(id, h.pass_hash, h.salt, h.iterations),
@@ -63,8 +75,8 @@ accounts.post('/accounts/:id/reset', async (c) => {
     db.prepare('SELECT username FROM admins WHERE id = ?1').bind(id),
   ]);
   if (!upd.meta.changes) throw new HttpError(404, 'Account not found.');
-  await logChange(db, c.get('user').username, `New password for ${(who.results[0] as { username: string }).username}`);
-  return c.json({ password });
+  await logChange(db, c.get('user').username, `New password for ${(who.results[0] as { username: string }).username}${generated ? '' : ' (typed by hand)'}`);
+  return c.json({ password: generated ? password : null });
 });
 
 accounts.put('/accounts/:id', async (c) => {

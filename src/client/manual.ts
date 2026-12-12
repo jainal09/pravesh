@@ -5,7 +5,7 @@ import './base.css';
 import './manual.css';
 import type { Checkpoint, ManualItem, Me } from '../shared/api';
 import {
-  ApiError, KIND_LETTER, activeCheckpoint, api, startingCheckpoint, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime, regCode, resultLine, showResult, sound, themeSwitch, todayIst, toast, utcToIst, uuid, windowOrder, type ResultView, tips,
+  ApiError, KIND_LETTER, activeCheckpoint, api, startingCheckpoint, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime, regCode, resultLine, showResult, sound, themeSwitch, logOut, todayIst, toast, utcToIst, uuid, windowOrder, type ResultView, tips,
 } from './lib';
 import { loadAll, openDb, putMeta, serial, write } from './manual/db';
 import {
@@ -702,6 +702,13 @@ async function boot() {
   addEventListener('keydown', unlock, { once: true });
   document.addEventListener('keydown', onGlobalKey, true);
   syncBtn.addEventListener('click', () => void sync.now());
+  byId('logout').addEventListener('click', () => {
+    // Check-ins not synced yet stay on this laptop and go up after the next login here.
+    const n = st.outbox.size;
+    if (n && !confirm(`${n === 1 ? '1 check-in has' : `${n} check-ins have`} not been synced yet. Log out anyway? They stay on this laptop and are sent after the next login here. Press Sync first if you are online.`)) return;
+    leaving = true;
+    void logOut('/manual');
+  });
   addEventListener('beforeunload', (e) => {
     if (st.outbox.size && !leaving) {
       e.preventDefault();

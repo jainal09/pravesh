@@ -3,7 +3,7 @@
 import './base.css';
 import './scan.css';
 import {
-  $, api, ApiError, CODE_PREFIX, deviceId, fmtDay, fmtTime, h, isMeal, KIND_LABEL, KIND_LETTER, mount, resultLine, showResult, sound, toast, idFromCode, regCode, themeSwitch, todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone, tips,
+  $, api, ApiError, CODE_PREFIX, deviceId, fmtDay, fmtTime, h, isMeal, KIND_LABEL, KIND_LETTER, mount, resultLine, showResult, sound, toast, idFromCode, regCode, themeSwitch, logOut, todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone, tips,
 } from './lib';
 import type { Checkpoint, CheckpointsResponse, Day, Me, ScanRequest, ScanResponse } from '../shared/api';
 import { Camera, CameraError, hasNativeQr, loadJsqr, type CameraProblem } from './scan/camera';
@@ -35,6 +35,7 @@ const panel = $('#panel');
 const camera = new Camera($<HTMLVideoElement>('#video'));
 const dev = deviceId('scan');
 themeSwitch($('#theme'));
+$('#logout').addEventListener('click', () => void logOut());
 
 let days: Day[] = [];
 let list: Checkpoint[] = [];

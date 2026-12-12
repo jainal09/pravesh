@@ -33,6 +33,7 @@ me.post('/me/password', async (c) => {
     db.prepare('SELECT pass_hash, salt, iterations FROM admins WHERE id = (SELECT admin_id FROM sessions WHERE id = ?1)').bind(sid),
   ]);
   const row = results[0].results[0] as { pass_hash: string; salt: string; iterations: number } | undefined;
+  if (next.trim().toLowerCase() === user.username.toLowerCase()) throw new HttpError(400, 'The password cannot be the username.');
   // 400 rather than 401: the session is fine, only the old password is wrong.
   if (!row || !(await verifyPassword(current, row))) throw new HttpError(400, 'Current password is wrong.');
   const h = await hashPassword(next, iterationsFor(c.env));

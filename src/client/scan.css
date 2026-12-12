@@ -47,13 +47,18 @@ body.scan {
 .sbar .theme-btn { width: 30px; min-height: 30px; border-color: rgba(255, 255, 255, 0.6); background: transparent; color: #fff; }
 .sbar .theme-btn:hover { background: rgba(255, 255, 255, 0.14); }
 .sbar .theme-btn:focus-visible { outline-color: #fff; }
+.sbar .logout-btn { min-height: 30px; padding: 0 10px; border-color: rgba(255, 255, 255, 0.6); background: transparent; color: #fff; }
+.sbar .logout-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.sbar .logout-btn:focus-visible { outline-color: #fff; }
 @media (max-width: 380px) {
   .sbar { gap: 12px; }
 }
-/* Small phones: the connection shows as its coloured dot only */
+/* Phones: the connection shows as its coloured dot only, so the name and Log out fit */
+@media (max-width: 440px) {
+  .conn { font-size: 0; gap: 0; }
+}
 @media (max-width: 350px) {
   .sbar { gap: 10px; padding: 0 12px; }
-  .conn { font-size: 0; gap: 0; }
 }
 
 /* ---------- The counter sign ---------- */
