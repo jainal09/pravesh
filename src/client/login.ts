@@ -1,12 +1,13 @@
 // Login: username + password, then go back to where the user was heading.
 
 import './base.css';
-import { $, ApiError, api, themeSwitch } from './lib';
+import { $, ApiError, api, passwordEye, themeSwitch } from './lib';
 import type { Me } from '../shared/api';
 
 const form = $<HTMLFormElement>('#login');
 const user = $<HTMLInputElement>('#username');
 const pass = $<HTMLInputElement>('#password');
+passwordEye(pass);
 const btn = $<HTMLButtonElement>('#submit');
 const err = $('#error');
 themeSwitch($('#theme'));

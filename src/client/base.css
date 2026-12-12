@@ -223,6 +223,16 @@ input[type='time'], input[type='number'], select, textarea {
   font: var(--t-md) / 1.3 var(--text);
 }
 input:focus, select:focus, textarea:focus { border-color: var(--accent-ink); }
+/* A password box with its show/hide eye */
+.pw-field { position: relative; display: block; }
+.pw-field input { padding-right: 46px; }
+.pw-eye {
+  position: absolute; top: 50%; right: 4px; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px;
+  border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.pw-eye:hover { color: var(--ink); background: var(--ground); }
+.pw-eye:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 label { display: block; font-size: var(--t-sm); font-weight: 650; color: var(--ink); margin-bottom: 5px; }
 .field { margin-bottom: 14px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

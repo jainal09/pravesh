@@ -210,6 +210,40 @@ export function toast(msg: string, tone: Tone | 'info' = 'info', ms = 3000) {
 // The page's <head> applies a saved "dark" before first paint, so this only keeps things in step.
 
 /** Wire up the lightbulb button (#theme in the page): sets data-theme on <html> and remembers it. */
+const EYE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+
+/**
+ * An eye button inside a password box that shows or hides what was typed. Wraps the input in place
+ * if it is already on the page; returns the wrapper to put on the page otherwise.
+ */
+export function passwordEye(input: HTMLInputElement): HTMLElement {
+  const wrap = document.createElement('span');
+  wrap.className = 'pw-field';
+  if (input.parentNode) input.replaceWith(wrap);
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'pw-eye';
+  const set = (shown: boolean) => {
+    input.type = shown ? 'text' : 'password';
+    btn.innerHTML = shown ? EYE_OFF : EYE;
+    btn.setAttribute('aria-label', shown ? 'Hide password' : 'Show password');
+    btn.setAttribute('aria-pressed', String(shown));
+    btn.title = shown ? 'Hide password' : 'Show password';
+  };
+  set(false);
+  btn.addEventListener('click', () => {
+    set(input.type === 'password');
+    input.focus();
+  });
+  // A shown password goes back to dots when its form is sent.
+  addEventListener('submit', (e) => {
+    if (e.target instanceof Node && e.target.contains(input)) set(false);
+  }, true);
+  wrap.append(input, btn);
+  return wrap;
+}
+
 export function themeSwitch(btn: HTMLElement) {
   const root = document.documentElement;
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');

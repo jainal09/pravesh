@@ -1,6 +1,6 @@
 // Accounts: create, reset password, change role, disable, sign out; plus your own password.
 
-import { ApiError, api, h, mount, toast, tips } from '../lib';
+import { ApiError, api, h, mount, passwordEye, toast, tips } from '../lib';
 import type { Account, Role } from '../../shared/api';
 import { app, confirmDialog, failed, loading, openDialog, pageHead, run, secretBox, stamp, status, type View } from './ui';
 
@@ -207,9 +207,9 @@ function mine() {
       },
     },
     h('input', { type: 'text', name: 'username', autocomplete: 'username', value: app.me?.username ?? '', class: 'hidden', readonly: true }),
-    h('div', { class: 'field' }, h('label', null, 'Current password', current)),
-    h('div', { class: 'field' }, h('label', null, 'New password', next)),
-    h('div', { class: 'field' }, h('label', null, 'New password again', again)),
+    h('div', { class: 'field' }, h('label', null, 'Current password', passwordEye(current))),
+    h('div', { class: 'field' }, h('label', null, 'New password', passwordEye(next))),
+    h('div', { class: 'field' }, h('label', null, 'New password again', passwordEye(again))),
     save,
     err,
   );
