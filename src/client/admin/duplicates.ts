@@ -1,8 +1,8 @@
 // Duplicates: offline conflicts. The earliest check-in counts; later ones land here for review.
 
-import { api, fmtTimeSec, h, mount, toast } from '../lib';
+import { api, fmtDay, fmtTimeSec, h, mount, toast, utcToIst } from '../lib';
 import type { CheckinRef, DuplicateItem } from '../../shared/api';
-import { app, failed, loading, pageHead, run, stamp, status, type View } from './ui';
+import { IST, app, failed, loading, pageHead, run, stamp, status, type View } from './ui';
 
 export const duplicates: View = (root) => {
   let all: DuplicateItem[] = [];
@@ -76,7 +76,7 @@ function ref(c: CheckinRef) {
   return h(
     'div',
     { class: 'ref' },
-    h('div', { class: 'tnum' }, `${stamp(c.at).split(', ')[0]} · ${fmtTimeSec(c.at)}`),
+    h('div', { class: 'tnum' }, `${fmtDay(utcToIst(c.at).date)} · ${fmtTimeSec(c.at)}${IST}`),
     h('div', { class: 'small muted' }, c.source === 'manual' ? 'Manual laptop' : 'Scanner', ' · ', [c.device, c.by].filter(Boolean).join(' · ') || '–'),
   );
 }

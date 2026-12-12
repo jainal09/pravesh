@@ -4,7 +4,7 @@
 import { KINDS, KIND_BIT, KIND_LABEL, api, fmtDay, fmtTime, h, isMeal, mount, toast, tips, utcToIst } from '../lib';
 import type { TestPerson } from '../../shared/api';
 import { checkinTags, qrSvg } from './people';
-import { checkpoints, confirmDialog, copyWithToast, dropCheckpointCache, errMsg, failed, kindChips, loading, nf, openDialog, pageHead, run, type View } from './ui';
+import { IST, checkpoints, confirmDialog, copyWithToast, dropCheckpointCache, errMsg, failed, kindChips, loading, nf, openDialog, pageHead, run, type View } from './ui';
 
 const ALL = KINDS.reduce((m, k) => m | KIND_BIT[k], 0);
 const MEALS = KIND_BIT.breakfast | KIND_BIT.lunch | KIND_BIT.high_tea;
@@ -228,7 +228,7 @@ function practiceClock() {
     sel.disabled = !at;
     (box.querySelector('.switch-text') as HTMLElement).textContent = at ? 'On' : 'Off';
     state.textContent = at
-      ? `On: test passes are checked as if it were ${fmtDay(utcToIst(at).date)}, ${fmtTime(at)}. The Scanner and Manual check-in show this, with a button to turn it off. Turns itself off at midnight.`
+      ? `On: test passes are checked as if it were ${fmtDay(utcToIst(at).date)}, ${fmtTime(at)}${IST}. The Scanner and Manual check-in show this, with a button to turn it off. Turns itself off at midnight.`
       : 'Off: test passes use the real time, like real passes.';
   };
   const mid = (c: { start: number; end: number }) => Math.round((c.start + c.end) / 2 / 60_000) * 60_000;
@@ -265,7 +265,7 @@ function practiceClock() {
       mount(
         sel,
         // The middle of each window, so a test pass lands well inside it.
-        r.checkpoints.map((c) => h('option', { value: String(c.id), selected: c === chosen }, `During ${day.get(c.dayId) ?? ''}: ${c.label} (${fmtTime(mid(c))})`)),
+        r.checkpoints.map((c) => h('option', { value: String(c.id), selected: c === chosen }, `During ${day.get(c.dayId) ?? ''}: ${c.label} (${fmtTime(mid(c))}${IST})`)),
       );
       on.disabled = false;
       show(r.practiceAt);

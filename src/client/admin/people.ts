@@ -7,6 +7,7 @@ import type {
   CheckinTag, Checkpoint, CheckpointsResponse, Day, EditPerson, HistoryItem, RegistrantDetail, RegistrantFacets, RegistrantPage, RegistrantStatus,
 } from '../../shared/api';
 import {
+  IST,
   app,
   checkpoints,
   confirmDialog,
@@ -341,7 +342,7 @@ export function checkinTags(list: CheckinTag[]) {
         'span',
         { class: 'ck-day' },
         h('span', { class: 'ck-dl' }, day),
-        h('span', { class: 'ck-ev' }, cs.map((c) => h('span', { class: `chip chip-sm chip-k k-${c.kind}`, title: `Checked in at ${fmtTime(c.at)}` }, c.label))),
+        h('span', { class: 'ck-ev' }, cs.map((c) => h('span', { class: `chip chip-sm chip-k k-${c.kind}`, title: `Checked in at ${fmtTime(c.at)}${IST}` }, c.label))),
       ),
     ),
   );
@@ -480,9 +481,9 @@ function eligibility(d: RegistrantDetail, cps: CheckpointsResponse | null) {
               'tr',
               null,
               h('td', { class: 'muted' }, day ? day.label : ''),
-              h('td', null, c.label, h('span', { class: 'muted small' }, ` ${fmtTime(c.start)}–${fmtTime(c.end)}`)),
+              h('td', null, c.label, h('span', { class: 'muted small' }, ` ${fmtTime(c.start)}–${fmtTime(c.end)}${IST}`)),
               h('td', null, c.everyone ? status('', 'Everyone') : can(c) ? status('ok', 'Yes', icon.check) : status('err', 'No', icon.cross)),
-              h('td', null, hit ? h('span', null, h('span', { class: 'ok-mark', 'aria-hidden': 'true' }, icon.check + ' '), fmtTime(hit.at)) : h('span', { class: 'muted' }, '–')),
+              h('td', null, hit ? h('span', null, h('span', { class: 'ok-mark', 'aria-hidden': 'true' }, icon.check + ' '), fmtTime(hit.at) + IST) : h('span', { class: 'muted' }, '–')),
             );
           }),
         ),
@@ -529,7 +530,7 @@ function historyPanel(d: RegistrantDetail, days: Map<string, Day>, reload: () =>
 async function undo(d: RegistrantDetail, x: HistoryItem, reload: () => void) {
   const done = await promptDialog({
     title: 'Undo this check-in?',
-    text: `${d.name}, ${x.label} at ${fmtTime(x.at)}. They can then check in again for this window. The record is kept, marked as undone.`,
+    text: `${d.name}, ${x.label} at ${fmtTime(x.at)}${IST}. They can then check in again for this window. The record is kept, marked as undone.`,
     label: 'Reason',
     ok: 'Undo check-in',
     danger: true,

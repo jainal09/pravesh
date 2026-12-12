@@ -1,8 +1,8 @@
 // Overview: totals, registrations per event, per-window progress, recent check-ins, usage.
 
-import { KINDS, KIND_LABEL, api, fmtDay, fmtTime, fmtTimeSec, h, mount, todayIst, type Kind, tips } from '../lib';
+import { KINDS, KIND_LABEL, api, fmtDay, fmtTime, h, mount, todayIst, type Kind, tips } from '../lib';
 import type { Day, RecentCheckin, Stats, Usage, WindowStat } from '../../shared/api';
-import { app, bar, bullet, checkpoints, failed, loading, nf, pageHead, pct, run, when, type View } from './ui';
+import { IST, app, bar, bullet, checkpoints, clock, failed, loading, nf, pageHead, pct, run, when, type View } from './ui';
 import { dayOf, eventDays, perDay } from './perday';
 
 const POLL_MS = 60_000;
@@ -33,7 +33,7 @@ export const overview: View = (root) => {
     if (cps) days = new Map(cps.days.map((d) => [d.id, d]));
     lastLoad = Date.now();
     loaded = true;
-    updated.textContent = `Updated ${fmtTimeSec(stats.now)}`;
+    updated.textContent = `Updated ${clock(stats.now)}`;
     app.setFlagged(stats.flagged);
     mount(body, render(stats, days));
   }
@@ -215,12 +215,12 @@ function windowsTable(s: Stats, days: Map<number, Day>) {
               { class: 'w-label' },
               bullet(w.kind),
               h('span', { class: 'w-name' }, w.label),
-              h('span', { class: 'w-time-sub muted' }, `${fmtTime(w.start)}–${fmtTime(w.end)}`),
+              h('span', { class: 'w-time-sub muted' }, `${fmtTime(w.start)}–${fmtTime(w.end)}${IST}`),
               open ? h('span', { class: 'open-tag' }, 'Open now') : null,
               w.everyone ? h('span', { class: 'chip chip-sm', title: 'Anyone with a valid pass can check in' }, 'Everyone') : null,
             ),
           ),
-          h('td', { class: 'num muted w-time' }, `${fmtTime(w.start)}–${fmtTime(w.end)}`),
+          h('td', { class: 'num muted w-time' }, `${fmtTime(w.start)}–${fmtTime(w.end)}${IST}`),
           h('td', { class: 'num w-count' }, h('strong', { class: 'digits' }, nf(w.ok)), h('span', { class: w.eligible || w.everyone || !s.total ? 'muted' : 'warn-text' }, ` of ${nf(w.eligible)}`)),
           h('td', { class: 'w-bar' }, bar(w.ok, w.eligible)),
           h('td', { class: 'num w-pct' }, w.eligible ? `${p}%` : '–'),
@@ -266,7 +266,7 @@ function recent(list: RecentCheckin[], now: number) {
                   r.test ? [' ', h('span', { class: 'chip chip-sm', title: 'A test pass. Not counted.' }, 'Test')] : null,
                   h('div', { class: 'r-sub small muted' }, `${r.label}, ${via(r)}`),
                 ),
-                h('td', { class: 'num muted r-time', title: when(r.time, now) }, fmtTime(r.time)),
+                h('td', { class: 'num muted r-time', title: when(r.time, now) }, fmtTime(r.time) + IST),
               ),
             )),
           ),
