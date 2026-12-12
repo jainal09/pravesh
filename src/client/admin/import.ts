@@ -46,6 +46,7 @@ export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
   let fetching = false;
   let importing = false;
   let lastResult: Node | null = null;
+  let saved: ColumnMapping | null = null; // the column choices of the last upload
   const controls = new Map<FieldKey, Controls>();
 
   const savedMapping = api<{ mapping: ColumnMapping | null }>('/api/admin/upload/mapping')
@@ -58,6 +59,7 @@ export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
   const fileInfo = h('span', { class: 'muted small' }, '.xlsx, .xls or .csv, or drop it here');
   const sheetsInfo = h('p', { class: 'small muted hidden' });
   const fileErr = h('p', { class: 'form-error', role: 'alert' });
+  const fileCheck = h('div', { class: 'notice file-check hidden', role: 'status', 'aria-live': 'polite' });
   const step1 = h(
     'section',
     { class: 'panel drop' },
@@ -70,9 +72,15 @@ export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
         null,
         'Upload the whole registration file every time, with all its sheets. New people are added, and people whose row changed are updated. Nobody is removed.',
       ),
+      h(
+        'p',
+        { class: 'small muted' },
+        'Picking a file only checks it: Pravesh reads it and shows what it would do. Nothing changes until you press the import button in step 3.',
+      ),
       h('div', { class: 'row' }, chooseBtn, fileInfo, input),
       sheetsInfo,
       fileErr,
+      fileCheck,
     ),
   );
   input.addEventListener('change', () => {
@@ -129,7 +137,7 @@ export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
       people = null;
       peopleErr = null;
       lastResult = null;
-      const saved = await savedMapping;
+      saved = await savedMapping;
       mapping = reconcile(saved, s);
       fileInfo.textContent = `${f.name}, ${plural(s.rows.length, 'row')}${s.parts.length > 1 ? ` in ${s.parts.length} sheets` : s.name && !csv ? `, sheet “${s.name}”` : ''}`;
       showSheets(s);
@@ -140,10 +148,40 @@ export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
     } catch (e) {
       fileInfo.textContent = '.xlsx, .xls or .csv, or drop it here';
       sheetsInfo.classList.add('hidden');
+      fileCheck.classList.add('hidden');
       fileErr.textContent = e instanceof Error && !('status' in e) ? `Couldn't read this file. ${e.message}` : errMsg(e);
     } finally {
       chooseBtn.disabled = false;
     }
+  }
+
+  /**
+   * The file check, right under the file: can this file be imported, and does it have the columns the
+   * last upload used? Nothing is imported until the button in step 3.
+   */
+  function showCheck() {
+    if (!sheet || !mapping || !checked) return;
+    const s = sheet;
+    const ready = mappingReady(s, mapping);
+    const gone = saved
+      ? FIELD_KEYS.filter((k) => saved!.fields[k]?.column && !s.headers.includes(saved!.fields[k].column!)).map((k) => `${FIELD_LABEL[k]} (“${saved!.fields[k].column}”)`)
+      : [];
+    const tone = !ready ? 'notice-err' : gone.length ? 'notice-warn' : 'notice-ok';
+    fileCheck.className = `notice file-check ${tone}`;
+    mount(
+      fileCheck,
+      h('strong', null, ready ? '✓ This file can be imported' : '✗ This file can’t be imported yet'),
+      h(
+        'ul',
+        { class: 'plain-list' },
+        h('li', null, `Read ${plural(s.rows.length, 'row')} from ${plural(s.parts.length, 'sheet')}: ${plural(checked.valid.length, 'person', 'people')}${checked.invalid.length ? `, ${plural(checked.invalid.length, 'row')} left out (listed in step 3)` : ''}.`),
+        h('li', null, ready ? 'Name and email columns found.' : 'No name or email column found: pick them in step 2.'),
+        saved
+          ? h('li', null, gone.length ? `Not in this file any more: ${gone.join(', ')}. Pick another column in step 2, or leave it out.` : 'Same columns as the last upload.')
+          : h('li', null, 'First upload: check the columns in step 2.'),
+        h('li', null, 'Nothing has been imported yet. Step 3 shows who would be added or updated.'),
+      ),
+    );
   }
 
   /** Which sheets were read, and which were left out. */
@@ -292,6 +330,7 @@ export const importView = ((root: HTMLElement, ctx: ViewCtx) => {
     }
     renderPreview();
     void ensurePeople();
+    showCheck();
   }
 
   // ---------- Step 3: preview and import ----------
