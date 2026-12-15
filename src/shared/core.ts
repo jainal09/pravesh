@@ -38,6 +38,23 @@ export const REGISTRANT_SORTS = ['name', 'email', 'college', 'registered', 'emai
 export type RegistrantSort = (typeof REGISTRANT_SORTS)[number];
 export const isRegistrantSort = (k: unknown): k is RegistrantSort => typeof k === 'string' && (REGISTRANT_SORTS as readonly string[]).includes(k);
 
+/**
+ * Whether someone can check in at a window, as the scanner (SQL in checkin.ts) and the desk
+ * (isEligible) decide it: an "everyone" window lets anyone in; otherwise they must be registered for
+ * the window's event, or for its forKind instead (quiz-day meals: the quiz), on day 0 or that window's
+ * day; and a window for one sheet value (Quiz Category = Junior Quiz) also needs that value.
+ */
+export function canCheckInAt(
+  w: { kind: Kind; dayId: number; everyone: boolean; forKind: Kind | null; forCol: string | null; forVal: string | null },
+  eligibility: readonly { kind: Kind; day: number }[],
+  raw: Readonly<Record<string, string | undefined>> = {},
+): boolean {
+  if (w.everyone) return true;
+  const need = w.forKind ?? w.kind;
+  if (!eligibility.some((e) => e.kind === need && (e.day === 0 || e.day === w.dayId))) return false;
+  return !w.forCol || (raw[w.forCol] ?? '') === w.forVal;
+}
+
 export const isMeal = (k: Kind) => k === 'breakfast' || k === 'morning_tea' || k === 'lunch' || k === 'high_tea';
 
 /**
