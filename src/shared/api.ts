@@ -139,7 +139,8 @@ export interface RecentCheckin {
   time: number; source: 'scan' | 'manual'; by: string; // admin username, or device id
   test?: boolean; // a test pass
 }
-export interface Usage { day: string /* UTC date */; req: number; pass: number; poll: number; scan: number; sync: number }
+// req: every request; the others are parts of it (the rest of req is logins, the scanner's window list, page loads).
+export interface Usage { day: string /* UTC date */; req: number; pass: number; poll: number; scan: number; sync: number; dash: number; mail: number }
 export interface Stats {
   now: number;
   eventName: string;

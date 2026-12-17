@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Checkpoint } from '../../src/shared/api';
-import { startingCheckpoint as defaultCheckpoint } from '../../src/shared/core';
+import { scannerWindow, startingCheckpoint as defaultCheckpoint } from '../../src/shared/core';
 
 const H = 3600_000;
 const T = Date.UTC(2026, 11, 18, 2, 15); // 07:45 IST
@@ -28,5 +28,45 @@ describe('the counter a scanner phone starts on', () => {
     expect(defaultCheckpoint(list, T - H)).toBeUndefined();
     expect(defaultCheckpoint(list, T + 3 * H)).toBe(lunch);
     expect(defaultCheckpoint(list, T - H, 1)).toBe(breakfast);
+  });
+});
+
+describe('the window a scanner phone scans for (scannerWindow)', () => {
+  // Organisers' order: Registration first, then Breakfast (both 07:45-09:15), then Lunch.
+  const ordered = [registration, breakfast, lunch].map((c, pos) => ({ ...c, pos }));
+  const [reg, bf, ln] = ordered;
+  const at = (min: number) => T + min * 60_000;
+
+  it('starts on the first open window in the organisers order', () => {
+    expect(scannerWindow(ordered, at(15))).toBe(reg);
+    expect(scannerWindow([bf, reg, ln].map((c, pos) => ({ ...c, pos })), at(15))?.id).toBe(bf.id);
+  });
+  it('keeps a window the volunteer chose until it ends, then picks again', () => {
+    const chose = { id: bf.id, at: at(10) };
+    expect(scannerWindow(ordered, at(15), chose)).toBe(bf);
+    expect(scannerWindow(ordered, at(89), chose)).toBe(bf);
+    // Breakfast ended at 09:15: the next window to open is Lunch.
+    expect(scannerWindow(ordered, at(91), chose)).toBe(ln);
+  });
+  it('keeps a window chosen before it opens', () => {
+    expect(scannerWindow(ordered, at(15), { id: ln.id, at: at(10) })).toBe(ln);
+  });
+  it('before anything opens, takes the next to open, first in order when several open together', () => {
+    expect(scannerWindow(ordered, at(-60))).toBe(reg);
+    expect(scannerWindow(ordered, at(120))).toBe(ln);
+  });
+  it('does not fight a window chosen after it had ended', () => {
+    expect(scannerWindow(ordered, at(200), { id: bf.id, at: at(150) })).toBe(bf);
+  });
+  it('after the last window, stays on the one it had', () => {
+    expect(scannerWindow(ordered, at(500), { id: ln.id, at: at(310) })).toBe(ln);
+    expect(scannerWindow(ordered, at(500))).toBeUndefined();
+  });
+  it('forgets a window that was deleted', () => {
+    expect(scannerWindow(ordered, at(15), { id: 999, at: at(10) })).toBe(reg);
+  });
+  it('handles an older phone that kept only the window id', () => {
+    expect(scannerWindow(ordered, at(15), { id: bf.id, at: 0 })).toBe(bf);
+    expect(scannerWindow(ordered, at(91), { id: bf.id, at: 0 })).toBe(ln);
   });
 });

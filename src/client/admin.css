@@ -295,6 +295,9 @@ tr.is-past .w-name { color: var(--ink-2); }
 .tf-opt:hover { background: var(--ground); }
 .tf-opt[aria-selected='true'] { background: var(--accent); color: var(--accent-on); font-weight: 700; }
 
+/* Usage panel: a short line under each name saying what it counts */
+.usage-why { display: block; font-size: var(--t-xs); color: var(--ink-2); font-weight: 400; margin-top: 1px; }
+
 /* Data page export */
 .export select { width: auto; min-width: 280px; max-width: 100%; }
 

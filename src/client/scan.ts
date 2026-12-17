@@ -3,11 +3,11 @@
 import './base.css';
 import './scan.css';
 import {
-  $, api, ApiError, CODE_PREFIX, deviceId, fmtDay, fmtTime, h, isMeal, KIND_LABEL, KIND_LETTER, mount, resultLine, showResult, sound, toast, idFromCode, regCode, themeSwitch, logOut, todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone, tips,
+  $, api, ApiError, CODE_PREFIX, deviceId, scannerWindow, windowOrder, type ScannerChoice, fmtDay, fmtTime, h, isMeal, KIND_LABEL, KIND_LETTER, mount, resultLine, showResult, sound, toast, idFromCode, regCode, themeSwitch, logOut, todayIst, tokenFromQr, utcToIst, uuid, type ApiOpts, type ResultView, type Tone, tips,
 } from './lib';
 import type { Checkpoint, CheckpointsResponse, Day, Me, ScanRequest, ScanResponse } from '../shared/api';
 import { Camera, CameraError, hasNativeQr, loadJsqr, type CameraProblem } from './scan/camera';
-import { dayOf, defaultCheckpoint, openPicker, windowState, windowText } from './scan/checkpoints';
+import { dayOf, openPicker, windowState, windowText } from './scan/checkpoints';
 
 const LS_CP = 'pv_scan_cp';
 const LS_COUNT = 'pv_scan_count';
@@ -102,9 +102,56 @@ function counter(add = 0) {
 
 // ---------- Checkpoint header ----------
 
-function lastUsed(): number | undefined {
-  const v = Number(localStorage.getItem(LS_CP));
-  return v > 0 ? v : undefined;
+/** The window this phone is on and when it was chosen (an older phone kept only the id). */
+function kept(): ScannerChoice | undefined {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_CP) || 'null') as unknown;
+    if (typeof v === 'number' && v > 0) return { id: v, at: 0 };
+    const o = v as { id?: unknown; at?: unknown } | null;
+    if (o && typeof o.id === 'number' && o.id > 0) return { id: o.id, at: Number(o.at) || 0 };
+  } catch {
+    // nothing kept
+  }
+  return undefined;
+}
+
+/** Keep `id` as this phone's window; the same window keeps the time it was first chosen. */
+function keep(id: number, fresh = false) {
+  const k = kept();
+  if (!fresh && k?.id === id) return;
+  localStorage.setItem(LS_CP, JSON.stringify({ id, at: now() }));
+}
+
+/** The window to scan for now (see scannerWindow): the list in the organisers' order. */
+const pickWindow = () => scannerWindow([...list].sort(windowOrder), now(), kept()) ?? null;
+
+let endTimer: ReturnType<typeof setTimeout> | undefined;
+/** Look again right when the current window ends, not up to 20 seconds later. */
+function armEnd() {
+  clearTimeout(endTimer);
+  if (!sel) return;
+  const ms = sel.end - now() + 500;
+  if (ms > 0 && ms < 12 * 3600_000) endTimer = setTimeout(followWindows, ms);
+}
+
+/** When the current window has ended, move on to the next one, and say so clearly. */
+function followWindows() {
+  if (pickerOpen || !list.length) return;
+  const next = pickWindow();
+  if (!next || next.id === sel?.id) return;
+  const was = sel;
+  sel = next;
+  keep(next.id, true);
+  renderHeader();
+  if (panelMode === 'start') showStart();
+  armEnd();
+  if (was) {
+    toast(`${was.label} has closed. Now scanning for ${next.label}.`, 'info', 8000);
+    const sign = document.getElementById('cp');
+    sign?.classList.remove('cp-moved');
+    void sign?.offsetWidth; // restart the animation
+    sign?.classList.add('cp-moved');
+  }
 }
 
 function renderHeader() {
@@ -139,8 +186,10 @@ async function loadCheckpoints() {
   days = r.days;
   list = r.checkpoints;
   showPractice(r.practiceAt);
-  const keep = sel ? list.find((c) => c.id === sel?.id) : undefined;
-  sel = keep ?? defaultCheckpoint(list, now(), lastUsed()) ?? null;
+  // The window this phone is on stays until it ends; then the first open one in the organisers' order.
+  sel = pickWindow();
+  if (sel) keep(sel.id);
+  armEnd();
   renderHeader();
   if (panelMode === 'start') showStart();
 }
@@ -156,7 +205,8 @@ function changeCheckpoint() {
     now: now(),
     onPick: (c) => {
       sel = list.find((x) => x.id === c.id) ?? c; // the list may have been refreshed while the picker was open
-      localStorage.setItem(LS_CP, String(c.id));
+      keep(c.id, true); // the volunteer's choice: kept until this window ends
+      armEnd();
       renderHeader();
       if (panelMode === 'start') showStart();
       toast(`Scanning for ${c.label}`, 'info', 1600);
@@ -419,7 +469,7 @@ async function submit(who: Who) {
     tries: 0,
   };
   pending = job;
-  localStorage.setItem(LS_CP, String(sel.id));
+  keep(sel.id);
   setBusy(true);
   let delay = 1000;
   for (;;) {
@@ -647,6 +697,7 @@ document.addEventListener('visibilitychange', () => {
 
 setInterval(() => {
   if (document.hidden) return;
+  followWindows();
   renderHeader();
   if (loadedAt && Date.now() - loadedAt > CP_REFRESH) loadCheckpoints().catch(() => {});
 }, 20_000);

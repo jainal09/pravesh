@@ -93,7 +93,7 @@ stats.get('/stats', async (c) => {
     });
   }
 
-  const u: Usage = { day, req: 0, pass: 0, poll: 0, scan: 0, sync: 0 };
+  const u: Usage = { day, req: 0, pass: 0, poll: 0, scan: 0, sync: 0, dash: 0, mail: 0 };
   for (const r of usage.results as { key: string; n: number }[]) {
     if (r.key in u && r.key !== 'day') (u as unknown as Record<string, number>)[r.key] = r.n;
   }

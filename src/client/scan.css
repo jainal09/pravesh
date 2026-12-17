@@ -82,6 +82,10 @@ body.scan {
   cursor: pointer;
 }
 .cp:focus-visible { outline: 3px solid var(--on, #fff); outline-offset: -6px; }
+/* The scanner moved on to the next window by itself: the sign pulses so the volunteer notices. */
+.cp.cp-moved { animation: cp-moved 0.9s ease-in-out 3; }
+@keyframes cp-moved { 50% { transform: scale(1.03); box-shadow: 0 0 0 6px var(--ev, var(--accent)); } }
+@media (prefers-reduced-motion: reduce) { .cp.cp-moved { animation: none; box-shadow: 0 0 0 4px var(--ev, var(--accent)); } }
 .cp .bul { grid-area: bul; font-size: 32px; background: var(--on); color: var(--ev); }
 .cp-label {
   grid-area: label;

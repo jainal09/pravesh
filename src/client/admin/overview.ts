@@ -290,12 +290,16 @@ function usage(u: Usage) {
       h(
         'dl',
         { class: 'usage-list' },
-        [
-          ['Pass pages', u.pass],
-          ['Pass polls', u.poll],
-          ['Scans', u.scan],
-          ['Manual check-in syncs', u.sync],
-        ].map(([k, v]) => h('div', null, h('dt', null, k as string), h('dd', { class: 'num' }, nf(v as number)))),
+        // Every request counts once, so these add up to the total.
+        ([
+          ['Passes opened', u.pass, 'Someone opened their pass link'],
+          ['Open passes checking for scans', u.poll, 'A pass left open on a phone asks about every 20 seconds (for up to 30 minutes) whether it was just scanned, to show the result'],
+          ['QR scans', u.scan, 'Scans at the counters'],
+          ['Help desk syncs', u.sync, 'Manual check-in laptops and phones sending check-ins and fetching changes'],
+          ['Dashboard', u.dash, 'Organisers using these dashboard pages'],
+          ['Pass email sheet', u.mail, 'The Conference Mailer sheet checking who to email'],
+          ['Everything else', Math.max(u.req - u.pass - u.poll - u.scan - u.sync - u.dash - u.mail, 0), 'Logins, the scanner loading its window list, and pages being opened'],
+        ] as [string, number, string][]).map(([k, v, why]) => h('div', { title: why }, h('dt', null, k, h('span', { class: 'usage-why' }, why)), h('dd', { class: 'num' }, nf(v)))),
       ),
       h('p', { class: 'small muted' }, 'The free plan allows this many every day; the count starts again at 05:30 IST. Page files like the logo do not count. Approximate.'),
       h('p', { class: 'small' }, h('strong', null, 'If the limit is hit: '), 'switch to Workers Paid ($5 a month) in the Cloudflare dashboard. The limit lifts within minutes.'),

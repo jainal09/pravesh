@@ -31,5 +31,7 @@ export function usageKey(method: string, path: string): string {
   if (path.startsWith('/api/pass/')) return 'poll';
   if (path === '/api/scan') return 'scan';
   if (path.startsWith('/api/manual/')) return 'sync';
-  return 'req';
+  if (path.startsWith('/api/admin/')) return 'dash';
+  if (path.startsWith('/api/mailer/')) return 'mail';
+  return 'req'; // counted in the total only: logins, the scanner's window list, page loads
 }

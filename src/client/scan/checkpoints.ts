@@ -1,7 +1,7 @@
 // Checkpoint choice for the scanner: default selection, window status text and the picker sheet.
 
 import type { Checkpoint, Day } from '../../shared/api';
-import { fmtDay, fmtTime, h, startingCheckpoint, todayIst, utcToIst, windowOrder } from '../lib';
+import { fmtDay, fmtTime, h, todayIst, utcToIst, windowOrder } from '../lib';
 
 export type WindowState = { open: boolean; text: string };
 
@@ -14,9 +14,6 @@ export function windowState(c: Checkpoint, now: number): WindowState {
   if (c.start <= now && now < c.end) return { open: true, text: 'Open now' };
   return { open: false, text: now < c.start ? 'Not open yet' : 'Closed' };
 }
-
-/** The counter a scanner phone starts on (see startingCheckpoint), or undefined to ask. */
-export const defaultCheckpoint = (list: Checkpoint[], now: number, lastId?: number) => startingCheckpoint(list, now, lastId);
 
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>';
 const DOT = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/></svg>';
