@@ -271,7 +271,7 @@ tr.is-past .w-name { color: var(--ink-2); }
 .wedit tr.dragging .grip { cursor: grabbing; }
 /* One-step move buttons: only on phones, where rows are tall cards and long drags are awkward. */
 .step-up, .step-down { display: none; }
-.wedit .c-time { width: 96px; }
+.wedit .c-time { width: 124px; }
 .wedit .c-every { width: 265px; }
 .wedit .in-who { width: 100%; }
 .wedit .c-elig { width: 84px; }
@@ -280,8 +280,9 @@ tr.is-past .w-name { color: var(--ink-2); }
 .wedit input[type='text'], .wedit input[type='time'], .wedit select { min-height: 34px; padding: 5px 8px; font-size: var(--t-sm); }
 .wedit .in-label { width: 100%; }
 .wedit .in-tag { display: block; width: 100%; margin-top: 4px; min-height: 34px; padding: 5px 8px; font-family: inherit; font-size: var(--t-sm); font-style: italic; line-height: 1.45; resize: none; overflow: hidden; }
-.wedit .in-time { width: 76px; font-variant-numeric: tabular-nums; }
-.wedit .tf-12 .in-time { width: 96px; }
+/* A time box fills its column, so 12-hour times (12:30 PM) never spill into the next box */
+.wedit .tf { display: block; }
+.wedit .in-time { width: 100%; font-variant-numeric: tabular-nums; }
 
 /* The time list under a time box (fixed to the screen, so a table never cuts it off) */
 .tf { display: inline-block; }
