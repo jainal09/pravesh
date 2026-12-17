@@ -373,9 +373,11 @@ people.get('/registrants/:id', async (c) => {
       `SELECT a.id, a.name, a.email, a.phone, a.institution, a.reg_mask, a.token, a.raw_json, a.emailed_at, a.emailed_via, a.created_at,
               a.upload_id, u.filename, u.created_at AS upload_at, a.added_by, ab.username AS added_by_name,
               a.cancelled_at, a.cancel_note, cb.username AS cancelled_by_name, a.pass_given_at, pg.username AS pass_given_by_name,
+              a.no_email_dismissed_at, nd.username AS no_email_dismissed_by_name,
               (${HELD()}) AS held
        FROM attendees a LEFT JOIN uploads u ON u.id = a.upload_id LEFT JOIN admins ab ON ab.id = a.added_by
-       LEFT JOIN admins cb ON cb.id = a.cancelled_by LEFT JOIN admins pg ON pg.id = a.pass_given_by WHERE a.id = ?1`,
+       LEFT JOIN admins cb ON cb.id = a.cancelled_by LEFT JOIN admins pg ON pg.id = a.pass_given_by
+       LEFT JOIN admins nd ON nd.id = a.no_email_dismissed_by WHERE a.id = ?1`,
     ).bind(id),
     db.prepare('SELECT kind, day FROM eligibility WHERE attendee_id = ?1').bind(id),
     db.prepare(
@@ -436,6 +438,7 @@ people.get('/registrants/:id', async (c) => {
     emailedAt: (a.emailed_at as number | null) ?? null,
     emailedVia: a.emailed_via === 'mailer' || a.emailed_via === 'csv' ? a.emailed_via : null,
     passGiven: a.pass_given_at !== null ? { at: a.pass_given_at as number, by: (a.pass_given_by_name as string | null) ?? null } : null,
+    noEmailDismissed: a.no_email_dismissed_at !== null ? { at: a.no_email_dismissed_at as number, by: (a.no_email_dismissed_by_name as string | null) ?? null } : null,
     mailHeld: a.held === 1,
     createdAt: a.created_at as number,
     upload: a.upload_id && a.filename !== null

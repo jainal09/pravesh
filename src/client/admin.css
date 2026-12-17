@@ -337,6 +337,14 @@ tr.is-past .w-name { color: var(--ink-2); }
 .stack-tight > * + * { margin-top: 8px; }
 .plain-list { margin: 0; padding-left: 1.2em; }
 .plain-list li + li { margin-top: 2px; }
+.notice-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.notice-head > .btn { flex: none; }
+/* Dismissed warnings: a collapsed panel at the bottom of the Email page */
+.set-aside > summary { cursor: pointer; list-style: none; }
+.set-aside > summary::-webkit-details-marker { display: none; }
+.set-aside > summary h2::before { content: '▸ '; color: var(--ink-2); }
+.set-aside[open] > summary h2::before { content: '▾ '; }
+.set-aside li { line-height: 2; }
 .problems table td { vertical-align: middle; }
 .problems table td:first-child { white-space: nowrap; }
 .progress { max-width: 480px; }

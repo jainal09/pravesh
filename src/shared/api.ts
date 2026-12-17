@@ -255,6 +255,7 @@ export interface RegistrantDetail {
   emailedAt: number | null; createdAt: number;
   emailedVia: 'mailer' | 'csv' | null; // the mailer sheet, or a CSV mail merge batch
   passGiven: { at: number; by: string | null } | null; // no usable email, pass handed over another way
+  noEmailDismissed: { at: number; by: string | null } | null; // no usable email, warning dismissed on the Email page
   mailHeld: boolean; // new or changed email, waiting for Send new emails
   upload: { id: number; filename: string; createdAt: number } | null;
   byHand: { by: string | null } | null; // added on the dashboard (by that admin), not from the sheet
@@ -365,11 +366,15 @@ export interface MailerStatus {
 // GET  /api/admin/email/held    -> HeldMail   who waits for Send new emails (new people, changed addresses), first 30
 // POST /api/admin/email/release -> { released }   Send new emails: they join the mailer's queue and the next CSV export
 export interface HeldMail { count: number; people: { id: number; name: string; email: string; why: 'new' | 'changed' }[] }
+// POST /api/admin/email/no-email/dismiss { ids: number[] } | { all: true }, dismissed: boolean -> { changed }
+export interface SetAside { id: number; name: string; why: 'dismissed' | 'given'; at: number; by: string | null }
 export interface EmailSummary {
   total: number; emailed: number;
   notEmailed: number; // still to email, people without an address left out
-  noEmail: number; // no usable address in the sheet, and their pass not given another way yet
+  noEmail: number; // no usable address in the sheet: not given their pass another way, warning not dismissed
   passGiven: number; // no usable address, pass given another way
+  dismissed: number; // no usable address, warning dismissed (the organisers chose not to email them)
+  setAside: SetAside[]; // both of those, for the Dismissed warnings list (up to 300)
   held: number; // new or changed, waiting for Send new emails (not in notEmailed)
   queuePeople: { id: number; name: string }[]; // who is in the queue (notEmailed), first 10
   noEmailPeople: { id: number; name: string; typed: string }[]; // who (up to 50), and what the sheet says

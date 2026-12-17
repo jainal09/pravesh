@@ -611,6 +611,20 @@ export async function markPassGiven(id: number, given: boolean, btn: HTMLButtonE
   });
 }
 
+/** Dismiss the Email page's "no usable email" warning for these people (or all), or show it again. */
+export async function dismissNoEmail(who: number[] | 'all', dismissed: boolean, btn: HTMLButtonElement, done: () => void) {
+  await run(btn, async () => {
+    const { changed } = await api<{ changed: number }>('/api/admin/email/no-email/dismiss', { body: who === 'all' ? { all: true, dismissed } : { ids: who, dismissed } });
+    toast(
+      dismissed
+        ? `Dismissed: ${changed === 1 ? 'they are' : `${changed} people are`} under Dismissed warnings at the bottom of the Email page`
+        : `Back on the “no usable email” list`,
+      'ok',
+    );
+    done();
+  });
+}
+
 function emailedFact(d: RegistrantDetail, reload: () => void) {
   if (!d.email) {
     if (d.passGiven) {
@@ -618,13 +632,20 @@ function emailedFact(d: RegistrantDetail, reload: () => void) {
       undo.onclick = () => void markPassGiven(d.id, false, undo, reload);
       return h('span', { class: 'emailed' }, `No usable email · pass given another way ${stamp(d.passGiven.at)}${d.passGiven.by ? ` by ${d.passGiven.by}` : ''} `, undo);
     }
+    if (d.noEmailDismissed) {
+      const back = h('button', { class: 'btn btn-sm', type: 'button' }, 'Show warning again');
+      back.onclick = () => void dismissNoEmail([d.id], false, back, reload);
+      return h('span', { class: 'emailed' }, `No usable email · not emailing them (warning dismissed ${stamp(d.noEmailDismissed.at)}${d.noEmailDismissed.by ? ` by ${d.noEmailDismissed.by}` : ''}) `, back);
+    }
     const given = h('button', { class: 'btn btn-sm', type: 'button', title: 'They got their pass on WhatsApp or at the help desk; takes them off the Email page’s reminder' }, 'Pass given another way');
     given.onclick = () => void markPassGiven(d.id, true, given, reload);
+    const skip = h('button', { class: 'btn btn-sm btn-ghost', type: 'button', title: 'You are not emailing them: takes them off the Email page’s warning' }, 'Dismiss warning');
+    skip.onclick = () => void dismissNoEmail([d.id], true, skip, reload);
     return h(
       'span',
       { class: 'stack-tight' },
       h('span', { class: 'warn-text' }, 'No usable email in the registration sheet. Fix it there and upload the sheet again; the pass email then goes out. Or send them the pass yourself (Copy link, Show QR) and mark it: '),
-      given,
+      h('span', { class: 'row' }, given, skip),
     );
   }
   if (!d.emailedAt && d.mailHeld) return h('span', { class: 'warn-text' }, 'Not yet · waiting for Send new emails (the yellow bar at the top)');

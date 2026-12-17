@@ -78,6 +78,31 @@ describe('people in the registration sheet', () => {
     await c.post('/api/admin/registrants/999999/pass-given', { given: true }, 404);
   });
 
+  it('dismisses the no-email warning for someone the organisers are not emailing, and shows it again', async () => {
+    const meher = byName('Dr. Meher Ali (PT)')[0];
+    await c.post('/api/admin/email/no-email/dismiss', {}, 400);
+    expect(await c.post('/api/admin/email/no-email/dismiss', { ids: [meher], dismissed: true })).toEqual({ changed: 1 });
+    // Again: nothing more to do.
+    expect(await c.post('/api/admin/email/no-email/dismiss', { all: true, dismissed: true })).toEqual({ changed: 0 });
+    let s = await c.get<EmailSummary>('/api/admin/email');
+    expect(s).toMatchObject({ noEmail: 0, passGiven: 0, dismissed: 1, noEmailPeople: [] });
+    expect(s.setAside).toEqual([{ id: meher, name: 'Dr. Meher Ali (PT)', why: 'dismissed', at: expect.any(Number), by: 'reup' }]);
+    expect((await c.get<RegistrantDetail>(`/api/admin/registrants/${meher}`)).noEmailDismissed).toMatchObject({ by: 'reup' });
+    expect((await c.get('/api/admin/changes')).changes[0].what).toBe('Dismissed the no-usable-email warning for Dr. Meher Ali (PT)');
+
+    // Pass given another way wins over dismissed in the list, and Show all again leaves it alone.
+    await c.post(`/api/admin/registrants/${meher}/pass-given`, { given: true });
+    s = await c.get<EmailSummary>('/api/admin/email');
+    expect(s).toMatchObject({ noEmail: 0, passGiven: 1, dismissed: 0 });
+    expect(s.setAside.map((p) => p.why)).toEqual(['given']);
+    await c.post(`/api/admin/registrants/${meher}/pass-given`, { given: false });
+
+    expect(await c.post('/api/admin/email/no-email/dismiss', { all: true, dismissed: false })).toEqual({ changed: 1 });
+    s = await c.get<EmailSummary>('/api/admin/email');
+    expect(s).toMatchObject({ noEmail: 1, passGiven: 0, dismissed: 0, setAside: [] });
+    expect((await c.get<RegistrantDetail>(`/api/admin/registrants/${meher}`)).noEmailDismissed).toBeNull();
+  });
+
   it('updates changed people: registrations, a corrected email, a corrected name', async () => {
     const asha = byName('Asha Verma')[0];
     const meher = byName('Dr. Meher Ali (PT)')[0];

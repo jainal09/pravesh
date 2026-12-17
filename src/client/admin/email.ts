@@ -1,8 +1,8 @@
 // Email: status of the Conference Mailer sheet, and CSV batches for a mail merge as the fallback.
 
 import { api, h, mount, relTime, toast, tips } from '../lib';
-import { markPassGiven } from './people';
-import type { EmailBatch, EmailSummary, MailerStatus } from '../../shared/api';
+import { dismissNoEmail, markPassGiven } from './people';
+import type { EmailBatch, EmailSummary, MailerStatus, SetAside } from '../../shared/api';
 import { confirmDialog, download, failed, loading, nf, pageHead, plural, run, stamp, type View } from './ui';
 
 export const email: View = (root) => {
@@ -11,6 +11,8 @@ export const email: View = (root) => {
   const csvTools = h('div', { class: 'panel-body csv-tools' });
   const batches = h('div', null);
   const template = h('div', null, loading());
+  const aside = h('div', null);
+  let asideOpen = false;
   mount(
     root,
     pageHead('Email'),
@@ -20,6 +22,7 @@ export const email: View = (root) => {
     h('section', { class: 'panel', id: 'mailer' }, h('div', { class: 'panel-head' }, h('h2', null, 'Conference Mailer sheet')), mailer),
     h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Fallback: CSV mail merge')), csvTools, batches),
     h('div', { class: 'two-col' }, h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Suggested email text')), template), howTo()),
+    aside,
   );
 
   async function load() {
@@ -27,6 +30,44 @@ export const email: View = (root) => {
     renderSummary(s);
     mount(mailer, mailerStatus(s.mailer, s.notEmailed, s.queuePeople));
     renderBatches(s.batches);
+    renderAside(s.setAside);
+  }
+
+  /** Warnings dismissed, and passes given another way: collapsed at the bottom, each can be taken back. */
+  function renderAside(list: SetAside[]) {
+    if (!list.length) return mount(aside);
+    const reload = () => void load();
+    const dismissed = list.filter((p) => p.why === 'dismissed');
+    const all = h('button', { class: 'btn btn-sm', type: 'button' }, 'Show all again');
+    all.onclick = () => void dismissNoEmail('all', false, all, reload);
+    const details = h(
+      'details',
+      { class: 'panel set-aside', open: asideOpen },
+      h('summary', { class: 'panel-head' }, h('h2', null, `Dismissed warnings (${nf(list.length)})`)),
+      h(
+        'div',
+        { class: 'panel-body stack-tight' },
+        h('p', { class: 'small muted' }, 'People without a usable email whom you are not emailing, or who got their pass another way. They are left out of the warning at the top.'),
+        h(
+          'ul',
+          { class: 'plain-list' },
+          list.map((p) => {
+            const back = h('button', { class: 'btn btn-sm', type: 'button' }, p.why === 'given' ? 'Undo' : 'Show again');
+            back.onclick = () => void (p.why === 'given' ? markPassGiven(p.id, false, back, reload) : dismissNoEmail([p.id], false, back, reload));
+            return h(
+              'li',
+              null,
+              h('a', { href: `#/people/${p.id}` }, p.name),
+              h('span', { class: 'muted' }, ` ${p.why === 'given' ? 'pass given another way' : 'not emailing them'}, ${stamp(p.at)}${p.by ? ` by ${p.by}` : ''} `),
+              back,
+            );
+          }),
+        ),
+        dismissed.length > 1 ? h('div', null, all) : null,
+      ),
+    );
+    details.addEventListener('toggle', () => (asideOpen = details.open));
+    mount(aside, details);
   }
 
   function renderSummary(s: EmailSummary) {
@@ -271,20 +312,33 @@ function howTo() {
 
 /** Who has no usable email, what the sheet says for them, and what to do about it. */
 function noEmailNotice(s: EmailSummary, reload: () => void) {
-  const given = s.passGiven
-    ? h('p', { class: 'small muted' }, `${s.passGiven === 1 ? '1 person' : `${nf(s.passGiven)} people`} without a usable email got their pass another way. Undo on their page.`)
+  const setAside = s.passGiven + s.dismissed;
+  const aside = setAside
+    ? h('p', { class: 'small muted' }, `${setAside === 1 ? '1 person' : `${nf(setAside)} people`} without a usable email ${setAside === 1 ? 'is' : 'are'} under `, h('a', { href: '#', onclick: openAside }, 'Dismissed warnings'), ' at the bottom of this page.')
     : null;
-  if (!s.noEmail) return given;
+  if (!s.noEmail) return aside;
   const giveBtn = (id: number) => {
     const b = h('button', { class: 'btn btn-sm', type: 'button', title: 'They got their pass on WhatsApp or at the help desk' }, 'Pass given another way');
     b.onclick = () => void markPassGiven(id, true, b, reload);
     return b;
   };
+  const skipBtn = (id: number) => {
+    const b = h('button', { class: 'btn btn-sm btn-ghost', type: 'button', title: 'You are not emailing them: moves them to Dismissed warnings at the bottom' }, 'Dismiss');
+    b.onclick = () => void dismissNoEmail([id], true, b, reload);
+    return b;
+  };
+  const all = h('button', { class: 'btn btn-sm', type: 'button', title: 'You are not emailing any of them: moves them all to Dismissed warnings at the bottom' }, 'Dismiss all');
+  all.onclick = () => void dismissNoEmail('all', true, all, reload);
   const more = s.noEmail - s.noEmailPeople.length;
   return h(
     'div',
     { class: 'notice notice-warn stack-tight' },
-    h('div', null, h('strong', null, `! ${s.noEmail === 1 ? '1 person has' : `${nf(s.noEmail)} people have`} no usable email in the registration sheet`), ', so their pass email cannot go out:'),
+    h(
+      'div',
+      { class: 'notice-head' },
+      h('div', null, h('strong', null, `! ${s.noEmail === 1 ? '1 person has' : `${nf(s.noEmail)} people have`} no usable email in the registration sheet`), ', so their pass email cannot go out:'),
+      s.noEmail > 1 ? all : null,
+    ),
     h(
       'ul',
       { class: 'plain-list' },
@@ -295,6 +349,8 @@ function noEmailNotice(s: EmailSummary, reload: () => void) {
           h('a', { href: `#/people/${p.id}` }, p.name),
           p.typed ? h('span', { class: 'muted' }, ` (the sheet says “${p.typed}”) `) : h('span', { class: 'muted' }, ' (the email cell is empty) '),
           giveBtn(p.id),
+          ' ',
+          skipBtn(p.id),
         ),
       ),
       more > 0 ? h('li', { class: 'muted' }, `and ${nf(more)} more`) : null,
@@ -304,8 +360,17 @@ function noEmailNotice(s: EmailSummary, reload: () => void) {
       null,
       'Correct the email in the sheet and ',
       h('a', { href: '#/import' }, 'upload it again'),
-      '; their pass email then goes out. Or send them the pass yourself (open their name: Copy link to send on WhatsApp, or Show QR at the help desk) and press Pass given another way.',
+      '; their pass email then goes out. Or send them the pass yourself (open their name: Copy link to send on WhatsApp, or Show QR at the help desk) and press Pass given another way. Not emailing someone? Press Dismiss: they move to Dismissed warnings at the bottom of this page.',
     ),
-    given,
+    aside,
   );
+}
+
+/** Open the Dismissed warnings list at the bottom and scroll to it. */
+function openAside(e: Event) {
+  e.preventDefault();
+  const d = document.querySelector<HTMLDetailsElement>('details.set-aside');
+  if (!d) return;
+  d.open = true;
+  d.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
