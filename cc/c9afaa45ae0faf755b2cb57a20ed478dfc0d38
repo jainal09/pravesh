@@ -1,0 +1,23 @@
+test/unit/timefield.test.ts
+  s_c9f4a9039a87dd::t_16bce8c8ee0b4e 3
+src/shared/clock.ts
+  s_c9f4a9039a87dd::t_16bce8c8ee0b4e 1-28
+src/client/admin/timefield.ts
+  s_c9f4a9039a87dd::t_16bce8c8ee0b4e 6-8,29-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ccc9afaa45ae0faf755b2cb57a20ed478dfc0d38",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
