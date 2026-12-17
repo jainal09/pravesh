@@ -1,0 +1,40 @@
+test/unit/scanner-default.test.ts
+  s_c9f4a9039a87dd::t_595fd214b96ec0 3,33-71
+  s_c9f4a9039a87dd::t_4732fce544231e 72
+src/shared/core.ts
+  s_c9f4a9039a87dd::t_e2da2570b61500 187-207
+src/client/scan/checkpoints.ts
+  s_c9f4a9039a87dd::t_595fd214b96ec0 4
+src/worker/usage.ts
+  s_c9f4a9039a87dd::t_7caae98fe149c8 34-36
+src/client/admin/overview.ts
+  s_c9f4a9039a87dd::t_124e0da8a93634 296
+  s_c9f4a9039a87dd::t_7caae98fe149c8 293-295,297-302
+src/client/scan.ts
+  s_c9f4a9039a87dd::t_e2da2570b61500 105-154,189-192,208-209,472,700
+  s_c9f4a9039a87dd::t_124e0da8a93634 6,10
+src/shared/api.ts
+  s_c9f4a9039a87dd::t_7caae98fe149c8 142-143
+src/client/admin.css
+  s_c9f4a9039a87dd::t_7caae98fe149c8 298-300
+src/worker/admin/stats.ts
+  s_c9f4a9039a87dd::t_7caae98fe149c8 96
+src/client/scan.css
+  s_c9f4a9039a87dd::t_595fd214b96ec0 85-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3611e38b0494898bf806d761b277930a7928cbca",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
