@@ -281,6 +281,25 @@ tr.is-past .w-name { color: var(--ink-2); }
 .wedit .in-label { width: 100%; }
 .wedit .in-tag { display: block; width: 100%; margin-top: 4px; min-height: 34px; padding: 5px 8px; font-family: inherit; font-size: var(--t-sm); font-style: italic; line-height: 1.45; resize: none; overflow: hidden; }
 .wedit .in-time { width: 76px; font-variant-numeric: tabular-nums; }
+.wedit .tf-12 .in-time { width: 96px; }
+
+/* The time list under a time box (fixed to the screen, so a table never cuts it off) */
+.tf { display: inline-block; }
+.tf-list {
+  position: fixed; z-index: 60; max-height: 240px; overflow-y: auto;
+  background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); padding: 4px 0; font-variant-numeric: tabular-nums;
+}
+.tf-opt { padding: 6px 14px; font-size: var(--t-sm); cursor: pointer; white-space: nowrap; }
+.tf-opt:hover { background: var(--ground); }
+.tf-opt[aria-selected='true'] { background: var(--accent); color: var(--accent-on); font-weight: 700; }
+
+/* A two-way switch: "24 h | 12 h" */
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg-btn { border: 0; background: var(--paper); color: var(--ink-2); font: inherit; font-size: var(--t-sm); font-weight: 650; padding: 6px 12px; cursor: pointer; }
+.seg-btn + .seg-btn { border-left: 1px solid var(--rule); }
+.seg-btn[aria-pressed='true'] { background: var(--accent); color: var(--accent-on); }
+.seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .wedit select { width: 110px; }
 .wedit tr.is-dirty td { background: var(--warn-tint); }
 .wedit tfoot td { border-top: 1px solid var(--rule); background: var(--ground); }

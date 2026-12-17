@@ -2,6 +2,7 @@
 
 import { KINDS, KIND_LABEL, admits, api, fmtDay, fmtTime, h, isMeal, mount, toast, todayIst, windowOrder, type Kind, tips } from '../lib';
 import type { Checkpoint, CheckpointInput, CheckpointsResponse, Day, RegistrantFacets, Stats, WindowStat } from '../../shared/api';
+import { clockSwitch, parseTime, showTime, timeField, type TimeField } from './timefield';
 import {
   checkpoints,
   confirmDialog,
@@ -108,7 +109,7 @@ export const windows: View = (root) => {
 
   mount(
     root,
-    pageHead('Windows'),
+    pageHead('Windows', clockSwitch()),
     tips('windows', [
       { id: 'who', text: '“Who can check in” decides who each window lets in', target: '.in-who' },
       { id: 'tag', text: 'A tag line shows on the pass after a scan', target: '.in-tag' },
@@ -190,7 +191,7 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
       const [s, e] = DEFAULT_TIMES[k];
       return {
         box,
-        row: h('label', { class: 'pick-row' }, box, ` ${KIND_LABEL[k]} `, h('span', { class: 'muted' }, have.has(k) ? '· already on this day' : `· ${s}–${e}`)),
+        row: h('label', { class: 'pick-row' }, box, ` ${KIND_LABEL[k]} `, h('span', { class: 'muted' }, have.has(k) ? '· already on this day' : `· ${showTime(s)}–${showTime(e)}`)),
       };
     });
     let added = 0;
@@ -315,39 +316,9 @@ function openDelete(day: Day, count: number) {
 interface RowInputs {
   label: HTMLInputElement;
   tag: HTMLTextAreaElement;
-  start: HTMLInputElement;
-  end: HTMLInputElement;
+  start: TimeField;
+  end: TimeField;
   who: HTMLSelectElement;
-}
-
-/** 24-hour HH:MM text box. Accepts "9:00", "930" or "0930" and tidies them on blur. */
-function timeInput(value: string, label: string) {
-  const el = h('input', { type: 'text', value, 'aria-label': label, class: 'in-time', inputmode: 'numeric', maxlength: 5, placeholder: 'HH:MM', autocomplete: 'off' });
-  // Only digits and one colon (or a dot, read as a colon) can be typed: "0a:20" cannot happen.
-  el.addEventListener('beforeinput', (e) => {
-    const ev = e as InputEvent;
-    if (ev.data && /[^\d:.]/.test(ev.data)) ev.preventDefault();
-  });
-  el.addEventListener('input', () => {
-    const clean = el.value.replace(/\./g, ':').replace(/[^\d:]/g, '').replace(/:(?=.*:)/g, '').slice(0, 5);
-    if (clean !== el.value) el.value = clean;
-  });
-  el.addEventListener('blur', () => {
-    const t = normTime(el.value);
-    if (t && t !== el.value) {
-      el.value = t;
-      el.dispatchEvent(new Event('input'));
-    }
-  });
-  return el;
-}
-
-function normTime(v: string): string | null {
-  const m = v.trim().match(/^(\d{1,2})[:.]?(\d{2})$/);
-  if (!m) return null;
-  const hh = Number(m[1]);
-  const mm = Number(m[2]);
-  return hh < 24 && mm < 60 ? `${String(hh).padStart(2, '0')}:${m[2]}` : null;
 }
 
 /** Grow a tag line box to show all of its text. */
@@ -378,17 +349,17 @@ function inputs(label: string, start: string, end: string, kind: Kind, who: Who,
   return {
     label: h('input', { type: 'text', value: label, 'aria-label': 'Label', autocomplete: 'off', class: 'in-label' }),
     tag: tagBox(tagline),
-    start: timeInput(start, 'Start time (HH:MM)'),
-    end: timeInput(end, 'End time (HH:MM)'),
+    start: timeField(start, 'Start time'),
+    end: timeField(end, 'End time'),
     who: sel,
   };
 }
 
 function validate(i: RowInputs): string | null {
   if (!i.label.value.trim()) return 'Give the window a label.';
-  const s = normTime(i.start.value);
-  const e = normTime(i.end.value);
-  if (!s || !e) return 'Times are 24-hour HH:MM, for example 12:30.';
+  const s = parseTime(i.start.value);
+  const e = parseTime(i.end.value);
+  if (!s || !e) return 'Give a start and an end time, for example 12:30 or 12:30 PM.';
   i.start.value = s;
   i.end.value = e;
   if (e <= s) return 'End must be after start.';
@@ -454,7 +425,7 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
     const ok = await openDialogDelete(c, day);
     if (ok) await run(null, reload);
   };
-  for (const el of [i.label, i.tag, i.start, i.end]) {
+  for (const el of [i.label, i.tag, i.start.input, i.end.input]) {
     el.addEventListener('input', refresh);
     el.addEventListener('keydown', (e) => {
       const ev = e as KeyboardEvent;
@@ -485,8 +456,8 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
     ),
     h('td', { class: 'nowrap' }, h('span', { class: `chip chip-k k-${c.kind}` }, KIND_LABEL[c.kind])),
     h('td', null, i.label, i.tag, err),
-    h('td', null, i.start),
-    h('td', null, i.end),
+    h('td', null, i.start.el),
+    h('td', null, i.end.el),
     h('td', null, i.who),
     h('td', { class: st && st.eligible === 0 && !c.everyone ? 'num warn-text' : 'num muted' }, st ? (st.eligible === 0 && !c.everyone ? '! 0' : nf(st.eligible)) : '–'),
     h('td', { class: 'row-actions' }, save, cancel, del),
@@ -677,8 +648,8 @@ function addRow(day: Day, cps: Checkpoint[], reload: () => Promise<void>) {
     h('td', null),
     h('td', null, kind),
     h('td', null, i.label, i.tag, err),
-    h('td', null, i.start),
-    h('td', null, i.end),
+    h('td', null, i.start.el),
+    h('td', null, i.end.el),
     h('td', null, i.who),
     h('td', null),
     h('td', { class: 'row-actions' }, add),
