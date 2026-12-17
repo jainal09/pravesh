@@ -1,0 +1,40 @@
+src/client/admin/ui.ts
+  s_c9f4a9039a87dd::t_3457e994689331 3,58-62,69,74-75,79
+src/client/manual.css
+  s_c9f4a9039a87dd::t_1389fb7368048d 205
+src/client/manual.ts
+  s_c9f4a9039a87dd::t_1389fb7368048d 8,282,313-314,730-731
+src/client/admin/timefield.ts
+  s_c9f4a9039a87dd::t_e6ee9a6a1d5907 5,12-13,17-26,157-159
+src/client/admin.css
+  s_c9f4a9039a87dd::t_3457e994689331 304
+src/client/pass.ts
+  s_c9f4a9039a87dd::t_3457e994689331 5-6
+src/shared/clock.ts
+  s_c9f4a9039a87dd::t_51fc22484b608b 1-5,32-57,61-71
+  s_c9f4a9039a87dd::t_5eeb92ee805cc5 58-60
+src/client/admin/windows.ts
+  s_c9f4a9039a87dd::t_3457e994689331 3,5,421,450
+src/client/lib.ts
+  s_c9f4a9039a87dd::t_51fc22484b608b 5-8,252-268
+  s_c9f4a9039a87dd::t_e6ee9a6a1d5907 9
+  s_c9f4a9039a87dd::t_b4ae627c52dd28 269-270
+src/client/base.css
+  s_c9f4a9039a87dd::t_3457e994689331 365-371
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9d7a92e640e1f0f4ec322187a67ebc7fa4a82cd8",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
