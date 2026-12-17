@@ -107,6 +107,7 @@ export interface ManualPull {
   days: Day[];
   checkpoints: Checkpoint[];
   practiceAt?: number | null; // the practice clock (see CheckpointsResponse)
+  epoch?: string; // which copy of the data (always sent); a new one after the data is wiped, and the desk downloads afresh
 }
 export interface ManualItem {
   id: string; // client UUID
@@ -117,7 +118,8 @@ export interface ManualItem {
   deviceId: string;
   result?: 'duplicate' | 'not_eligible' | 'no_window'; // attempts only
 }
-export interface ManualSyncRequest { since: number; lastAttendeeId: number; items: ManualItem[] /* max 200 */ }
+// epoch: the copy the desk downloaded; if it is not the server's, its items are refused and it downloads afresh.
+export interface ManualSyncRequest { since: number; lastAttendeeId: number; items: ManualItem[] /* max 200 */; epoch?: string }
 export interface ManualSyncResponse extends ManualPull {
   // ok = winning check-in; duplicate_flagged = someone else checked them in earlier (shown on dashboard);
   // recorded = attempt stored; rejected = unknown attendee/checkpoint (drop it locally).

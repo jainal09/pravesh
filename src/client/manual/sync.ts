@@ -65,7 +65,10 @@ export function createSync(st: State, changed: (data: boolean) => void) {
     const acked = await serial(async () => {
       const plan = planPull(st, full ? { ...res, full: true } : res);
       const meta: Meta = { lastSync: res.serverTime, lastAttendeeId: plan.lastAttendeeId, practiceAt: res.practiceAt ?? null };
-      if (full) meta.bootAt = res.serverTime;
+      if (full) {
+        meta.bootAt = res.serverTime;
+        meta.epoch = res.epoch;
+      }
       if (t1 - t0 < 5000) meta.skew = Math.round(res.serverTime - (t0 + t1) / 2);
       await persistPlan(plan, meta);
       applyPlan(st, plan);
@@ -85,9 +88,19 @@ export function createSync(st: State, changed: (data: boolean) => void) {
         since: Math.max(0, (st.meta.lastSync ?? 0) - OVERLAP),
         lastAttendeeId: st.meta.lastAttendeeId ?? 0,
         items,
+        epoch: st.meta.epoch,
       };
       const t0 = Date.now();
       const res = await api<ManualSyncResponse>('/api/manual/sync', { body, noRedirect: true, timeout: 30_000 });
+      // The data was wiped since this copy was downloaded (or this copy predates versions): its people and
+      // check-ins may be gone or be someone else now. Start afresh.
+      if (res.epoch !== st.meta.epoch) {
+        await apply(res, t0, Date.now(), false); // drops the items the server refused
+        const t2 = Date.now();
+        const fresh = await api<ManualPull>('/api/manual/bootstrap', { noRedirect: true, timeout: 90_000 });
+        await apply(fresh, t2, Date.now(), true);
+        return;
+      }
       const acked = await apply(res, t0, Date.now(), false);
       if (items.length && !acked) break; // server kept nothing: try again on the next round
     }

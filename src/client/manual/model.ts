@@ -37,6 +37,7 @@ export interface Meta {
   skew?: number; // server clock minus laptop clock, ms
   me?: Me;
   practiceAt?: number | null; // the practice clock: test passes are checked as if it were this time
+  epoch?: string; // which copy of the data was downloaded (see ManualPull.epoch)
 }
 
 export interface State {

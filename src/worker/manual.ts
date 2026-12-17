@@ -45,15 +45,20 @@ function pullStatements(db: D1Database, since: number | null, lastAttendeeId: nu
     db.prepare(DAYS_SQL),
     db.prepare(CHECKPOINTS_SQL),
     db.prepare(PRACTICE_SQL),
+    db.prepare(EPOCH_SQL),
   ];
 }
+
+/** Which copy of the data this is: changes when the data is wiped (Data page), so desks start afresh. */
+const EPOCH_SQL = "SELECT value FROM meta WHERE key = 'data_epoch'";
+const epochOf = (r: D1Result | undefined) => ((r?.results[0] as { value?: string } | undefined)?.value ?? 'initial');
 
 const toCheckinRow = (r: CheckinDbRow): CheckinRow => [
   r.id, r.attendee_id, r.checkpoint_id, STATUS_CODE[r.status] ?? 0, r.t, r.source === 'manual' ? 1 : 0,
 ];
 
 function buildPull(res: D1Result[], now: number, full: boolean, extra: CheckinDbRow[] = []): ManualPull {
-  const [att, elig, chk, days, cps, practice] = res;
+  const [att, elig, chk, days, cps, practice, epoch] = res;
   const attendees: AttendeeRow[] = (att.results as Record<string, unknown>[]).map((r) => {
     const row: AttendeeRow = [
       r.id as number, r.name as string, r.email as string, (r.phone as string | null) ?? '', (r.institution as string | null) ?? '', r.m as number,
@@ -81,6 +86,7 @@ function buildPull(res: D1Result[], now: number, full: boolean, extra: CheckinDb
     days: (days.results as Record<string, unknown>[]).map(toDay),
     checkpoints: (cps.results as unknown as CheckpointDbRow[]).map(toCheckpoint),
     practiceAt: practiceAt(practice),
+    epoch: epochOf(epoch),
   };
 }
 
@@ -145,6 +151,9 @@ manual.post('/sync', async (c) => {
   const lastAttendeeId = typeof body.lastAttendeeId === 'number' && Number.isSafeInteger(body.lastAttendeeId) && body.lastAttendeeId > 0
     ? body.lastAttendeeId : 0;
   const parsed = parseItems(body.items, Date.now());
+  // Check-ins from a copy of the data from before it was wiped name people who are gone or are someone
+  // else now: refuse them all (the desk drops refused ones) and the desk downloads afresh.
+  if (typeof body.epoch === 'string' && body.epoch !== epochOf(await db.prepare(EPOCH_SQL).all())) parsed.items = [];
   const checkins = parsed.items.filter((i) => i.type === 'checkin');
   const attempts = parsed.items.filter((i) => i.type === 'attempt');
 

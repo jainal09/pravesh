@@ -199,3 +199,23 @@ describe('sync details', () => {
     expect(s.windows.find((w) => w.id === lunch.id)!.ok).toBe(153);
   });
 });
+
+describe('a desk with data from before a wipe', () => {
+  it('gets the data version, has old check-ins refused, and sees a new version after the wipe', async () => {
+    const b = await laptopA.get<ManualPull>('/api/manual/bootstrap');
+    expect(b.epoch).toBe('initial');
+    // The same version: check-ins are taken as usual.
+    const fine = item(p3, quiz, Date.now(), 'A');
+    expect(statusOf(await laptopA.post<ManualSyncResponse>('/api/manual/sync', { since: 0, lastAttendeeId: 0, items: [fine], epoch: 'initial' }), fine.id)).not.toBe('rejected');
+
+    // Purge (super admin) makes a new copy of the data.
+    await admin.post('/api/admin/purge', { confirm: 'DELETE' });
+    const after = await laptopA.get<ManualPull>('/api/manual/bootstrap');
+    expect(after.epoch).not.toBe('initial');
+    // A desk still on the old copy has its check-ins refused, and the reply carries the new version.
+    const stale = item(p1, lunch, Date.now(), 'A');
+    const r = await laptopA.post<ManualSyncResponse>('/api/manual/sync', { since: 0, lastAttendeeId: 0, items: [stale], epoch: 'initial' });
+    expect(statusOf(r, stale.id)).toBe('rejected');
+    expect(r.epoch).toBe(after.epoch);
+  });
+});

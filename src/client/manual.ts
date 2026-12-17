@@ -14,6 +14,16 @@ import {
 } from './manual/model';
 import { createSync, type Sync } from './manual/sync';
 
+/** What this desk runs on, for the words on screen: "phone", "tablet" or "laptop". */
+const DEVICE: 'phone' | 'tablet' | 'laptop' = (() => {
+  const ua = navigator.userAgent;
+  const hint = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile;
+  if (hint ?? /Mobi|iPhone|iPod|Android.+Mobile/i.test(ua)) return 'phone';
+  // iPads say "Macintosh" but have a touch screen.
+  if (/iPad|Android|Tablet/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'tablet';
+  return 'laptop';
+})();
+
 const CP_KEY = 'pv_manual_cp';
 const LIMIT = 30;
 
@@ -124,7 +134,7 @@ function renderTop() {
       'span',
       {
         class: `pend${pend ? ' pend-has' : ''}`,
-        title: pend ? `${checkins} check-ins and ${pend - checkins} rejected tries waiting to sync` : 'Everything on this laptop is on the server',
+        title: pend ? `${checkins} check-ins and ${pend - checkins} rejected tries waiting to sync` : `Everything on this ${DEVICE} is on the server`,
       },
       pend ? [h('b', { class: 'num' }, num(pend)), ' unsynced'] : 'All synced',
     ),
@@ -150,7 +160,7 @@ function renderBanners() {
         'div',
         { class: 'notice notice-err banner' },
         ic('alert'),
-        h('span', null, 'Session expired. Check-ins stay saved on this laptop. '),
+        h('span', null, `Session expired. Check-ins stay saved on this ${DEVICE}. `),
         // A new tab, so this page stays open even if the login page fails to load.
         h('a', { href: '/login?next=%2Fmanual', target: '_blank', rel: 'noopener' }, 'Log in to sync'),
         h('span', null, ', then press Sync.'),
@@ -184,7 +194,7 @@ function renderBanners() {
     const min = Math.round(Math.abs(skew) / 60_000);
     out.push(
       h('div', { class: 'notice notice-warn banner' }, ic('clock'),
-        `This laptop's clock is ${min} min ${skew > 0 ? 'behind' : 'ahead'}. Using server time.`),
+        `This ${DEVICE}'s clock is ${min} min ${skew > 0 ? 'behind' : 'ahead'}. Using server time.`),
     );
   }
   mount(banners, out);
@@ -206,7 +216,7 @@ function renderPhase(p: 'download' | 'nodata', msg = '') {
     mount(
       main,
       h('div', { class: 'boot' },
-        h('h1', null, 'No data on this laptop yet'),
+        h('h1', null, `No data on this ${DEVICE} yet`),
         h('p', { class: 'muted' }, 'Connect to the internet once to download the attendee list. After that, this page works offline.'),
         msg ? h('p', { class: 'boot-err' }, ic('alert'), msg) : null,
         h('button', { class: 'btn btn-primary', type: 'button', onclick: () => void firstRun() }, 'Try again')),
@@ -268,7 +278,7 @@ function buildMain() {
       els.res),
     h('aside', { class: 'side' },
       h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Recent at this desk')), els.desk),
-      h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'This laptop')),
+      h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, `This ${DEVICE}`)),
         h('div', { class: 'panel-body' }, els.info, redl))),
   );
 
@@ -395,7 +405,7 @@ function renderResults(scroll = false) {
   if (!query.trim()) {
     els.q.removeAttribute('aria-activedescendant');
     mount(els.res, h('div', { class: 'res-empty' },
-      h('b', null, `${num(st.people.size)} people`), ' on this laptop. Type part of a name, email, phone number, or the registration code from their pass.'));
+      h('b', null, `${num(st.people.size)} people`), ` on this ${DEVICE}. Type part of a name, email, phone number, or the registration code from their pass.`));
     return;
   }
   if (!hits.length) {
@@ -458,7 +468,7 @@ function renderDesk() {
   for (const r of st.recs.values()) if (r.mine) mine.push(r);
   mine.sort((a, b) => b.t - a.t);
   if (!mine.length) {
-    mount(els.desk, h('li', { class: 'desk-empty' }, 'Check-ins made on this laptop show up here.'));
+    mount(els.desk, h('li', { class: 'desk-empty' }, `Check-ins made on this ${DEVICE} show up here.`));
     return;
   }
   mount(
@@ -467,7 +477,7 @@ function renderDesk() {
       const p = st.people.get(r.a);
       const cp = cpById(r.c);
       const state = st.outbox.has(r.id)
-        ? chip('', 'clock', 'Waiting', 'Saved on this laptop, not yet on the server')
+        ? chip('', 'clock', 'Waiting', `Saved on this ${DEVICE}, not yet on the server`)
         : r.s === 1 ? chip('err', 'alert', 'Flagged', 'Someone else checked them in first. Listed on the dashboard.')
         : r.s === 2 ? chip('', 'x', 'Undone', 'Undone on the dashboard')
         : chip('ok', 'check', 'Synced');
@@ -555,7 +565,7 @@ async function checkIn(p: Person) {
     });
   } catch {
     sound.error();
-    await showResult({ tone: 'error', title: 'Not saved', name: p.name, detail: 'This laptop could not store the check-in. Try again.', ms: 0 });
+    await showResult({ tone: 'error', title: 'Not saved', name: p.name, detail: `This ${DEVICE} could not store the check-in. Try again.`, ms: 0 });
     busy = false;
     els.q.focus();
     return;
@@ -642,7 +652,7 @@ function onGlobalKey(e: KeyboardEvent) {
 // ---------- Re-download ----------
 
 async function redownload() {
-  const msg = 'Download all attendees and check-ins again?\n\nUnsynced check-ins on this laptop are kept and will still sync.';
+  const msg = `Download all attendees and check-ins again?\n\nUnsynced check-ins on this ${DEVICE} are kept and will still sync.`;
   if (!confirm(msg)) return;
   els.redl.disabled = true;
   mount(els.redl, h('span', { class: 'spin', 'aria-hidden': 'true' }), 'Downloading');
@@ -705,7 +715,7 @@ async function boot() {
   byId('logout').addEventListener('click', () => {
     // Check-ins not synced yet stay on this laptop and go up after the next login here.
     const n = st.outbox.size;
-    if (n && !confirm(`${n === 1 ? '1 check-in has' : `${n} check-ins have`} not been synced yet. Log out anyway? They stay on this laptop and are sent after the next login here. Press Sync first if you are online.`)) return;
+    if (n && !confirm(`${n === 1 ? '1 check-in has' : `${n} check-ins have`} not been synced yet. Log out anyway? They stay on this ${DEVICE} and are sent after the next login here. Press Sync first if you are online.`)) return;
     leaving = true;
     void logOut('/manual');
   });

@@ -226,6 +226,8 @@ data.post('/purge', async (c) => {
     db.prepare('UPDATE checkpoints SET ok_count = 0'),
     db.prepare("UPDATE meta SET value = '0' WHERE key IN ('attendees_total', 'attendees_emailed', 'people_checked_in')"),
     db.prepare("UPDATE meta SET value = '{}' WHERE key IN ('reg_counts', 'elig_counts')"),
+    // A new copy of the data: desk laptops and phones drop what they kept and download afresh.
+    db.prepare("INSERT INTO meta (key, value) VALUES ('data_epoch', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(crypto.randomUUID()),
   ]);
   await logChange(db, c.get('user').username, 'Deleted all registration data (people, check-ins, uploads, emails)');
   return c.json({ ok: true });
