@@ -295,6 +295,9 @@ tr.is-past .w-name { color: var(--ink-2); }
 .tf-opt:hover { background: var(--ground); }
 .tf-opt[aria-selected='true'] { background: var(--accent); color: var(--accent-on); font-weight: 700; }
 
+/* Data page export */
+.export select { width: auto; min-width: 280px; max-width: 100%; }
+
 /* Deleted days and windows, with Restore */
 .deleted-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; border-top: 1px solid var(--rule); font-size: var(--t-sm); }
 

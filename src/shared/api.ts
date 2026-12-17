@@ -204,6 +204,11 @@ export type RegistrantStatus = 'in' | 'out' | 'no_email' | 'not_emailed' | 'canc
 // POST /api/admin/registrants/:id/cancel { reason? } -> { ok }   the pass stops working; they leave every count
 // POST /api/admin/registrants/:id/restore           -> { ok }
 // GET  /api/admin/registrants.csv?<the list filters> -> text/csv   the list as shown, every page
+// GET  /api/admin/export.csv?layout=person|log&days=<ids>&who=all|in|out&cols=times,count,contact,type
+//      &include=ok,away,dup,undone&test=1&cancelled=1&deleted=1   (&count=1 -> { rows })
+//      The Data page's export with choices. person: one row per person (who: everyone, checked in at the chosen
+//      days, or not). log: one row per record (ok: check-ins; away: turned away at a window; dup: duplicates;
+//      undone: undone check-ins). Test passes, cancelled people and deleted days/windows only when asked for.
 // GET  /api/admin/export/attendance.csv              -> text/csv   one row per person, one column per window
 // DELETE /api/admin/days/:id, DELETE /api/admin/checkpoints/:id -> { ok }   super admins only: hidden, not
 //      removed; their check-ins stay but stop counting. POST .../:id/restore brings them back.
