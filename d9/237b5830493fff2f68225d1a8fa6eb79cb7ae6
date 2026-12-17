@@ -1,0 +1,78 @@
+scripts/create-admin.mjs
+  s_c9f4a9039a87dd::t_ece6350ccbe02f 4-5,24,31,40,74-75,77
+src/pages/help.html
+  s_c9f4a9039a87dd::t_88b0da49fd3cec 97-99,101,169
+src/worker/checkin.ts
+  s_c9f4a9039a87dd::t_e73430d730f2ca 85
+src/client/admin.css
+  s_c9f4a9039a87dd::t_2bab241fe8779f 298-300
+src/worker/pass.ts
+  s_c9f4a9039a87dd::t_e85c0529b31ac9 69
+src/client/admin/accounts.ts
+  s_c9f4a9039a87dd::t_2bab241fe8779f 8-11,14-15,66-73,98,101-102,105-106,109-110,112,174
+test/worker/helpers.ts
+  s_c9f4a9039a87dd::t_ece6350ccbe02f 10-11,14-15
+migrations/0016_soft_delete_and_super.sql
+  s_c9f4a9039a87dd::t_018757a991af0e 1-8
+src/worker/db.ts
+  s_c9f4a9039a87dd::t_e73430d730f2ca 28-42,69,72
+src/worker/admin/accounts.ts
+  s_c9f4a9039a87dd::t_42fa8c9624720f 2,7,14,21,45,67,87,93-94,96-97,102-106,112,115,123,136
+test/worker/super-admin.test.ts
+  s_c9f4a9039a87dd::t_bcfbd49e709307 1-60
+src/client/admin/data.ts
+  s_c9f4a9039a87dd::t_2bab241fe8779f 39-40
+src/worker/admin/data.ts
+  s_c9f4a9039a87dd::t_e85c0529b31ac9 10,63,88
+test/worker/admin.test.ts
+  s_c9f4a9039a87dd::t_a736e7ed248e5c 3,75,79-81,83-93,95-105,108-114
+  s_c9f4a9039a87dd::t_4bee6d71d6519b 94,107
+  s_c9f4a9039a87dd::t_7b2fdac89c8e4a 106
+test/worker/auth.test.ts
+  s_c9f4a9039a87dd::t_4bee6d71d6519b 31
+  s_c9f4a9039a87dd::t_a736e7ed248e5c 19
+test/worker/changes.test.ts
+  s_c9f4a9039a87dd::t_a736e7ed248e5c 43
+src/worker/admin/me.ts
+  s_c9f4a9039a87dd::t_42fa8c9624720f 16
+src/worker/admin/windows.ts
+  s_c9f4a9039a87dd::t_c850248babbde0 5,7-8,320-321,326-327
+  s_c9f4a9039a87dd::t_19fc676e68606c 40-43,55,64-67,69,72-95,97-98,102-131,143,152,163,179,221,279,286,299,301,304-319,322-325,328,330
+src/worker/env.ts
+  s_c9f4a9039a87dd::t_e73430d730f2ca 16
+src/worker/admin/stats.ts
+  s_c9f4a9039a87dd::t_e85c0529b31ac9 22,57
+src/shared/api.ts
+  s_c9f4a9039a87dd::t_42fa8c9624720f 16,404
+  s_c9f4a9039a87dd::t_c850248babbde0 208-214
+src/client/admin/windows.ts
+  s_c9f4a9039a87dd::t_2adb2a96462654 123,161-201,217-218,259-264,354-357,425,475-480,640
+  s_c9f4a9039a87dd::t_5df5a57fc1d532 4,78
+  s_c9f4a9039a87dd::t_92eab276bea57e 7,20
+src/worker/auth.ts
+  s_c9f4a9039a87dd::t_ece6350ccbe02f 103,149
+  s_c9f4a9039a87dd::t_3e6f5974cea287 115
+  s_c9f4a9039a87dd::t_e73430d730f2ca 4,31,41,66-69
+  s_c9f4a9039a87dd::t_744c2e92fdce5c 70
+src/worker/admin/testpeople.ts
+  s_c9f4a9039a87dd::t_e85c0529b31ac9 24
+src/worker/admin/people.ts
+  s_c9f4a9039a87dd::t_e85c0529b31ac9 57
+  s_c9f4a9039a87dd::t_19fc676e68606c 550-551,555-556
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d9237b5830493fff2f68225d1a8fa6eb79cb7ae6",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
