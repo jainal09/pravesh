@@ -3,8 +3,10 @@
 // "HH:MM", which is what the server stores, so nothing else changes with the switch.
 
 import { h } from '../lib';
+import { parseTime, showClock, type Clock } from '../../shared/clock';
 
-export type Clock = '12' | '24';
+export { parseTime, type Clock };
+
 const KEY = 'pv_clock';
 const STEP_LIST = 15; // minutes between times in the list
 const STEP_KEY = 5; // minutes per arrow key
@@ -24,29 +26,8 @@ export function clockPref(): Clock {
 let clock: Clock = clockPref();
 const fields = new Set<TimeField>();
 
-/** "13:05" as this page shows it: "13:05", or "1:05 PM". */
-export function showTime(t24: string, c: Clock = clock): string {
-  if (c === '24') return t24;
-  const [hh, mm] = t24.split(':').map(Number);
-  return `${hh % 12 || 12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`;
-}
-
-/**
- * A typed time as 24-hour "HH:MM", or null. Takes "9", "930", "0930", "9:30", "9.30", "21:30",
- * and with am/pm "9pm", "9:30 PM", "12 am" (midnight).
- */
-export function parseTime(text: string): string | null {
-  const m = text.trim().toLowerCase().replace(/\s+/g, '').match(/^(\d{1,2})(?:[:.]?(\d{2}))?(a|am|p|pm)?\.?$/);
-  if (!m) return null;
-  let hh = Number(m[1]);
-  const mm = m[2] === undefined ? 0 : Number(m[2]);
-  if (m[3]) {
-    if (hh < 1 || hh > 12) return null;
-    hh = (hh % 12) + (m[3].startsWith('p') ? 12 : 0);
-  }
-  if (hh > 23 || mm > 59) return null;
-  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-}
+/** "13:05" as this page shows it now: "13:05", or "1:05 PM". */
+export const showTime = (t24: string, c: Clock = clock): string => showClock(t24, c);
 
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const fromMin = (n: number) => {

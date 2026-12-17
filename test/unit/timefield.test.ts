@@ -1,6 +1,6 @@
 // Time boxes on the Windows page: what can be typed, and how times show in 12- and 24-hour form.
 import { describe, expect, it } from 'vitest';
-import { parseTime, showTime } from '../../src/client/admin/timefield';
+import { parseTime, showClock as showTime } from '../../src/shared/clock';
 
 describe('parseTime', () => {
   it('reads 24-hour times in the usual ways', () => {
