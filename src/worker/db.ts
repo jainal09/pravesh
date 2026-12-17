@@ -25,7 +25,21 @@ export const placeholders = (n: number, offset = 0) => Array.from({ length: n },
  */
 export const T = (a: string) => `(CASE WHEN ${a}.source = 'manual' THEN COALESCE(${a}.client_time, ${a}.server_time) ELSE ${a}.server_time END)`;
 
-export const DAYS_SQL = 'SELECT id, date, label FROM event_days ORDER BY date';
+export const DAYS_SQL = 'SELECT id, date, label FROM event_days WHERE deleted_at IS NULL ORDER BY date';
+
+/**
+ * After windows are hidden or brought back: each affected person's first check-in counts only live
+ * windows, and so does the "people checked in" counter. `ids` is a JSON list of window ids.
+ */
+export const recountStatements = (db: D1Database, ids: string): D1PreparedStatement[] => [
+  db.prepare(
+    `UPDATE attendees SET first_checkin_at = (
+       SELECT MIN(${T('c')}) FROM checkins c JOIN checkpoints p ON p.id = c.checkpoint_id
+       WHERE c.attendee_id = attendees.id AND c.status = 'ok' AND p.deleted_at IS NULL)
+     WHERE id IN (SELECT attendee_id FROM checkins WHERE checkpoint_id IN (SELECT value FROM json_each(?1)))`,
+  ).bind(ids),
+  db.prepare("UPDATE meta SET value = (SELECT COUNT(*) FROM attendees WHERE first_checkin_at IS NOT NULL AND is_test = 0) WHERE key = 'people_checked_in'"),
+];
 
 /** A line in the Changes list (Data page): who changed what. Called after the change succeeded. */
 export async function logChange(db: D1Database, who: string, what: string): Promise<void> {
@@ -52,10 +66,10 @@ export function practiceAt(r: D1Result | undefined, now = Date.now()): number | 
 export const practiceCp = (r: D1Result | undefined): number | null => (practiceAt(r) ? practiceValue(r, 'practice_cp') : null);
 /** Every window, in the organisers' order (see windowOrder): by day, then as arranged, else by time. */
 export const CHECKPOINTS_SQL = `SELECT id, day_id, kind, label, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline, position
-  FROM checkpoints ORDER BY (SELECT date FROM event_days d WHERE d.id = checkpoints.day_id), position, start_at, id`;
+  FROM checkpoints WHERE deleted_at IS NULL ORDER BY (SELECT date FROM event_days d WHERE d.id = checkpoints.day_id), position, start_at, id`;
 /** The position for a new window on day ?N: last, if the day was arranged by hand; else 0 (by time). */
 export const NEW_POSITION_SQL = (day: string) =>
-  `(SELECT CASE WHEN MAX(position) > 0 THEN MAX(position) + 1 ELSE 0 END FROM checkpoints WHERE day_id = ${day})`;
+  `(SELECT CASE WHEN MAX(position) > 0 THEN MAX(position) + 1 ELSE 0 END FROM checkpoints WHERE day_id = ${day} AND deleted_at IS NULL)`;
 
 export interface CheckpointDbRow {
   id: number;

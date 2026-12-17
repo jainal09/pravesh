@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Checkpoint, Day, ManualSyncResponse, Stats } from '../../src/shared/api';
+import type { Checkpoint, Day, ManualSyncResponse, Stats, DeletedWindows } from '../../src/shared/api';
 import { fmtDay, istToUtc } from '../../src/shared/core';
 import { BASE, Client, adminClient, createDay, idOf, importRows, meta, openWindow, person, tokenOf, today, uid } from './helpers';
 
@@ -72,17 +72,46 @@ describe('days and windows', () => {
     expect((await admin.put<Day>(`/api/admin/days/${day.id}`, { label: 'Day 1' })).label).toBe('Day 1');
   });
 
-  it('refuses to delete a day or window that has check-ins', async () => {
+  it('deletes a day or window by hiding it: check-ins stay, stop counting, and come back on restore', async () => {
     await importRows(admin, [person(1, ['lunch'])]);
     const d = await createDay(admin, today(), 'Today');
     const cp = await openWindow(admin, d.id, 'lunch');
-    const r = await admin.post('/api/scan', {
-      scanId: uid('s'), token: await tokenOf('person1@example.com'), checkpointId: cp.id, deviceId: 'p', clientTime: Date.now(),
-    });
+    const token = await tokenOf('person1@example.com');
+    const p1 = await idOf('person1@example.com');
+    const r = await admin.post('/api/scan', { scanId: uid('s'), token, checkpointId: cp.id, deviceId: 'p', clientTime: Date.now() });
     expect(r.result).toBe('ok');
-    await admin.del(`/api/admin/checkpoints/${cp.id}`, 409);
-    await admin.del(`/api/admin/days/${d.id}`, 409);
-    // An unused day goes, with its windows.
+    const checkedIn = async () => (await admin.get<Stats>('/api/admin/stats')).checkedInPeople;
+    expect(await checkedIn()).toBe(1);
+
+    // A window with check-ins can be deleted now; it is only hidden.
+    await admin.del(`/api/admin/checkpoints/${cp.id}`);
+    expect((await admin.get('/api/checkpoints')).checkpoints.map((c: Checkpoint) => c.id)).not.toContain(cp.id);
+    expect((await admin.get<Stats>('/api/admin/stats')).windows.map((w) => w.id)).not.toContain(cp.id);
+    expect(await checkedIn()).toBe(0);
+    expect((await admin.get(`/api/admin/registrants/${p1}`)).history).toHaveLength(1); // the record is kept
+    await admin.post('/api/scan', { scanId: uid('s'), token, checkpointId: cp.id, deviceId: 'p', clientTime: Date.now() }, 409);
+    let gone = await admin.get<DeletedWindows>('/api/admin/deleted');
+    expect(gone.windows.map((w) => [w.id, w.checkins])).toContainEqual([cp.id, 1]);
+    await admin.del(`/api/admin/checkpoints/${cp.id}`, 404);
+
+    await admin.post(`/api/admin/checkpoints/${cp.id}/restore`);
+    expect((await admin.get('/api/checkpoints')).checkpoints.map((c: Checkpoint) => c.id)).toContain(cp.id);
+    expect(await checkedIn()).toBe(1);
+
+    // A day goes with its windows and comes back with them.
+    await admin.del(`/api/admin/days/${d.id}`);
+    expect((await admin.get('/api/checkpoints')).days.map((x: Day) => x.id)).not.toContain(d.id);
+    expect(await checkedIn()).toBe(0);
+    gone = await admin.get<DeletedWindows>('/api/admin/deleted');
+    expect(gone.days.map((x) => [x.id, x.windows, x.checkins])).toContainEqual([d.id, 1, 1]);
+    expect(gone.windows.map((w) => w.id)).not.toContain(cp.id); // listed with its day
+    await admin.post(`/api/admin/checkpoints/${cp.id}/restore`, {}, 409); // restore the day instead
+    await admin.post('/api/admin/days', { date: today(), label: 'Again' }, 409);
+    await admin.post(`/api/admin/days/${d.id}/restore`);
+    expect((await admin.get('/api/checkpoints')).checkpoints.map((c: Checkpoint) => c.id)).toContain(cp.id);
+    expect(await checkedIn()).toBe(1);
+
+    // An unused day goes the same way.
     await admin.del(`/api/admin/days/${day.id}`);
     expect((await admin.get('/api/checkpoints')).checkpoints.map((c: Checkpoint) => c.id)).toEqual([cp.id]);
     await admin.del(`/api/admin/days/${day.id}`, 404);

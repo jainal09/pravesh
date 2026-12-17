@@ -82,7 +82,7 @@ export async function scan(c: Context<AppEnv>) {
     const [sess, att, cp, prior, existing, elig, cat, practice] = await db.batch([
       db.prepare(SESSION_SQL).bind(sid, now),
       db.prepare(`SELECT id, name, cancelled_at, is_test FROM attendees WHERE ${who}`).bind(key),
-      db.prepare('SELECT id, kind, label, day_id, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline FROM checkpoints WHERE id = ?1')
+      db.prepare('SELECT id, kind, label, day_id, start_at, end_at, everyone_eligible, for_kind, for_col, for_val, tagline FROM checkpoints WHERE id = ?1 AND deleted_at IS NULL')
         .bind(checkpointId),
       db.prepare('SELECT attendee_id, checkpoint_id, server_time FROM checkins WHERE id = ?1').bind(scanId),
       db.prepare(

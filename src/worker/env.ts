@@ -13,6 +13,7 @@ export interface AuthUser {
   id: number;
   username: string;
   role: Role;
+  super: boolean; // may delete days and windows, delete all data, manage other accounts
   sessionId: string;
 }
 

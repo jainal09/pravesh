@@ -1,22 +1,24 @@
 // Admin and volunteer accounts. A password is either typed by the admin, or generated here and shown once.
+// Everyone can see the list; only super admins can change it.
 
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import type { Account, Role } from '../../shared/api';
-import { hashPassword, iterationsFor } from '../auth';
+import { hashPassword, iterationsFor, requireSuper } from '../auth';
 import { idParam, isUniqueError, logChange, readJson } from '../db';
 import { HttpError, newPassword, passwordProblem } from '../util';
 
 const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,31}$/;
 const isRole = (r: unknown): r is Role => r === 'admin' || r === 'volunteer';
 
-const ACCOUNT_SQL = `SELECT a.id, a.username, a.role, a.disabled, a.created_at,
+const ACCOUNT_SQL = `SELECT a.id, a.username, a.role, a.super, a.disabled, a.created_at,
   (SELECT COUNT(*) FROM sessions s WHERE s.admin_id = a.id AND s.expires_at > ?1) AS sessions FROM admins a`;
 
 const toAccount = (r: Record<string, unknown>): Account => ({
   id: r.id as number,
   username: r.username as string,
   role: r.role as Role,
+  super: r.role === 'admin' && !!r.super,
   disabled: !!r.disabled,
   createdAt: r.created_at as number,
   sessions: (r.sessions as number) ?? 0,
@@ -40,6 +42,7 @@ function chosenPassword(b: Record<string, unknown>, username: string): { passwor
 }
 
 accounts.post('/accounts', async (c) => {
+  requireSuper(c);
   const b = await readJson(c.req);
   const username = typeof b.username === 'string' ? b.username.trim().toLowerCase() : '';
   if (!USERNAME_RE.test(username)) throw new HttpError(400, 'Usernames are 2-32 characters: a-z, 0-9, dot, dash, underscore.');
@@ -61,6 +64,7 @@ accounts.post('/accounts', async (c) => {
 });
 
 accounts.post('/accounts/:id/reset', async (c) => {
+  requireSuper(c);
   const id = idParam(c.req.param('id'));
   const db = c.env.DB;
   const target = await db.prepare('SELECT username FROM admins WHERE id = ?1').bind(id).first<{ username: string }>();
@@ -80,29 +84,35 @@ accounts.post('/accounts/:id/reset', async (c) => {
 });
 
 accounts.put('/accounts/:id', async (c) => {
+  requireSuper(c);
   const id = idParam(c.req.param('id'));
   const b = await readJson(c.req);
   const role = b.role === undefined ? null : isRole(b.role) ? b.role : undefined;
   if (role === undefined) throw new HttpError(400, 'Role must be admin or volunteer.');
   const disabled = typeof b.disabled === 'boolean' ? b.disabled : null;
+  // Super admin is for admins: a volunteer never is one.
+  const isSuper = typeof b.super === 'boolean' ? b.super : null;
   const me = c.get('user');
-  if (id === me.id && (disabled === true || (role !== null && role !== me.role))) {
-    throw new HttpError(400, 'You cannot disable your own account or change your own role.');
+  if (id === me.id && (disabled === true || (role !== null && role !== me.role) || isSuper === false)) {
+    throw new HttpError(400, 'You cannot disable your own account, change your own role or stop being a super admin.');
   }
   const db = c.env.DB;
   const now = Date.now();
   const [before, upd, , row] = await db.batch([
-    db.prepare('SELECT role, disabled FROM admins WHERE id = ?1').bind(id),
-    db.prepare('UPDATE admins SET role = COALESCE(?2, role), disabled = COALESCE(?3, disabled) WHERE id = ?1')
-      .bind(id, role, disabled === null ? null : disabled ? 1 : 0),
+    db.prepare('SELECT role, super, disabled FROM admins WHERE id = ?1').bind(id),
+    db.prepare(
+      `UPDATE admins SET role = COALESCE(?2, role), disabled = COALESCE(?3, disabled),
+         super = CASE WHEN COALESCE(?2, role) = 'admin' THEN COALESCE(?4, super) ELSE 0 END WHERE id = ?1`,
+    ).bind(id, role, disabled === null ? null : disabled ? 1 : 0, isSuper === null ? null : isSuper ? 1 : 0),
     db.prepare('DELETE FROM sessions WHERE admin_id = ?1 AND ?2 = 1').bind(id, disabled ? 1 : 0),
     db.prepare(`${ACCOUNT_SQL} WHERE a.id = ?2`).bind(now, id),
   ]);
   if (!upd.meta.changes) throw new HttpError(404, 'Account not found.');
   const account = toAccount(row.results[0] as Record<string, unknown>);
-  const was = before.results[0] as { role: Role; disabled: number };
+  const was = before.results[0] as { role: Role; super: number; disabled: number };
   const parts = [
     was.role !== account.role ? `now ${account.role} (was ${was.role})` : '',
+    !!was.super !== account.super ? (account.super ? 'made a super admin' : 'no longer a super admin') : '',
     !!was.disabled !== account.disabled ? (account.disabled ? 'disabled' : 'enabled again') : '',
   ].filter(Boolean);
   if (parts.length) await logChange(db, me.username, `Account ${account.username}: ${parts.join(', ')}`);
@@ -110,6 +120,7 @@ accounts.put('/accounts/:id', async (c) => {
 });
 
 accounts.post('/accounts/:id/logout-all', async (c) => {
+  requireSuper(c);
   const id = idParam(c.req.param('id'));
   const db = c.env.DB;
   const [who] = await db.batch([
@@ -122,6 +133,7 @@ accounts.post('/accounts/:id/logout-all', async (c) => {
 });
 
 accounts.delete('/accounts/:id', async (c) => {
+  requireSuper(c);
   const id = idParam(c.req.param('id'));
   if (id === c.get('user').id) throw new HttpError(400, 'You cannot delete your own account.');
   const db = c.env.DB;

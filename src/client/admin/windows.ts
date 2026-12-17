@@ -1,9 +1,10 @@
 // Windows: event days and their check-in windows (checkpoints), edited inline.
 
 import { KINDS, KIND_LABEL, admits, api, fmtDay, fmtTime, h, isMeal, mount, toast, todayIst, windowOrder, type Kind, tips } from '../lib';
-import type { Checkpoint, CheckpointInput, CheckpointsResponse, Day, RegistrantFacets, Stats, WindowStat } from '../../shared/api';
+import type { Checkpoint, CheckpointInput, CheckpointsResponse, Day, DeletedWindows, RegistrantFacets, Stats, WindowStat } from '../../shared/api';
 import { clockSwitch, parseTime, showTime, timeField, type TimeField } from './timefield';
 import {
+  app,
   checkpoints,
   confirmDialog,
   dropCheckpointCache,
@@ -16,6 +17,7 @@ import {
   pageHead,
   promptDialog,
   run,
+  stamp,
   type View,
 } from './ui';
 
@@ -73,6 +75,7 @@ function whoOptions(sel: HTMLSelectElement, kind: Kind, who: Who) {
 
 export const windows: View = (root) => {
   const body = h('div', { class: 'stack' }, loading());
+  const deletedBox = h('div');
   const dayDate = h('input', { type: 'date', required: true, 'aria-label': 'Date' });
   const dayLabel = h('input', { type: 'text', placeholder: 'Day 1', 'aria-label': 'Label', autocomplete: 'off' });
   const addBtn = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Add day');
@@ -117,6 +120,7 @@ export const windows: View = (root) => {
     h('p', { class: 'lede' }, 'Event days and their check-in windows. Times are IST. ', h('strong', null, 'Changes take effect on the next scan.')),
     body,
     addForm,
+    deletedBox,
   );
 
   async function reload() {
@@ -154,6 +158,47 @@ export const windows: View = (root) => {
         ),
       ),
     );
+    if (app.me?.super) void showDeleted();
+  }
+
+  /** Deleted days and windows, to restore (super admins). Shown only when there are some. */
+  async function showDeleted() {
+    let d: DeletedWindows;
+    try {
+      d = await api<DeletedWindows>('/api/admin/deleted');
+    } catch {
+      return;
+    }
+    if (!d.days.length && !d.windows.length) return mount(deletedBox);
+    const checks = (n: number) => (n ? `${n} check-in${n === 1 ? '' : 's'} kept` : 'no check-ins');
+    const restore = (path: string, what: string) => {
+      const b = h('button', { class: 'btn btn-sm', type: 'button' }, 'Restore');
+      b.onclick = () =>
+        void run(b, async () => {
+          await api(path, { body: {} });
+          toast(`${what} restored`, 'ok');
+          await reload();
+        });
+      return b;
+    };
+    mount(
+      deletedBox,
+      h(
+        'section',
+        { class: 'panel' },
+        h('div', { class: 'panel-head' }, h('h2', null, 'Deleted'), h('span', { class: 'muted small' }, 'Hidden from the scanner, the desk and every count. Nothing was erased.')),
+        h(
+          'ul',
+          { class: 'plain-list deleted-list' },
+          d.days.map((x) =>
+            h('li', null, h('span', null, h('strong', null, x.label), ` · ${fmtDay(x.date)} · ${x.windows} window${x.windows === 1 ? '' : 's'} · ${checks(x.checkins)} · deleted ${stamp(x.deletedAt)}`), restore(`/api/admin/days/${x.id}/restore`, x.label)),
+          ),
+          d.windows.map((x) =>
+            h('li', null, h('span', null, h('strong', null, x.label), ` on ${x.day} · ${checks(x.checkins)} · deleted ${stamp(x.deletedAt)}`), restore(`/api/admin/checkpoints/${x.id}/restore`, x.label)),
+          ),
+        ),
+      ),
+    );
   }
 
   const first = () => reload().catch((e) => mount(body, failed(e, () => (mount(body, loading()), void first()))));
@@ -169,7 +214,8 @@ function nextDate(date: string) {
 function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, haveRegs: boolean, now: number, reload: () => Promise<void>) {
   const rename = h('button', { class: 'btn btn-sm', type: 'button' }, 'Rename');
   const tmpl = h('button', { class: 'btn btn-sm', type: 'button' }, 'Add windows…');
-  const del = h('button', { class: 'btn btn-sm btn-ghost btn-danger', type: 'button' }, 'Delete day');
+  // Deleting (it can be undone) is for super admins.
+  const del = app.me?.super ? h('button', { class: 'btn btn-sm btn-ghost btn-danger', type: 'button' }, 'Delete day') : null;
 
   rename.onclick = async () => {
     const label = await promptDialog({
@@ -210,10 +256,12 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
     toast(`Added ${added} window${added === 1 ? '' : 's'} to ${day.label}`, 'ok');
     await reload();
   };
-  del.onclick = async () => {
-    const ok = await openDelete(day, cps.length);
-    if (ok) await run(null, reload);
-  };
+  if (del) {
+    del.onclick = async () => {
+      const ok = await openDelete(day, cps.length);
+      if (ok) await run(null, reload);
+    };
+  }
 
   const zero = haveRegs ? cps.filter((c) => stat.get(c.id)?.eligible === 0 && !c.everyone) : [];
   // Each window allows one check-in per person, so two windows for one meal open at the same time
@@ -303,7 +351,10 @@ function dayPanel(day: Day, cps: Checkpoint[], stat: Map<number, WindowStat>, ha
 function openDelete(day: Day, count: number) {
   return openDialog({
     title: `Delete ${day.label}?`,
-    body: [h('p', null, count ? `This also deletes its ${count} window${count === 1 ? '' : 's'}. A day with check-ins can't be deleted.` : 'This day has no windows.')],
+    body: [
+      h('p', null, count ? `Its ${count} window${count === 1 ? '' : 's'} go with it.` : 'This day has no windows.'),
+      h('p', { class: 'muted' }, 'Nothing is erased: the day is hidden from the scanner, the desk and every count, and its check-ins are kept. Restore it any time under Deleted, at the bottom of this page.'),
+    ],
     ok: 'Delete day',
     danger: true,
     onOk: async () => {
@@ -371,7 +422,7 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
   const i = inputs(cur.label, cur.start, cur.end, c.kind, cur.who, cur.tag);
   const save = h('button', { class: 'btn btn-sm btn-primary hidden', type: 'button' }, 'Save');
   const cancel = h('button', { class: 'btn btn-sm btn-ghost hidden', type: 'button' }, 'Cancel');
-  const del = h('button', { class: 'btn btn-sm btn-ghost btn-danger', type: 'button', 'aria-label': `Delete ${c.label}` }, 'Delete');
+  const del = app.me?.super ? h('button', { class: 'btn btn-sm btn-ghost btn-danger', type: 'button', 'aria-label': `Delete ${c.label}` }, 'Delete') : null;
   const err = h('div', { class: 'form-error small', role: 'alert' });
 
   const dirty = () => i.label.value !== cur.label || i.start.value !== cur.start || i.end.value !== cur.end || i.who.value !== cur.who || i.tag.value !== cur.tag;
@@ -421,10 +472,12 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
     err.textContent = '';
     refresh();
   };
-  del.onclick = async () => {
-    const ok = await openDialogDelete(c, day);
-    if (ok) await run(null, reload);
-  };
+  if (del) {
+    del.onclick = async () => {
+      const ok = await openDialogDelete(c, day);
+      if (ok) await run(null, reload);
+    };
+  }
   for (const el of [i.label, i.tag, i.start.input, i.end.input]) {
     el.addEventListener('input', refresh);
     el.addEventListener('keydown', (e) => {
@@ -584,7 +637,7 @@ function sortable(tbody: HTMLElement, day: Day, reload: () => Promise<void>): HT
 function openDialogDelete(c: Checkpoint, day: Day) {
   return openDialog({
     title: `Delete ${c.label} on ${day.label}?`,
-    body: [h('p', null, "A window with check-ins can't be deleted. Change its times instead.")],
+    body: [h('p', { class: 'muted' }, 'Nothing is erased: the window is hidden from the scanner, the desk and every count, and its check-ins are kept. Restore it any time under Deleted, at the bottom of this page.')],
     ok: 'Delete window',
     danger: true,
     onOk: async () => {

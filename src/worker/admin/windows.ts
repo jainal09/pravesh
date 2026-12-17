@@ -2,9 +2,10 @@
 
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import type { Checkpoint, Day } from '../../shared/api';
+import type { Checkpoint, Day, DeletedWindows } from '../../shared/api';
 import { KIND_LABEL, fmtDay, fmtTime, istToUtc, isKind, windowOrder, type Kind } from '../../shared/core';
-import { NEW_POSITION_SQL, WINDOW_NAME_SQL, idParam, isUniqueError, logChange, readJson, str, toCheckpoint, toDay, type CheckpointDbRow } from '../db';
+import { NEW_POSITION_SQL, WINDOW_NAME_SQL, idParam, isUniqueError, logChange, readJson, recountStatements, str, toCheckpoint, toDay, type CheckpointDbRow } from '../db';
+import { requireSuper } from '../auth';
 import { HttpError } from '../util';
 import { FOR_COUNT_SQL } from './upload';
 
@@ -36,7 +37,10 @@ windows.post('/days', async (c) => {
     await logChange(c.env.DB, c.get('user').username, `Added day ${label} (${fmtDay(date)})`);
     return c.json<Day>(toDay(row!));
   } catch (e) {
-    if (isUniqueError(e)) throw new HttpError(409, 'That day already exists.');
+    if (isUniqueError(e)) {
+      const gone = await c.env.DB.prepare('SELECT 1 FROM event_days WHERE date = ?1 AND deleted_at IS NOT NULL').bind(date).first();
+      throw new HttpError(409, gone ? 'A deleted day has this date. Restore it under Deleted, at the bottom of the page.' : 'That day already exists.');
+    }
     throw e;
   }
 });
@@ -48,7 +52,7 @@ windows.put('/days/:id', async (c) => {
   const db = c.env.DB;
   const [old, upd] = await db.batch([
     db.prepare('SELECT label FROM event_days WHERE id = ?1').bind(id),
-    db.prepare('UPDATE event_days SET label = ?2 WHERE id = ?1 RETURNING id, date, label').bind(id, label),
+    db.prepare('UPDATE event_days SET label = ?2 WHERE id = ?1 AND deleted_at IS NULL RETURNING id, date, label').bind(id, label),
   ]);
   const row = upd.results[0] as Record<string, unknown> | undefined;
   if (!row) throw new HttpError(404, 'Day not found.');
@@ -57,24 +61,72 @@ windows.put('/days/:id', async (c) => {
   return c.json<Day>(toDay(row));
 });
 
+/**
+ * Deleting a day hides it and its windows; nothing is removed, so check-ins stay and it can be
+ * restored. Their check-ins stop counting. Super admins only.
+ */
 windows.delete('/days/:id', async (c) => {
+  requireSuper(c);
   const id = idParam(c.req.param('id'));
   const db = c.env.DB;
-  const unused = 'NOT EXISTS (SELECT 1 FROM checkins WHERE checkpoint_id IN (SELECT id FROM checkpoints WHERE day_id = ?1))';
-  const [check] = await db.batch([
-    db.prepare(
-      `SELECT (SELECT COUNT(*) FROM event_days WHERE id = ?1) AS found, (SELECT label FROM event_days WHERE id = ?1) AS name,
-              EXISTS (SELECT 1 FROM checkins WHERE checkpoint_id IN (SELECT id FROM checkpoints WHERE day_id = ?1)) AS used`,
-    ).bind(id),
-    db.prepare(`DELETE FROM scans WHERE checkpoint_id IN (SELECT id FROM checkpoints WHERE day_id = ?1) AND ${unused}`).bind(id),
-    db.prepare(`DELETE FROM checkpoints WHERE day_id = ?1 AND ${unused}`).bind(id),
-    db.prepare(`DELETE FROM event_days WHERE id = ?1 AND ${unused}`).bind(id),
+  const now = Date.now();
+  const [day, cps] = await db.batch([
+    db.prepare('UPDATE event_days SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL RETURNING label').bind(id, now),
+    // The day's time on its windows, so restoring the day brings back exactly these.
+    db.prepare('UPDATE checkpoints SET deleted_at = ?2, updated_at = ?2 WHERE day_id = ?1 AND deleted_at IS NULL RETURNING id').bind(id, now),
   ]);
-  const r = check.results[0] as { found: number; used: number; name: string };
-  if (!r.found) throw new HttpError(404, 'Day not found.');
-  if (r.used) throw new HttpError(409, 'People have checked in on this day, so it cannot be deleted.');
-  await logChange(db, c.get('user').username, `Deleted day ${r.name} and its windows`);
+  const row = day.results[0] as { label: string } | undefined;
+  if (!row) throw new HttpError(404, 'Day not found.');
+  await db.batch(recountStatements(db, JSON.stringify((cps.results as { id: number }[]).map((r) => r.id))));
+  await logChange(db, c.get('user').username, `Deleted day ${row.label} and its windows (kept; can be restored)`);
   return c.json({ ok: true });
+});
+
+/** Brings back a deleted day with the windows deleted along with it. Super admins only. */
+windows.post('/days/:id/restore', async (c) => {
+  requireSuper(c);
+  const id = idParam(c.req.param('id'));
+  const db = c.env.DB;
+  const day = await db.prepare('SELECT label, deleted_at FROM event_days WHERE id = ?1').bind(id).first<{ label: string; deleted_at: number | null }>();
+  if (!day) throw new HttpError(404, 'Day not found.');
+  if (day.deleted_at === null) return c.json({ ok: true });
+  const [, cps] = await db.batch([
+    db.prepare('UPDATE event_days SET deleted_at = NULL WHERE id = ?1').bind(id),
+    db.prepare('UPDATE checkpoints SET deleted_at = NULL, updated_at = ?3 WHERE day_id = ?1 AND deleted_at = ?2 RETURNING id').bind(id, day.deleted_at, Date.now()),
+  ]);
+  await db.batch(recountStatements(db, JSON.stringify((cps.results as { id: number }[]).map((r) => r.id))));
+  await logChange(db, c.get('user').username, `Restored day ${day.label} and its windows`);
+  return c.json({ ok: true });
+});
+
+/** Deleted days and windows, newest first, with how many check-ins each keeps. */
+windows.get('/deleted', async (c) => {
+  const db = c.env.DB;
+  const [days, cps] = await db.batch([
+    db.prepare(
+      `SELECT d.id, d.date, d.label, d.deleted_at,
+              (SELECT COUNT(*) FROM checkpoints WHERE day_id = d.id AND deleted_at = d.deleted_at) AS windows,
+              (SELECT COUNT(*) FROM checkins k JOIN checkpoints p ON p.id = k.checkpoint_id WHERE p.day_id = d.id AND k.status = 'ok') AS checkins
+       FROM event_days d WHERE d.deleted_at IS NOT NULL ORDER BY d.deleted_at DESC`,
+    ),
+    // Windows deleted on their own, on a day that is still there.
+    db.prepare(
+      `SELECT w.id, w.kind, w.label, w.deleted_at, d.label AS day, d.date,
+              (SELECT COUNT(*) FROM checkins WHERE checkpoint_id = w.id AND status = 'ok') AS checkins
+       FROM checkpoints w JOIN event_days d ON d.id = w.day_id
+       WHERE w.deleted_at IS NOT NULL AND d.deleted_at IS NULL ORDER BY w.deleted_at DESC`,
+    ),
+  ]);
+  c.header('cache-control', 'no-store');
+  return c.json<DeletedWindows>({
+    days: (days.results as Record<string, unknown>[]).map((r) => ({
+      id: r.id as number, date: r.date as string, label: r.label as string, deletedAt: r.deleted_at as number, windows: r.windows as number, checkins: r.checkins as number,
+    })),
+    windows: (cps.results as Record<string, unknown>[]).map((r) => ({
+      id: r.id as number, kind: r.kind as Kind, label: r.label as string, day: r.day as string, date: r.date as string,
+      deletedAt: r.deleted_at as number, checkins: r.checkins as number,
+    })),
+  });
 });
 
 /**
@@ -88,7 +140,7 @@ windows.put('/days/:id/order', async (c) => {
     throw new HttpError(400, 'Send the windows in their new order.');
   }
   const db = c.env.DB;
-  const { results } = await db.prepare('SELECT w.id, w.label, d.label AS day FROM checkpoints w JOIN event_days d ON d.id = w.day_id WHERE w.day_id = ?1')
+  const { results } = await db.prepare('SELECT w.id, w.label, d.label AS day FROM checkpoints w JOIN event_days d ON d.id = w.day_id WHERE w.day_id = ?1 AND w.deleted_at IS NULL')
     .bind(id)
     .all<{ id: number; label: string; day: string }>();
   if (!results.length) throw new HttpError(404, 'That day has no windows.');
@@ -97,7 +149,7 @@ windows.put('/days/:id/order', async (c) => {
     throw new HttpError(409, 'The windows changed since this page loaded. Reload it and try again.');
   }
   // updated_at stays: the order is not a change to who may check in, so desks need not re-pull people.
-  await db.prepare('UPDATE checkpoints SET position = j.key + 1 FROM json_each(?2) j WHERE checkpoints.id = j.value AND checkpoints.day_id = ?1')
+  await db.prepare('UPDATE checkpoints SET position = j.key + 1 FROM json_each(?2) j WHERE checkpoints.id = j.value AND checkpoints.day_id = ?1 AND checkpoints.deleted_at IS NULL')
     .bind(id, JSON.stringify(ids))
     .run();
   const name = new Map(results.map((r) => [r.id, r.label]));
@@ -108,7 +160,7 @@ windows.put('/days/:id/order', async (c) => {
 windows.post('/days/:id/template', async (c) => {
   const id = idParam(c.req.param('id'));
   const db = c.env.DB;
-  const day = await db.prepare('SELECT date, label FROM event_days WHERE id = ?1').bind(id).first<{ date: string; label: string }>();
+  const day = await db.prepare('SELECT date, label FROM event_days WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<{ date: string; label: string }>();
   if (!day) throw new HttpError(404, 'Day not found.');
   const now = Date.now();
   // Optional { kinds: [...] } picks which default windows to add; the default is all of them.
@@ -124,7 +176,7 @@ windows.post('/days/:id/template', async (c) => {
       db.prepare(
         `INSERT INTO checkpoints (day_id, kind, label, start_at, end_at, everyone_eligible, updated_at, position)
          SELECT ?1, ?2, ?3, ?4, ?5, 0, ?6, ${NEW_POSITION_SQL('?1')}
-         WHERE NOT EXISTS (SELECT 1 FROM checkpoints WHERE day_id = ?1 AND kind = ?2)
+         WHERE NOT EXISTS (SELECT 1 FROM checkpoints WHERE day_id = ?1 AND kind = ?2 AND deleted_at IS NULL)
          RETURNING ${CP_COLS}`,
       ).bind(id, t.kind, KIND_LABEL[t.kind], istToUtc(day.date, t.start), istToUtc(day.date, t.end), now),
     ),
@@ -166,7 +218,7 @@ function parseInput(b: Record<string, unknown>): ParsedInput {
 }
 
 async function dayOf(db: D1Database, dayId: number): Promise<{ date: string; label: string }> {
-  const day = await db.prepare('SELECT date, label FROM event_days WHERE id = ?1').bind(dayId).first<{ date: string; label: string }>();
+  const day = await db.prepare('SELECT date, label FROM event_days WHERE id = ?1 AND deleted_at IS NULL').bind(dayId).first<{ date: string; label: string }>();
   if (!day) throw new HttpError(400, 'That day does not exist.');
   return day;
 }
@@ -224,14 +276,14 @@ windows.put('/checkpoints/:id', async (c) => {
   const p = parseInput(await readJson(c.req));
   const { date, label: dayLabel } = await dayOf(db, p.dayId);
   const old = await db.prepare(
-    `SELECT w.${CP_COLS.split(', ').join(', w.')}, d.label AS day_label FROM checkpoints w JOIN event_days d ON d.id = w.day_id WHERE w.id = ?1`,
+    `SELECT w.${CP_COLS.split(', ').join(', w.')}, d.label AS day_label FROM checkpoints w JOIN event_days d ON d.id = w.day_id WHERE w.id = ?1 AND w.deleted_at IS NULL`,
   ).bind(id).first<OldWindow>();
   // Scans read the window fresh every time, so this applies to the very next scan.
   const row = await db.prepare(
     `UPDATE checkpoints SET day_id = ?2, kind = ?3, label = ?4, start_at = ?5, end_at = ?6, everyone_eligible = ?7, for_kind = ?8,
        for_col = ?9, for_val = ?10, tagline = ?11, updated_at = ?12,
        position = CASE WHEN day_id = ?2 THEN position ELSE ${NEW_POSITION_SQL('?2')} END
-     WHERE id = ?1 RETURNING ${CP_COLS}`,
+     WHERE id = ?1 AND deleted_at IS NULL RETURNING ${CP_COLS}`,
   ).bind(
     id, p.dayId, p.kind, p.label, istToUtc(date, p.startTime), istToUtc(date, p.endTime), p.everyone ? 1 : 0, p.forKind, p.forCol, p.forVal, p.tagline,
     Date.now(),
@@ -244,22 +296,38 @@ windows.put('/checkpoints/:id', async (c) => {
   return c.json<Checkpoint>(toCheckpoint(row));
 });
 
+/** Deleting a window hides it; its check-ins stay (and stop counting) and it can be restored. Super admins only. */
 windows.delete('/checkpoints/:id', async (c) => {
+  requireSuper(c);
   const id = idParam(c.req.param('id'));
   const db = c.env.DB;
-  const unused = 'NOT EXISTS (SELECT 1 FROM checkins WHERE checkpoint_id = ?1)';
-  const [check] = await db.batch([
-    db.prepare(
-      `SELECT (SELECT COUNT(*) FROM checkpoints WHERE id = ?1) AS found, ${WINDOW_NAME_SQL('?1')} AS name,
-              EXISTS (SELECT 1 FROM checkins WHERE checkpoint_id = ?1) AS used`,
-    ).bind(id),
-    db.prepare(`DELETE FROM scans WHERE checkpoint_id = ?1 AND ${unused}`).bind(id),
-    db.prepare(`DELETE FROM checkpoints WHERE id = ?1 AND ${unused}`).bind(id),
+  const now = Date.now();
+  const [name, upd] = await db.batch([
+    db.prepare(`SELECT ${WINDOW_NAME_SQL('?1')} AS name`).bind(id),
+    db.prepare('UPDATE checkpoints SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND deleted_at IS NULL').bind(id, now),
+    ...recountStatements(db, JSON.stringify([id])),
   ]);
-  const r = check.results[0] as { found: number; used: number; name: string };
-  if (!r.found) throw new HttpError(404, 'Window not found.');
-  if (r.used) throw new HttpError(409, 'People have checked in here, so this window cannot be deleted.');
-  await logChange(db, c.get('user').username, `Deleted window ${r.name}`);
+  if (!upd.meta.changes) throw new HttpError(404, 'Window not found.');
+  await logChange(db, c.get('user').username, `Deleted window ${(name.results[0] as { name: string | null }).name} (kept; can be restored)`);
+  return c.json({ ok: true });
+});
+
+/** Brings back a window deleted on its own (a window of a deleted day comes back with the day). Super admins only. */
+windows.post('/checkpoints/:id/restore', async (c) => {
+  requireSuper(c);
+  const id = idParam(c.req.param('id'));
+  const db = c.env.DB;
+  const w = await db.prepare(`SELECT w.day_id, w.deleted_at, d.deleted_at AS day_deleted, ${WINDOW_NAME_SQL('w.id')} AS name FROM checkpoints w JOIN event_days d ON d.id = w.day_id WHERE w.id = ?1`)
+    .bind(id).first<{ day_id: number; deleted_at: number | null; day_deleted: number | null; name: string }>();
+  if (!w) throw new HttpError(404, 'Window not found.');
+  if (w.day_deleted !== null) throw new HttpError(409, 'Its day is deleted: restore the day instead.');
+  if (w.deleted_at === null) return c.json({ ok: true });
+  await db.batch([
+    // Back at the end of its day's list.
+    db.prepare(`UPDATE checkpoints SET deleted_at = NULL, updated_at = ?2, position = ${NEW_POSITION_SQL('?3')} WHERE id = ?1`).bind(id, Date.now(), w.day_id),
+    ...recountStatements(db, JSON.stringify([id])),
+  ]);
+  await logChange(db, c.get('user').username, `Restored window ${w.name}`);
   return c.json({ ok: true });
 });
 

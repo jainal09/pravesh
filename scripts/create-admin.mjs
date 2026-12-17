@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Creates an account, or resets the password of an existing one.
 //
-//   node scripts/create-admin.mjs <username> [--role admin|volunteer] [--remote] [--password <pw>] [--password-file <path>]
+//   node scripts/create-admin.mjs <username> [--role admin|volunteer] [--super] [--remote] [--password <pw>] [--password-file <path>]
+// --super makes the admin a super admin (deletes days and windows, deletes all data, manages accounts).
 //
 // The password is generated unless --password is given (same alphabet as the dashboard) and hashed with PBKDF2-SHA256,
 // 50,000 iterations and a 16-byte salt, matching src/worker/auth.ts. Without --remote it writes
@@ -20,13 +21,14 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 function usage(msg) {
   if (msg) console.error(msg);
-  console.error('Usage: node scripts/create-admin.mjs <username> [--role admin|volunteer] [--remote] [--password <pw>] [--password-file <path>]');
+  console.error('Usage: node scripts/create-admin.mjs <username> [--role admin|volunteer] [--super] [--remote] [--password <pw>] [--password-file <path>]');
   process.exit(1);
 }
 
 const args = process.argv.slice(2);
 let username = null;
 let role = 'admin';
+let superAdmin = false;
 let remote = false;
 let passwordFile = null;
 let chosen = null;
@@ -35,6 +37,7 @@ for (let i = 0; i < args.length; i++) {
   if (a === '--remote') remote = true;
   else if (a === '--local') remote = false;
   else if (a === '--role') role = args[++i];
+  else if (a === '--super') superAdmin = true;
   else if (a === '--password-file') passwordFile = args[++i];
   else if (a === '--password') chosen = args[++i];
   else if (a === '-h' || a === '--help') usage();
@@ -68,10 +71,10 @@ const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 // Upsert on username: a new account, or fresh credentials for an existing one (keeping its id,
 // so upload logs and check-ins still show who did them). Old sessions and lockouts are cleared.
 const sql = [
-  `INSERT INTO admins (username, pass_hash, salt, iterations, role, disabled, created_at)
-   VALUES (${q(username)}, ${q(hash.toString('base64'))}, ${q(salt.toString('base64'))}, ${ITERATIONS}, ${q(role)}, 0, ${Date.now()})
+  `INSERT INTO admins (username, pass_hash, salt, iterations, role, super, disabled, created_at)
+   VALUES (${q(username)}, ${q(hash.toString('base64'))}, ${q(salt.toString('base64'))}, ${ITERATIONS}, ${q(role)}, ${superAdmin && role === 'admin' ? 1 : 0}, 0, ${Date.now()})
    ON CONFLICT(username) DO UPDATE SET pass_hash = excluded.pass_hash, salt = excluded.salt,
-     iterations = excluded.iterations, role = excluded.role, disabled = 0`,
+     iterations = excluded.iterations, role = excluded.role, super = excluded.super, disabled = 0`,
   `DELETE FROM sessions WHERE admin_id = (SELECT id FROM admins WHERE username = ${q(username)})`,
   `DELETE FROM login_attempts WHERE key = ${q('u:' + username)}`,
 ].join('; ');

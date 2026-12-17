@@ -16,7 +16,7 @@ describe('authentication (acceptance 10)', () => {
     const c = new Client();
     const res = await c.req('POST', '/api/login', { username: 'Asha', password: 'a long secret phrase' });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ username: 'asha', role: 'admin', eventName: 'QUIZCON' });
+    expect(await res.json()).toEqual({ username: 'asha', role: 'admin', super: true, eventName: 'QUIZCON' });
     const cookie = res.headers.get('set-cookie')!;
     expect(cookie).toMatch(/^pv_s=[A-Za-z0-9_-]{40,}/);
     expect(cookie).toMatch(/HttpOnly/i);
@@ -28,7 +28,7 @@ describe('authentication (acceptance 10)', () => {
     const stored = await env.DB.prepare('SELECT id FROM sessions').all<{ id: string }>();
     expect(stored.results.map((s) => s.id)).not.toContain(raw);
 
-    expect(await c.get('/api/me')).toEqual({ username: 'asha', role: 'admin', eventName: 'QUIZCON' });
+    expect(await c.get('/api/me')).toEqual({ username: 'asha', role: 'admin', super: true, eventName: 'QUIZCON' });
     await c.post('/api/logout');
     await c.get('/api/me', 401);
   });

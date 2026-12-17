@@ -13,7 +13,7 @@ const me = new Hono<AppEnv>();
 me.get('/me', async (c) => {
   const { user, results } = await userBatch(c, [c.env.DB.prepare("SELECT value FROM meta WHERE key = 'event_name'")]);
   const eventName = (results[0].results[0] as { value?: string } | undefined)?.value ?? '';
-  return c.json<Me>({ username: user.username, role: user.role, eventName });
+  return c.json<Me>({ username: user.username, role: user.role, super: user.super, eventName });
 });
 
 me.post('/logout-all', async (c) => {

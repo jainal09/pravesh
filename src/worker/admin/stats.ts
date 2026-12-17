@@ -19,7 +19,7 @@ export async function readMeta(db: D1Database): Promise<Record<string, string>> 
 
 const recentCols = (c: string) =>
   `${c}.id, ${c}.attendee_id, a.name, a.is_test, ${c}.checkpoint_id, p.kind, p.label, ${T(c)} AS t, ${c}.source, ${c}.device_id, ad.username`;
-const recentJoins = 'JOIN attendees a ON a.id = c.attendee_id JOIN checkpoints p ON p.id = c.checkpoint_id LEFT JOIN admins ad ON ad.id = c.admin_id';
+const recentJoins = 'JOIN attendees a ON a.id = c.attendee_id JOIN checkpoints p ON p.id = c.checkpoint_id AND p.deleted_at IS NULL LEFT JOIN admins ad ON ad.id = c.admin_id';
 
 /** Latest 20 winning check-ins overall. For ok rows updated_at equals server_time, so its index gives the order. */
 const RECENT_SQL = `SELECT ${recentCols('c')} FROM
@@ -54,7 +54,7 @@ stats.get('/stats', async (c) => {
     db.prepare(`SELECT key, value FROM meta WHERE key IN (${META_KEYS.map((k) => `'${k}'`).join(', ')})`),
     db.prepare(
       `SELECT c.id, c.day_id, d.date, c.kind, c.label, c.start_at, c.end_at, c.everyone_eligible, c.for_kind, c.for_col, c.for_val, c.for_count, c.ok_count
-       FROM checkpoints c JOIN event_days d ON d.id = c.day_id ORDER BY d.date, c.position, c.start_at, c.id`,
+       FROM checkpoints c JOIN event_days d ON d.id = c.day_id WHERE c.deleted_at IS NULL ORDER BY d.date, c.position, c.start_at, c.id`,
     ),
     db.prepare(RECENT_SQL),
     db.prepare("SELECT COUNT(*) AS n FROM checkins WHERE status = 'duplicate_flagged' AND reviewed_at IS NULL"),

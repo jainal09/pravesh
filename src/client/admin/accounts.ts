@@ -5,9 +5,14 @@ import type { Account, Role } from '../../shared/api';
 import { app, confirmDialog, failed, loading, openDialog, pageHead, run, secretBox, stamp, status, type View } from './ui';
 
 const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', volunteer: 'Volunteer' };
-const ROLE_HELP = 'Volunteers can use the Scanner and Manual check-in only. Admins can do everything.';
+/** The role select also offers Super admin: an admin who can delete days and windows, delete all data and manage accounts. */
+type Pick = Role | 'super';
+const PICK_LABEL: Record<Pick, string> = { volunteer: 'Volunteer', admin: 'Admin', super: 'Super admin' };
+const ROLE_HELP = 'Volunteers can use the Scanner and Manual check-in only. Admins run the event. Super admins can also delete days and windows, delete all data and manage accounts.';
 
 export const accounts: View = (root) => {
+  // Only super admins manage accounts; everyone else sees the list and changes their own password.
+  const canManage = !!app.me?.super;
   const list = h('div', null, loading());
   const created = h('div', null);
 
@@ -58,12 +63,14 @@ export const accounts: View = (root) => {
     pageHead('Accounts'),
     tips('accounts', [{ id: 'logins', text: 'Give each volunteer a login, and change weak passwords here', target: '#accounts-list' }], '/help#accounts'),
     h('section', { class: 'panel', id: 'accounts-list' }, h('div', { class: 'panel-head' }, h('h2', null, 'People who can log in')), list),
-    h(
-      'section',
-      { class: 'panel' },
-      h('div', { class: 'panel-head' }, h('h2', null, 'Create an account')),
-      h('div', { class: 'panel-body' }, h('p', { class: 'small muted' }, ROLE_HELP, ' Type a password of at least 10 characters, or leave it empty to get a random one (shown once).'), createForm, created),
-    ),
+    canManage
+      ? h(
+          'section',
+          { class: 'panel' },
+          h('div', { class: 'panel-head' }, h('h2', null, 'Create an account')),
+          h('div', { class: 'panel-body' }, h('p', { class: 'small muted' }, ROLE_HELP, ' Type a password of at least 10 characters, or leave it empty to get a random one (shown once).'), createForm, created),
+        )
+      : h('p', { class: 'small muted' }, 'Only a super admin can create accounts, reset passwords, change roles, or disable and delete accounts. You can change your own password below.'),
     mine(),
   );
 
@@ -88,19 +95,21 @@ export const accounts: View = (root) => {
             null,
             accts.map((a) => {
               const self = a.username.toLowerCase() === me;
+              const cur: Pick = a.super ? 'super' : a.role;
               const roleSel = h(
                 'select',
-                { 'aria-label': `Role for ${a.username}`, disabled: self, class: 'in-role' },
-                (['volunteer', 'admin'] as Role[]).map((r) => h('option', { value: r, selected: r === a.role }, ROLE_LABEL[r])),
+                { 'aria-label': `Role for ${a.username}`, disabled: self || !canManage, class: 'in-role' },
+                (['volunteer', 'admin', 'super'] as Pick[]).map((r) => h('option', { value: r, selected: r === cur }, PICK_LABEL[r])),
               );
               roleSel.onchange = () => {
-                const next = roleSel.value as Role;
+                const next = roleSel.value as Pick;
+                const body = next === 'super' ? { role: 'admin', super: true } : next === 'admin' ? { role: 'admin', super: false } : { role: 'volunteer' };
                 void run(null, async () => {
                   try {
-                    await api(`/api/admin/accounts/${a.id}`, { method: 'PUT', body: { role: next } });
-                    toast(`${a.username} is now ${ROLE_LABEL[next].toLowerCase()}`, 'ok');
+                    await api(`/api/admin/accounts/${a.id}`, { method: 'PUT', body });
+                    toast(`${a.username} is now ${next === 'super' ? 'a super admin' : PICK_LABEL[next].toLowerCase()}`, 'ok');
                   } catch (e) {
-                    roleSel.value = a.role;
+                    roleSel.value = cur;
                     throw e;
                   }
                   await load();
@@ -162,7 +171,7 @@ export const accounts: View = (root) => {
                 h('td', null, a.disabled ? status('err', 'Disabled', '✕') : status('ok', 'Active', '✓')),
                 h('td', { class: 'num' }, a.sessions),
                 h('td', { class: 'nowrap muted' }, stamp(a.createdAt)),
-                h('td', { class: 'row-actions' }, reset, signOut, self ? null : disable, self ? null : del),
+                h('td', { class: 'row-actions' }, canManage ? [reset, signOut, self ? null : disable, self ? null : del] : null),
               );
             }),
           ),

@@ -13,7 +13,7 @@ export type Role = 'admin' | 'volunteer';
 // GET  /api/me           -> Me              (401 if not logged in)
 // POST /api/me/password  { current, next } -> { ok: true }
 export interface LoginRequest { username: string; password: string }
-export interface Me { username: string; role: Role; eventName: string }
+export interface Me { username: string; role: Role; super: boolean /* may delete days and windows, delete all data, manage accounts */; eventName: string }
 
 // ---------- Checkpoints (any logged-in user) ----------
 // GET /api/checkpoints -> CheckpointsResponse
@@ -205,6 +205,13 @@ export type RegistrantStatus = 'in' | 'out' | 'no_email' | 'not_emailed' | 'canc
 // POST /api/admin/registrants/:id/restore           -> { ok }
 // GET  /api/admin/registrants.csv?<the list filters> -> text/csv   the list as shown, every page
 // GET  /api/admin/export/attendance.csv              -> text/csv   one row per person, one column per window
+// DELETE /api/admin/days/:id, DELETE /api/admin/checkpoints/:id -> { ok }   super admins only: hidden, not
+//      removed; their check-ins stay but stop counting. POST .../:id/restore brings them back.
+// GET  /api/admin/deleted -> DeletedWindows
+export interface DeletedWindows {
+  days: { id: number; date: string; label: string; deletedAt: number; windows: number; checkins: number }[];
+  windows: { id: number; kind: Kind; label: string; day: string; date: string; deletedAt: number; checkins: number }[]; // deleted on their own
+}
 // POST /api/admin/registrants  NewPerson -> { person: AddedPerson }
 //      409 { error, matches } when someone like this is already registered; send confirm: true to add anyway
 //      (not possible when the same name and email are already there).
@@ -394,4 +401,4 @@ export interface Settings { eventName: string }
 // PUT    /api/admin/accounts/:id             { role?, disabled? } -> { account: Account }
 // POST   /api/admin/accounts/:id/logout-all  -> { ok }
 // DELETE /api/admin/accounts/:id             -> { ok }   (not yourself)
-export interface Account { id: number; username: string; role: Role; disabled: boolean; createdAt: number; sessions: number }
+export interface Account { id: number; username: string; role: Role; super: boolean; disabled: boolean; createdAt: number; sessions: number }

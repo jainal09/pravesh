@@ -7,11 +7,12 @@ import { hashPassword } from '../../src/worker/auth';
 export const BASE = 'https://pravesh.test';
 
 /** Inserts an account straight into D1 (there is no sign-up route). Low iterations keep tests fast. */
-export async function seedAccount(username: string, password: string, role: 'admin' | 'volunteer' = 'admin') {
+/** A test account. Admins are super admins unless `isSuper` is false. */
+export async function seedAccount(username: string, password: string, role: 'admin' | 'volunteer' = 'admin', isSuper = true) {
   const h = await hashPassword(password, 1000);
   await env.DB.prepare(
-    'INSERT INTO admins (username, pass_hash, salt, iterations, role, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)',
-  ).bind(username, h.pass_hash, h.salt, h.iterations, role, Date.now()).run();
+    'INSERT INTO admins (username, pass_hash, salt, iterations, role, super, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
+  ).bind(username, h.pass_hash, h.salt, h.iterations, role, role === 'admin' && isSuper ? 1 : 0, Date.now()).run();
 }
 
 /** A tiny browser: keeps the session cookie and sends a same-origin Origin header. */

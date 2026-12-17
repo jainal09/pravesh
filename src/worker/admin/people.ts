@@ -54,7 +54,7 @@ async function checkinsFor(db: D1Database, rows: Record<string, unknown>[]): Pro
   const { results } = await db
     .prepare(
       `SELECT c.attendee_id AS a, d.label AS day, d.date, p.kind, p.label, ${T('c')} AS t
-       FROM checkins c JOIN checkpoints p ON p.id = c.checkpoint_id JOIN event_days d ON d.id = p.day_id
+       FROM checkins c JOIN checkpoints p ON p.id = c.checkpoint_id AND p.deleted_at IS NULL JOIN event_days d ON d.id = p.day_id
        WHERE c.status = 'ok' AND c.attendee_id IN (SELECT value FROM json_each(?1))
        ORDER BY d.date, p.position, p.start_at, p.id`,
     )
@@ -547,11 +547,13 @@ people.post('/checkins/:id/undo', async (c) => {
     db.prepare(
       `UPDATE meta SET value = MAX(CAST(value AS INTEGER) - 1, 0)
        WHERE key = 'people_checked_in' AND ${stillOk} AND ${REAL('?2')}
-         AND NOT EXISTS (SELECT 1 FROM checkins WHERE attendee_id = ?2 AND status = 'ok' AND id != ?1)`,
+         AND NOT EXISTS (SELECT 1 FROM checkins k JOIN checkpoints p ON p.id = k.checkpoint_id AND p.deleted_at IS NULL
+                         WHERE k.attendee_id = ?2 AND k.status = 'ok' AND k.id != ?1)`,
     ).bind(id, row.attendee_id),
     db.prepare(
       `UPDATE attendees SET first_checkin_at =
-         (SELECT MIN(${T('c')}) FROM checkins c WHERE c.attendee_id = ?2 AND c.status = 'ok' AND c.id != ?1)
+         (SELECT MIN(${T('c')}) FROM checkins c JOIN checkpoints p ON p.id = c.checkpoint_id AND p.deleted_at IS NULL
+          WHERE c.attendee_id = ?2 AND c.status = 'ok' AND c.id != ?1)
        WHERE id = ?2 AND ${stillOk}`,
     ).bind(id, row.attendee_id),
     mark,

@@ -36,7 +36,8 @@ export const data: View = (root) => {
     ),
     h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Settings')), settingsBox),
     changes(),
-    danger(),
+    // Deleting all data is for super admins.
+    app.me?.super ? danger() : null,
   );
 
   async function loadSettings() {

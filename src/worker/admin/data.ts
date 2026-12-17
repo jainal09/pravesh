@@ -7,6 +7,7 @@ import { KIND_BIT, KIND_LABEL, KINDS, regCode } from '../../shared/core';
 import { T, idParam, logChange, readJson, str } from '../db';
 import { passUrl } from '../pass';
 import { HttpError, csvResponse, isoIst, toCsv } from '../util';
+import { requireSuper } from '../auth';
 
 const data = new Hono<AppEnv>();
 
@@ -59,7 +60,7 @@ data.get('/export/attendance.csv', async (c) => {
       `SELECT id, name, email, phone, institution, reg_mask, added_by FROM attendees
        WHERE is_test = 0 AND cancelled_at IS NULL ORDER BY institution COLLATE NOCASE, name COLLATE NOCASE, id`,
     ),
-    db.prepare('SELECT p.id, p.label, d.label AS day, d.date FROM checkpoints p JOIN event_days d ON d.id = p.day_id ORDER BY d.date, p.position, p.start_at, p.id'),
+    db.prepare('SELECT p.id, p.label, d.label AS day, d.date FROM checkpoints p JOIN event_days d ON d.id = p.day_id WHERE p.deleted_at IS NULL ORDER BY d.date, p.position, p.start_at, p.id'),
     db.prepare(`SELECT c.attendee_id AS a, c.checkpoint_id AS p, ${T('c')} AS t FROM checkins c WHERE c.status = 'ok'`),
   ]);
   const windows = cps.results as { id: number; label: string; day: string; date: string }[];
@@ -84,6 +85,7 @@ data.get('/export/attendance.csv', async (c) => {
 
 /** Deletes all personal data. Accounts, days and windows stay. */
 data.post('/purge', async (c) => {
+  requireSuper(c);
   if ((await readJson(c.req)).confirm !== 'DELETE') throw new HttpError(400, 'Type DELETE to confirm.');
   const db = c.env.DB;
   // Children first, so no foreign-key cascade has to look anything up.
