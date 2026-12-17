@@ -1,5 +1,8 @@
-// Times of day as typed and shown on the Windows page: 24-hour (13:30) or 12-hour (1:30 PM).
-// The server always stores 24-hour "HH:MM". No DOM here, so tests and the worker can use it.
+// Times of day as typed and shown: 24-hour (13:30) or 12-hour (1:30 PM), one choice per device that
+// every screen follows (dashboard, scanner, help desk, pass). The server, exports and the Changes list
+// stay 24-hour. No DOM needed here, so tests and the worker can load it.
+
+import { fmtTime as time24, fmtTimeSec as sec24 } from './core';
 
 export type Clock = '12' | '24';
 
@@ -25,4 +28,44 @@ export function parseTime(text: string): string | null {
   }
   if (hh > 23 || mm > 59) return null;
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+const KEY = 'pv_clock';
+
+/** This device's choice, or its own clock setting until one is made. */
+export function clockPref(): Clock {
+  try {
+    const v = typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY);
+    if (v === '12' || v === '24') return v;
+  } catch {
+    // private mode: fall through
+  }
+  try {
+    const cycle = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle;
+    return cycle === 'h11' || cycle === 'h12' ? '12' : '24';
+  } catch {
+    return '24';
+  }
+}
+
+/** Keep the choice on this device and tell the open page (event "pv:clock") so it can redraw. */
+export function setClockPref(c: Clock): void {
+  try {
+    localStorage.setItem(KEY, c);
+  } catch {
+    // not kept: fine for this visit
+  }
+  // Only in a browser page; written loosely so the worker's types accept it too.
+  const g = globalThis as unknown as { dispatchEvent?: (e: unknown) => boolean; CustomEvent?: new (type: string, init?: unknown) => unknown };
+  if (g.dispatchEvent && g.CustomEvent) g.dispatchEvent(new g.CustomEvent('pv:clock', { detail: c }));
+}
+
+/** A time of day on the event clock (IST), the way this device shows times: "13:05" or "1:05 PM". */
+export const clockTime = (ms: number): string => showClock(time24(ms), clockPref());
+
+/** The same with seconds: "13:05:42" or "1:05:42 PM". */
+export function clockTimeSec(ms: number): string {
+  const s = sec24(ms);
+  if (clockPref() === '24') return s;
+  return showClock(s.slice(0, 5), '12').replace(/ (AM|PM)$/, `:${s.slice(6, 8)} $1`);
 }

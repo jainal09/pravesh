@@ -1,6 +1,6 @@
 // Small helpers shared by the dashboard sections.
 
-import { ApiError, KINDS, KIND_LABEL, KIND_LETTER, api, fmtDay, h, maskToKinds, toast, utcToIst, type Kind } from '../lib';
+import { ApiError, KINDS, KIND_LABEL, KIND_LETTER, api, clockPref, fmtDay, fmtTime, fmtTimeSec, h, maskToKinds, toast, utcToIst, type Kind } from '../lib';
 import type { CheckpointsResponse, Day, Me } from '../../shared/api';
 
 export type View = (root: HTMLElement, ctx: ViewCtx) => void | (() => void);
@@ -55,28 +55,28 @@ export const LOCAL_IST = new Date().getTimezoneOffset() === -330;
 export const IST = LOCAL_IST ? '' : ' IST';
 
 const localDay = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-const localTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const localSec = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+// In this browser's own time zone, 12- or 24-hour as this device shows times.
+const localTime = (ms: number, sec = false) =>
+  new Intl.DateTimeFormat(clockPref() === '12' ? 'en-US' : 'en-GB', {
+    hour: clockPref() === '12' ? 'numeric' : '2-digit', minute: '2-digit', ...(sec ? { second: '2-digit' } : {}), hour12: clockPref() === '12',
+  }).format(ms);
 const localZone = (ms: number) =>
   new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(ms).find((p) => p.type === 'timeZoneName')?.value ?? '';
 
 /** "13:05" today, "Thu 10 Dec, 13:05" otherwise, on the event's clock (a check-in). */
 export function when(ms: number, now = Date.now()): string {
   const d = utcToIst(ms);
-  return (d.date === utcToIst(now).date ? d.time : `${fmtDay(d.date)}, ${d.time}`) + IST;
+  return (d.date === utcToIst(now).date ? fmtTime(ms) : `${fmtDay(d.date)}, ${fmtTime(ms)}`) + IST;
 }
 
 /** "Thu 10 Dec, 13:05": when something happened, in this browser's time ("…, 00:35 EST" outside India). */
 export function stamp(ms: number): string {
-  if (LOCAL_IST) {
-    const d = utcToIst(ms);
-    return `${fmtDay(d.date)}, ${d.time}`;
-  }
-  return `${localDay.format(ms).replace(',', '')}, ${localTime.format(ms)} ${localZone(ms)}`;
+  if (LOCAL_IST) return `${fmtDay(utcToIst(ms).date)}, ${fmtTime(ms)}`;
+  return `${localDay.format(ms).replace(',', '')}, ${localTime(ms)} ${localZone(ms)}`;
 }
 
 /** "13:05:42" now, in this browser's time (zone named outside India). */
-export const clock = (ms: number) => (LOCAL_IST ? new Date(ms + 330 * 60_000).toISOString().slice(11, 19) : `${localSec.format(ms)} ${localZone(ms)}`);
+export const clock = (ms: number) => (LOCAL_IST ? fmtTimeSec(ms) : `${localTime(ms, true)} ${localZone(ms)}`);
 
 export const dayName = (day: Pick<Day, 'label' | 'date'> | undefined, date: string) =>
   day ? `${day.label} · ${fmtDay(day.date)}` : fmtDay(date);

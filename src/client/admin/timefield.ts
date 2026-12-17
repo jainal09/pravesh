@@ -2,68 +2,34 @@
 // 12-hour (1:30 PM) by a switch kept on this device. Underneath they always give and take 24-hour
 // "HH:MM", which is what the server stores, so nothing else changes with the switch.
 
-import { h } from '../lib';
-import { parseTime, showClock, type Clock } from '../../shared/clock';
+import { clockPref, h, parseTime, showClock, type Clock } from '../lib';
 
 export { parseTime, type Clock };
 
-const KEY = 'pv_clock';
 const STEP_LIST = 15; // minutes between times in the list
 const STEP_KEY = 5; // minutes per arrow key
 
-/** The device's choice, or its own clock setting the first time. */
-export function clockPref(): Clock {
-  try {
-    const v = localStorage.getItem(KEY);
-    if (v === '12' || v === '24') return v;
-  } catch {
-    // private mode: fall through
-  }
-  const cycle = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle;
-  return cycle === 'h11' || cycle === 'h12' ? '12' : '24';
-}
+/** "13:05" as this device shows it now: "13:05", or "1:05 PM". */
+export const showTime = (t24: string, c: Clock = clockPref()): string => showClock(t24, c);
 
-let clock: Clock = clockPref();
 const fields = new Set<TimeField>();
 
-/** "13:05" as this page shows it now: "13:05", or "1:05 PM". */
-export const showTime = (t24: string, c: Clock = clock): string => showClock(t24, c);
+// The device's choice changed (the switch on this page, or on the help desk): show every box anew.
+if (typeof window !== 'undefined') {
+  addEventListener('pv:clock', () => {
+    for (const f of [...fields]) {
+      if (!f.el.isConnected) fields.delete(f);
+      else f.reformat();
+    }
+    closeList();
+  });
+}
 
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const fromMin = (n: number) => {
   const v = ((n % 1440) + 1440) % 1440;
   return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
 };
-
-/** Switch every time box on the page (and the device's choice) to 12- or 24-hour. */
-export function setClock(c: Clock): void {
-  clock = c;
-  try {
-    localStorage.setItem(KEY, c);
-  } catch {
-    // not kept: fine for this visit
-  }
-  for (const f of [...fields]) {
-    if (!f.el.isConnected) fields.delete(f);
-    else f.reformat();
-  }
-  closeList();
-}
-
-/** The "24 h | 12 h" switch for the page head. */
-export function clockSwitch(onChange?: () => void): HTMLElement {
-  const btn = (c: Clock, label: string) => {
-    const b = h('button', { type: 'button', class: 'seg-btn', 'aria-pressed': String(clock === c) }, label);
-    b.onclick = () => {
-      setClock(c);
-      for (const x of wrap.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
-      onChange?.();
-    };
-    return b;
-  };
-  const wrap = h('span', { class: 'seg', role: 'group', 'aria-label': 'Time format' }, btn('24', '24 h'), btn('12', '12 h'));
-  return wrap;
-}
 
 // ---------- The list of times (one, shared, fixed to the screen so tables never clip it) ----------
 
@@ -188,8 +154,9 @@ export class TimeField {
   reformat(): void {
     const t = parseTime(this.input.value);
     if (t) this.input.value = showTime(t);
-    this.input.placeholder = clock === '12' ? 'e.g. 9:30 AM' : 'HH:MM';
-    this.el.classList.toggle('tf-12', clock === '12');
+    const c = clockPref();
+    this.input.placeholder = c === '12' ? 'e.g. 9:30 AM' : 'HH:MM';
+    this.el.classList.toggle('tf-12', c === '12');
   }
 
   addEventListener(type: 'input' | 'keydown', fn: (e: Event) => void): void {

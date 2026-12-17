@@ -2,6 +2,11 @@
 // The pass page does NOT import this file (it has its own 30 KB budget).
 
 export * from '../shared/core';
+export * from '../shared/clock';
+// On screen, times follow the device's 12/24-hour choice; fmtTime24 is for values (inputs, comparisons).
+export { clockTime as fmtTime, clockTimeSec as fmtTimeSec } from '../shared/clock';
+export { fmtTime as fmtTime24 } from '../shared/core';
+import { clockPref, setClockPref, type Clock } from '../shared/clock';
 
 type Child = Node | string | number | false | null | undefined | Child[];
 type Attrs = Record<string, unknown> & { class?: string; style?: string };
@@ -242,6 +247,25 @@ export function passwordEye(input: HTMLInputElement): HTMLElement {
   }, true);
   wrap.append(input, btn);
   return wrap;
+}
+
+/** The "24 h | 12 h" switch: one choice per device that every screen follows. */
+export function clockSwitch(): HTMLElement {
+  const btn = (c: Clock, label: string) => {
+    const b = h('button', { type: 'button', class: 'seg-btn' }, label);
+    b.onclick = () => setClockPref(c);
+    return b;
+  };
+  const b24 = btn('24', '24 h');
+  const b12 = btn('12', '12 h');
+  const show = () => {
+    const c = clockPref();
+    b24.setAttribute('aria-pressed', String(c === '24'));
+    b12.setAttribute('aria-pressed', String(c === '12'));
+  };
+  show();
+  addEventListener('pv:clock', show);
+  return h('span', { class: 'seg', role: 'group', 'aria-label': 'Time format', title: 'How times show on this device' }, b24, b12);
 }
 
 export function themeSwitch(btn: HTMLElement) {

@@ -362,3 +362,10 @@ button.tip-go:hover { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* A two-way switch: "24 h | 12 h" */
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg-btn { border: 0; background: var(--paper); color: var(--ink-2); font: inherit; font-size: var(--t-sm); font-weight: 650; padding: 6px 12px; cursor: pointer; }
+.seg-btn + .seg-btn { border-left: 1px solid var(--rule); }
+.seg-btn[aria-pressed='true'] { background: var(--accent); color: var(--accent-on); }
+.seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

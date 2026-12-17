@@ -5,7 +5,7 @@ import './base.css';
 import './manual.css';
 import type { Checkpoint, ManualItem, Me } from '../shared/api';
 import {
-  ApiError, KIND_LETTER, activeCheckpoint, api, startingCheckpoint, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime, regCode, resultLine, showResult, sound, themeSwitch, logOut, todayIst, toast, utcToIst, uuid, windowOrder, type ResultView, tips,
+  ApiError, KIND_LETTER, activeCheckpoint, api, startingCheckpoint, deviceId, fmtDay, fmtTime, fmtTimeSec, h, isMeal, mount, relTime, regCode, resultLine, showResult, sound, themeSwitch, logOut, clockPref, clockSwitch, todayIst, toast, utcToIst, uuid, windowOrder, type ResultView, tips,
 } from './lib';
 import { loadAll, openDb, putMeta, serial, write } from './manual/db';
 import {
@@ -279,7 +279,7 @@ function buildMain() {
     h('aside', { class: 'side' },
       h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'Recent at this desk')), els.desk),
       h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, `This ${DEVICE}`)),
-        h('div', { class: 'panel-body' }, els.info, redl))),
+        h('div', { class: 'panel-body' }, els.info, h('div', { class: 'row m-clock' }, h('span', { class: 'small muted' }, 'Times'), clockSwitch()), redl))),
   );
 
   q.addEventListener('input', () => setQuery(q.value));
@@ -310,7 +310,8 @@ function render() {
 
 function renderCp() {
   const list = sortedCps();
-  const sig = JSON.stringify([list.map((c) => [c.id, c.label, c.start, c.end, c.dayId]), st.days]);
+  // The 12/24-hour choice is part of it: the list shows times.
+  const sig = JSON.stringify([list.map((c) => [c.id, c.label, c.start, c.end, c.dayId]), st.days, clockPref()]);
   if (sig !== cpSig) {
     cpSig = sig;
     const groups = new Map<number, Checkpoint[]>();
@@ -726,6 +727,8 @@ async function boot() {
     }
   });
   addEventListener('online', render);
+  // The 24 h / 12 h switch: show every time anew.
+  addEventListener('pv:clock', render);
   addEventListener('offline', render);
   setInterval(() => {
     renderTop();

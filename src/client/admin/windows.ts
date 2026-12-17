@@ -1,8 +1,8 @@
 // Windows: event days and their check-in windows (checkpoints), edited inline.
 
-import { KINDS, KIND_LABEL, admits, api, fmtDay, fmtTime, h, isMeal, mount, toast, todayIst, windowOrder, type Kind, tips } from '../lib';
+import { KINDS, KIND_LABEL, admits, api, clockSwitch, fmtDay, fmtTime24, h, isMeal, mount, toast, todayIst, windowOrder, type Kind, tips } from '../lib';
 import type { Checkpoint, CheckpointInput, CheckpointsResponse, Day, DeletedWindows, RegistrantFacets, Stats, WindowStat } from '../../shared/api';
-import { clockSwitch, parseTime, showTime, timeField, type TimeField } from './timefield';
+import { parseTime, showTime, timeField, type TimeField } from './timefield';
 import {
   app,
   checkpoints,
@@ -418,7 +418,7 @@ function validate(i: RowInputs): string | null {
 }
 
 function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: () => Promise<void>) {
-  let cur = { label: c.label, start: fmtTime(c.start), end: fmtTime(c.end), who: whoOf(c), tag: c.tagline ?? '' };
+  let cur = { label: c.label, start: fmtTime24(c.start), end: fmtTime24(c.end), who: whoOf(c), tag: c.tagline ?? '' };
   const i = inputs(cur.label, cur.start, cur.end, c.kind, cur.who, cur.tag);
   const save = h('button', { class: 'btn btn-sm btn-primary hidden', type: 'button' }, 'Save');
   const cancel = h('button', { class: 'btn btn-sm btn-ghost hidden', type: 'button' }, 'Cancel');
@@ -447,7 +447,7 @@ function editRow(c: Checkpoint, day: Day, st: WindowStat | undefined, reload: ()
       save,
       async () => {
         const r = await api<Checkpoint>(`/api/admin/checkpoints/${c.id}`, { method: 'PUT', body });
-        cur = { label: r.label, start: fmtTime(r.start), end: fmtTime(r.end), who: whoOf(r), tag: r.tagline ?? '' };
+        cur = { label: r.label, start: fmtTime24(r.start), end: fmtTime24(r.end), who: whoOf(r), tag: r.tagline ?? '' };
         i.label.value = cur.label;
         i.tag.value = cur.tag;
         i.start.value = cur.start;

@@ -2,7 +2,8 @@
 // no lib.ts, no base.css, only what is needed from shared/core.
 
 import qrcode from 'qrcode-generator';
-import { KIND_LABEL, KIND_LETTER, fmtDay, fmtTime, maskToKinds, regCode, resultLine, todayIst, utcToIst, type LastScan } from '../shared/core';
+import { KIND_LABEL, KIND_LETTER, fmtDay, maskToKinds, regCode, resultLine, todayIst, utcToIst, type LastScan } from '../shared/core';
+import { clockTime as fmtTime } from '../shared/clock';
 import type { PassData, PassStatus } from '../shared/api';
 import { OFFLINE_ATTR, PASS_CACHE, passKey } from './pass/offline';
 import './pass.css';
