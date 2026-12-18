@@ -1,0 +1,31 @@
+test/worker/testpasses.test.ts
+  s_c9f4a9039a87dd::t_80acedcbea4e8f 105-106
+  s_c9f4a9039a87dd::t_6a6afb8510c050 5
+test/unit/scanner-default.test.ts
+  s_c9f4a9039a87dd::t_5f7eea24725a8b 40-41,43-46,48-50,52-54,56-57,59-60,62-64,66-67,69-74
+src/client/scan.ts
+  s_c9f4a9039a87dd::t_804e2496c4c0c5 118-119,123-124,135-141,144-174,210-212,217,219-223,232,235-236,282,702
+src/client/scan/checkpoints.ts
+  s_c9f4a9039a87dd::t_804e2496c4c0c5 32-33,56,58,74,76-85,89-109,115-117,119,123-124
+src/client/scan.css
+  s_c9f4a9039a87dd::t_038cf0ab65fff8 309-313
+  s_c9f4a9039a87dd::t_7c1b9624ad4e2c 314
+src/shared/core.ts
+  s_c9f4a9039a87dd::t_804e2496c4c0c5 187,190-192,194-200,202-207,209,211-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ab91a30cfc09e574ca8bb4786b74f48314abbb9e",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
