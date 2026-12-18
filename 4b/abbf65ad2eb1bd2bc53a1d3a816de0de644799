@@ -1,0 +1,25 @@
+src/client/lib.ts
+  s_c9f4a9039a87dd::t_03f0ac87eb4060 10,73-74
+src/shared/core.ts
+  s_c9f4a9039a87dd::t_03f0ac87eb4060 187-195
+src/worker/admin/me.ts
+  s_c9f4a9039a87dd::t_03f0ac87eb4060 3-4,10,50-77,79-82
+test/worker/scanner-reload.test.ts
+  s_c9f4a9039a87dd::t_0a4bc90c6c5dc1 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4babbf65ad2eb1bd2bc53a1d3a816de0de644799",
+  "prompts": {},
+  "sessions": {
+    "s_c9f4a9039a87dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45cc1976-13a1-4f98-9a47-e090149adf66",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jainal Gosaliya <jainal09gosalia@gmail.com>"
+    }
+  }
+}
