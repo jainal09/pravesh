@@ -1,12 +1,13 @@
 // Routes for any logged-in account (admin or volunteer), mounted at /api.
 
-import { Hono } from 'hono';
-import { deleteCookie } from 'hono/cookie';
+import { Hono, type Context } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { AppEnv } from '../env';
 import type { CheckpointsResponse, Me } from '../../shared/api';
 import { COOKIE, hashPassword, iterationsFor, verifyPassword } from '../auth';
 import { CHECKPOINTS_SQL, DAYS_SQL, PRACTICE_SQL, logChange, practiceAt, practiceCp, readJson, toCheckpoint, toDay, userBatch, type CheckpointDbRow } from '../db';
 import { HttpError } from '../util';
+import { SCANNER_VERSION } from '../../shared/core';
 
 const me = new Hono<AppEnv>();
 
@@ -46,7 +47,39 @@ me.post('/me/password', async (c) => {
   return c.json({ ok: true });
 });
 
+const RELOADED = 'pv_reloaded';
+
+/**
+ * A scanner page opened before the current SCANNER_VERSION: a page that is already open keeps its old code.
+ * Its window list (on load, every 15 minutes, and when the phone wakes) is answered with "log in again";
+ * the page then goes to the login page, which forwards a signed-in volunteer straight back to the new
+ * scanner. Once per browser and version (a cookie), so a page that somehow comes back old never loops.
+ * Only scanner pages (by their address), never a scan itself.
+ */
+function oldScannerPage(c: Context<AppEnv>): boolean {
+  if (Number(c.req.header('x-pv-scanner') || 0) >= SCANNER_VERSION) return false;
+  let page = '';
+  try {
+    page = new URL(c.req.header('referer') ?? '').pathname;
+  } catch {
+    return false;
+  }
+  if (!/^\/scan(\.html)?\/?$/.test(page) || getCookie(c, RELOADED) === String(SCANNER_VERSION)) return false;
+  setCookie(c, RELOADED, String(SCANNER_VERSION), {
+    httpOnly: true,
+    secure: new URL(c.req.url).protocol === 'https:',
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: 30 * 86400,
+  });
+  return true;
+}
+
 me.get('/checkpoints', async (c) => {
+  if (oldScannerPage(c)) {
+    c.header('cache-control', 'no-store');
+    return c.json({ error: 'The scanner was updated. Opening the new one.' }, 401);
+  }
   const db = c.env.DB;
   const { results } = await userBatch(c, [db.prepare(DAYS_SQL), db.prepare(CHECKPOINTS_SQL), db.prepare(PRACTICE_SQL)]);
   c.header('cache-control', 'no-store');

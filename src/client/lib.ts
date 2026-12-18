@@ -7,6 +7,7 @@ export * from '../shared/clock';
 export { clockTime as fmtTime, clockTimeSec as fmtTimeSec } from '../shared/clock';
 export { fmtTime as fmtTime24 } from '../shared/core';
 import { clockPref, setClockPref, type Clock } from '../shared/clock';
+import { SCANNER_VERSION } from '../shared/core';
 
 type Child = Node | string | number | false | null | undefined | Child[];
 type Attrs = Record<string, unknown> & { class?: string; style?: string };
@@ -69,7 +70,8 @@ export async function api<T>(path: string, opts: ApiOpts = {}): Promise<T> {
   try {
     res = await fetch(path, {
       method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
-      headers: opts.body === undefined ? undefined : { 'content-type': 'application/json' },
+      // The page's scanner version: an older scanner page is sent to reload (see SCANNER_VERSION).
+      headers: opts.body === undefined ? { 'x-pv-scanner': String(SCANNER_VERSION) } : { 'content-type': 'application/json', 'x-pv-scanner': String(SCANNER_VERSION) },
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
       credentials: 'same-origin',
       signal: ctrl.signal,

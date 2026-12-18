@@ -184,6 +184,15 @@ export function startingCheckpoint<T extends CheckpointLite>(list: T[], now: num
   return last;
 }
 
+/**
+ * The scanner page's version. An open page keeps running its code until it reloads, so bump this when a
+ * scanner change must reach phones that already have the page open: the window list then answers an older
+ * scanner page with "log in again", and the login page sends the signed-in volunteer straight back to the
+ * new scanner (once per browser and version; see oldScannerPage in worker/admin/me.ts).
+ * 2: asks which counter when several windows are open (18 Dec).
+ */
+export const SCANNER_VERSION = 2;
+
 /** The window a volunteer chose on this scanner phone, and when. */
 export interface ScannerChoice { id: number; at: number }
 
