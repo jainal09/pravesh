@@ -306,3 +306,9 @@ body.scan {
 .practice-off { min-height: 36px; padding: 4px 14px; border: 2px solid #000; border-radius: 6px; background: transparent; color: #000; font: inherit; font-weight: 700; cursor: pointer; }
 .practice-off:disabled { opacity: 0.5; }
 .practice-who { font-weight: 400; }
+
+/* Several windows at once: "Which counter are you at?" lists just those, none picked in advance. */
+.pk-ask { margin: 0; padding: 16px 16px 12px; font-size: var(--t-lg); line-height: 1.4; }
+.pk-asking { border-top: 2px solid var(--ink); }
+.pk-more { margin: 16px; }
+.sheet-head h2:focus { outline: none; } /* focused so screen readers start at the question; no ring needed */

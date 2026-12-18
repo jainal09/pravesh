@@ -115,15 +115,13 @@ function kept(): ScannerChoice | undefined {
   return undefined;
 }
 
-/** Keep `id` as this phone's window; the same window keeps the time it was first chosen. */
-function keep(id: number, fresh = false) {
-  const k = kept();
-  if (!fresh && k?.id === id) return;
+/** The volunteer chose this window: kept until it ends, on this phone, for today. */
+function choose(id: number) {
   localStorage.setItem(LS_CP, JSON.stringify({ id, at: now() }));
 }
 
-/** The window to scan for now (see scannerWindow): the list in the organisers' order. */
-const pickWindow = () => scannerWindow([...list].sort(windowOrder), now(), kept()) ?? null;
+/** What to scan for now (see scannerWindow), with the list in the organisers' order. */
+const pickWindow = () => scannerWindow([...list].sort(windowOrder), now(), kept());
 
 let endTimer: ReturnType<typeof setTimeout> | undefined;
 /** Look again right when the current window ends, not up to 20 seconds later. */
@@ -134,23 +132,46 @@ function armEnd() {
   if (ms > 0 && ms < 12 * 3600_000) endTimer = setTimeout(followWindows, ms);
 }
 
-/** When the current window has ended, move on to the next one, and say so clearly. */
+// The windows this phone last asked about: closing the question does not bring it straight back.
+let askedFor = '';
+
+/**
+ * Follow the windows: stay on the chosen one; when it ends, move on and say so; when several windows
+ * run at once and nothing was chosen today, ask which counter this is (no scans count until then).
+ */
 function followWindows() {
   if (pickerOpen || !list.length) return;
-  const next = pickWindow();
-  if (!next || next.id === sel?.id) return;
-  const was = sel;
-  sel = next;
-  keep(next.id, true);
-  renderHeader();
-  if (panelMode === 'start') showStart();
-  armEnd();
-  if (was) {
-    toast(`${was.label} has closed. Now scanning for ${next.label}.`, 'info', 8000);
-    const sign = document.getElementById('cp');
-    sign?.classList.remove('cp-moved');
-    void sign?.offsetWidth; // restart the animation
-    sign?.classList.add('cp-moved');
+  const p = pickWindow();
+  if ('use' in p) {
+    askedFor = '';
+    const was = sel;
+    sel = p.use; // also the refreshed copy when the times were edited
+    armEnd();
+    renderHeader();
+    if (was?.id === p.use.id) return;
+    if (panelMode === 'start') showStart();
+    if (was) {
+      const ended = list.some((c) => c.id === was.id && c.end <= now());
+      toast(ended ? `${was.label} has closed. Now scanning for ${p.use.label}.` : `Now scanning for ${p.use.label}.`, 'info', 8000);
+      const sign = document.getElementById('cp');
+      sign?.classList.remove('cp-moved');
+      void sign?.offsetWidth; // restart the animation
+      sign?.classList.add('cp-moved');
+    }
+    return;
+  }
+  if ('ask' in p) {
+    if (sel) {
+      sel = null;
+      armEnd();
+      renderHeader();
+      if (panelMode === 'start') showStart();
+    }
+    const key = p.ask.map((c) => c.id).join(',');
+    if (askedFor !== key) {
+      askedFor = key;
+      openChooser(p.ask);
+    }
   }
 }
 
@@ -186,15 +207,20 @@ async function loadCheckpoints() {
   days = r.days;
   list = r.checkpoints;
   showPractice(r.practiceAt);
-  // The window this phone is on stays until it ends; then the first open one in the organisers' order.
-  sel = pickWindow();
-  if (sel) keep(sel.id);
-  armEnd();
+  // The window chosen today stays until it ends; else the one open now, or ask when several are.
+  sel = sel && list.find((c) => c.id === sel?.id) ? sel : null;
+  followWindows();
   renderHeader();
   if (panelMode === 'start') showStart();
 }
 
+/** The sign or a button: choose the counter (asking which one, when several run at once and none is chosen). */
 function changeCheckpoint() {
+  const p = list.length && !sel ? pickWindow() : null;
+  openChooser(p && 'ask' in p ? p.ask : undefined);
+}
+
+function openChooser(ask?: Checkpoint[]) {
   if (pickerOpen) return;
   pickerOpen = true;
   setBusy(busy);
@@ -203,9 +229,11 @@ function changeCheckpoint() {
     list,
     selectedId: sel?.id,
     now: now(),
+    ask,
     onPick: (c) => {
       sel = list.find((x) => x.id === c.id) ?? c; // the list may have been refreshed while the picker was open
-      keep(c.id, true); // the volunteer's choice: kept until this window ends
+      choose(c.id); // kept until this window ends
+      askedFor = '';
       armEnd();
       renderHeader();
       if (panelMode === 'start') showStart();
@@ -251,7 +279,7 @@ function showStart(hint?: string) {
     sel ? h('p', { class: 'pn-for' }, 'Scanning for ', h('strong', null, sel.label)) : h('p', { class: 'pn-for' }, 'Choose your counter to start'),
     sel
       ? h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block pn-go', onclick: start }, 'Start scanning')
-      : h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block pn-go', onclick: changeCheckpoint }, 'Choose your counter'),
+      : h('button', { type: 'button', class: 'btn btn-primary btn-lg btn-block pn-go', onclick: () => changeCheckpoint() }, 'Choose your counter'),
     h('p', { class: 'pn-hint' }, hint ?? 'Opens the rear camera. Hold each pass inside the frame.'),
     h('a', { class: 'pn-help', href: '/help#scanner' }, 'How to use the scanner'),
   );
@@ -469,7 +497,6 @@ async function submit(who: Who) {
     tries: 0,
   };
   pending = job;
-  keep(sel.id);
   setBusy(true);
   let delay = 1000;
   for (;;) {
@@ -672,7 +699,7 @@ async function init() {
   if (!(await hasNativeQr())) loadJsqr().catch(() => {});
 }
 
-$('#cp').addEventListener('click', changeCheckpoint);
+$('#cp').addEventListener('click', () => changeCheckpoint());
 // First-time tips, under the counter sign.
 const tipRow = tips('scan', [
   { id: 'counter', text: 'Tap the coloured sign to choose your counter', target: '#cp' },

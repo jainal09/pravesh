@@ -29,6 +29,8 @@ export interface PickerOpts {
   list: Checkpoint[];
   selectedId?: number;
   now: number;
+  /** Several windows run at once: ask which counter this phone is at, listing just these first. */
+  ask?: Checkpoint[];
   onPick: (c: Checkpoint) => void;
   onClose: () => void;
 }
@@ -51,16 +53,9 @@ export function openPicker(o: PickerOpts): () => void {
   const today = todayIst(o.now);
   let focusEl: HTMLElement | null = null;
 
-  const groups = days.map((d) => {
-    const items = o.list.filter((c) => c.dayId === d.id).sort(windowOrder);
-    if (!items.length) return null;
-    return h(
-      'section',
-      { class: 'pk-day' },
-      h('h3', null, fmtDay(d.date), d.label ? h('span', null, ` · ${d.label}`) : null, d.date === today ? h('span', { class: 'pk-today' }, 'Today') : null),
-      items.map((c) => {
+  const item = (c: Checkpoint, asking: boolean) => {
         const st = windowState(c, o.now);
-        const sel = c.id === o.selectedId;
+        const sel = !asking && c.id === o.selectedId;
         const btn = h(
           'button',
           {
@@ -76,25 +71,57 @@ export function openPicker(o: PickerOpts): () => void {
           st.open ? h('span', { class: 'chip chip-ok' }, icon(DOT, 'ico'), 'Open now') : c.end <= o.now ? h('span', { class: 'pk-ended' }, 'Ended') : null,
           sel ? h('span', { class: 'pk-sel' }, icon(CHECK, 'ico'), 'Selected') : null,
         );
-        if (sel || (!focusEl && st.open)) focusEl = btn;
+        if (!asking && (sel || (!focusEl && st.open))) focusEl = btn;
         return btn;
-      }),
+  };
+
+  const groups = days.map((d) => {
+    const items = o.list.filter((c) => c.dayId === d.id).sort(windowOrder);
+    if (!items.length) return null;
+    return h(
+      'section',
+      { class: 'pk-day' },
+      h('h3', null, fmtDay(d.date), d.label ? h('span', null, ` · ${d.label}`) : null, d.date === today ? h('span', { class: 'pk-today' }, 'Today') : null),
+      items.map((c) => item(c, false)),
     );
   });
+
+  // The question: just the windows running together, in the organisers' order, none picked for them.
+  const asking = o.ask && o.ask.length > 1 ? o.ask : null;
+  let body: Parameters<typeof h>[2] = groups.some(Boolean) ? groups : h('p', { class: 'muted pk-empty' }, 'No counters yet. The organisers add the event days and times on the dashboard.');
+  if (asking) {
+    const names = asking.map((c) => c.label);
+    const both = names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    const when = asking[0].start <= o.now ? 'are open at the same time' : `open together at ${fmtTime(asking[0].start)}`;
+    const others = h('div', { class: 'pk-others' });
+    const more = h('button', { type: 'button', class: 'btn btn-ghost pk-more' }, 'Show all windows');
+    more.onclick = () => {
+      more.remove();
+      others.append(...groups.filter((g): g is HTMLElement => !!g));
+    };
+    body = [
+      h('p', { class: 'pk-ask' }, `${both} ${when}. Tap the one at your table: every pass you scan is checked in there.`),
+      h('section', { class: 'pk-day pk-asking' }, asking.map((c) => item(c, true))),
+      more,
+      others,
+    ];
+  }
 
   const sheet = h(
     'div',
     { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pk-title' },
-    h('div', { class: 'sheet-head' }, h('h2', { id: 'pk-title' }, 'Choose your counter'), h('button', { type: 'button', class: 'btn btn-ghost', onclick: close }, 'Close')),
     h(
       'div',
-      { class: 'sheet-body' },
-      groups.some(Boolean) ? groups : h('p', { class: 'muted pk-empty' }, 'No counters yet. The organisers add the event days and times on the dashboard.'),
+      { class: 'sheet-head' },
+      h('h2', { id: 'pk-title', tabindex: '-1' }, asking ? 'Which counter are you at?' : 'Choose your counter'),
+      h('button', { type: 'button', class: 'btn btn-ghost', onclick: close }, 'Close'),
     ),
+    h('div', { class: 'sheet-body' }, body),
   );
   document.body.appendChild(sheet);
   addEventListener('keydown', onKey);
-  const target = focusEl as HTMLElement | null;
+  // Asking: no window gets the focus, so none looks picked already.
+  const target = asking ? sheet.querySelector<HTMLElement>('#pk-title') : (focusEl as HTMLElement | null);
   if (target) {
     target.scrollIntoView({ block: 'center' });
     target.focus({ preventScroll: true });

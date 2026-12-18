@@ -2,7 +2,7 @@
 import { SELF, env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Checkpoint, ManualSyncResponse, PassData, PersonRow, RegistrantPage, ScanResponse, Stats, TestPerson } from '../../src/shared/api';
-import { KIND_BIT } from '../../src/shared/core';
+import { KIND_BIT, todayIst } from '../../src/shared/core';
 import { BASE, Client, adminClient, createDay, importRows, meta, openWindow, person, uid } from './helpers';
 
 let admin: Client;
@@ -102,7 +102,8 @@ describe('test passes', () => {
 
 describe('the practice clock', () => {
   it('checks test passes (only them) as if it were the chosen time', async () => {
-    const day = await createDay(admin, '2026-12-18', 'Conference day');
+    // A day still to come (a fixed date stops working once the event is here).
+    const day = await createDay(admin, todayIst(Date.now() + 30 * 86_400_000), 'Conference day');
     const later = await admin.post<Checkpoint>('/api/admin/checkpoints', {
       dayId: day.id, kind: 'lunch', label: 'Lunch', startTime: '12:45', endTime: '14:30', everyone: false,
     });

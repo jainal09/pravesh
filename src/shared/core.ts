@@ -184,25 +184,32 @@ export function startingCheckpoint<T extends CheckpointLite>(list: T[], now: num
   return last;
 }
 
-/** What a scanner phone keeps: the window it scans for, and when it was chosen (or picked for it). */
+/** The window a volunteer chose on this scanner phone, and when. */
 export interface ScannerChoice { id: number; at: number }
 
+/** What a scanner phone should do: scan for a window, ask which counter it is at, or nothing to scan for. */
+export type ScannerPick<T> = { use: T } | { ask: T[] } | { none: true };
+
 /**
- * The window a scanner phone scans for. The one it is on, chosen by the volunteer or picked for them,
- * stays until it ends. Then (or with none) it picks again: the first open window in the organisers'
- * order, else the next to open (the first in that order when several open together). A window chosen
- * after it had already ended stays, so the scanner never fights a deliberate choice; and when nothing
- * is open or to come, the last one stays. `list` must be in the organisers' order (windowOrder).
+ * The window a scanner phone scans for.
+ * - A window the volunteer chose today stays until it ends (one chosen after it had ended: for the rest of
+ *   that day). A choice from an earlier day (practice, or an older phone that kept no time) does not count.
+ * - Otherwise the window open now. When several are open the phone asks which counter it is at, because a
+ *   guess puts a breakfast table's scans on registration. The same before opening, when several open together.
+ * - After the last window: the window chosen today, if any.
+ * `list` must be in the organisers' order (windowOrder); a question lists the windows in that order.
  */
-export function scannerWindow<T extends CheckpointLite>(list: T[], now: number, kept?: ScannerChoice): T | undefined {
-  const cur = kept ? list.find((c) => c.id === kept.id) : undefined;
-  if (cur && kept && (now < cur.end || cur.end <= kept.at)) return cur;
-  const open = list.find((c) => c.start <= now && now < c.end);
-  if (open) return open;
+export function scannerWindow<T extends CheckpointLite>(list: T[], now: number, chosen?: ScannerChoice): ScannerPick<T> {
+  const today = utcToIst(now).date;
+  const mine = chosen && chosen.at > 0 && utcToIst(chosen.at).date === today ? list.find((c) => c.id === chosen.id) : undefined;
+  if (mine && chosen && (now < mine.end || mine.end <= chosen.at)) return { use: mine };
+  const open = list.filter((c) => c.start <= now && now < c.end);
+  if (open.length) return open.length === 1 ? { use: open[0] } : { ask: open };
   const upcoming = list.filter((c) => c.start > now);
-  if (!upcoming.length) return cur;
+  if (!upcoming.length) return mine ? { use: mine } : { none: true };
   const first = Math.min(...upcoming.map((c) => c.start));
-  return upcoming.find((c) => c.start === first);
+  const next = upcoming.filter((c) => c.start === first);
+  return next.length === 1 ? { use: next[0] } : { ask: next };
 }
 
 /** Pick the checkpoint whose window contains `now`; prefer `preferId` if it is open. */

@@ -37,36 +37,40 @@ describe('the window a scanner phone scans for (scannerWindow)', () => {
   const [reg, bf, ln] = ordered;
   const at = (min: number) => T + min * 60_000;
 
-  it('starts on the first open window in the organisers order', () => {
-    expect(scannerWindow(ordered, at(15))).toBe(reg);
-    expect(scannerWindow([bf, reg, ln].map((c, pos) => ({ ...c, pos })), at(15))?.id).toBe(bf.id);
+  it('asks which counter it is at when several windows are open, listing them in the organisers order', () => {
+    expect(scannerWindow(ordered, at(15))).toEqual({ ask: [reg, bf] });
   });
-  it('keeps a window the volunteer chose until it ends, then picks again', () => {
+  it('takes the only open window without asking', () => {
+    expect(scannerWindow(ordered, at(330))).toEqual({ use: ln });
+  });
+  it('keeps a window chosen today until it ends, then moves on', () => {
     const chose = { id: bf.id, at: at(10) };
-    expect(scannerWindow(ordered, at(15), chose)).toBe(bf);
-    expect(scannerWindow(ordered, at(89), chose)).toBe(bf);
-    // Breakfast ended at 09:15: the next window to open is Lunch.
-    expect(scannerWindow(ordered, at(91), chose)).toBe(ln);
+    expect(scannerWindow(ordered, at(15), chose)).toEqual({ use: bf });
+    expect(scannerWindow(ordered, at(89), chose)).toEqual({ use: bf });
+    expect(scannerWindow(ordered, at(91), chose)).toEqual({ use: ln }); // breakfast is over; lunch opens next
   });
-  it('keeps a window chosen before it opens', () => {
-    expect(scannerWindow(ordered, at(15), { id: ln.id, at: at(10) })).toBe(ln);
+  it('ignores a choice from an earlier day, such as a practice run (18 Dec: Lunch chosen the day before)', () => {
+    expect(scannerWindow(ordered, at(36), { id: ln.id, at: at(-24 * 60) })).toEqual({ ask: [reg, bf] });
+    expect(scannerWindow(ordered, at(36), { id: bf.id, at: at(-24 * 60) })).toEqual({ ask: [reg, bf] });
   });
-  it('before anything opens, takes the next to open, first in order when several open together', () => {
-    expect(scannerWindow(ordered, at(-60))).toBe(reg);
-    expect(scannerWindow(ordered, at(120))).toBe(ln);
+  it('ignores the window id an older phone kept without a time', () => {
+    expect(scannerWindow(ordered, at(15), { id: bf.id, at: 0 })).toEqual({ ask: [reg, bf] });
   });
-  it('does not fight a window chosen after it had ended', () => {
-    expect(scannerWindow(ordered, at(200), { id: bf.id, at: at(150) })).toBe(bf);
+  it('keeps a window chosen today before it opens', () => {
+    expect(scannerWindow(ordered, at(15), { id: ln.id, at: at(10) })).toEqual({ use: ln });
   });
-  it('after the last window, stays on the one it had', () => {
-    expect(scannerWindow(ordered, at(500), { id: ln.id, at: at(310) })).toBe(ln);
-    expect(scannerWindow(ordered, at(500))).toBeUndefined();
+  it('before anything opens: the next window, or asks when several open together', () => {
+    expect(scannerWindow(ordered, at(-60))).toEqual({ ask: [reg, bf] });
+    expect(scannerWindow(ordered, at(120))).toEqual({ use: ln });
+  });
+  it('keeps, for the rest of that day, a window chosen after it had ended', () => {
+    expect(scannerWindow(ordered, at(200), { id: bf.id, at: at(150) })).toEqual({ use: bf });
+  });
+  it('after the last window: the window chosen today, else nothing', () => {
+    expect(scannerWindow(ordered, at(500), { id: ln.id, at: at(310) })).toEqual({ use: ln });
+    expect(scannerWindow(ordered, at(500))).toEqual({ none: true });
   });
   it('forgets a window that was deleted', () => {
-    expect(scannerWindow(ordered, at(15), { id: 999, at: at(10) })).toBe(reg);
-  });
-  it('handles an older phone that kept only the window id', () => {
-    expect(scannerWindow(ordered, at(15), { id: bf.id, at: 0 })).toBe(bf);
-    expect(scannerWindow(ordered, at(91), { id: bf.id, at: 0 })).toBe(ln);
+    expect(scannerWindow(ordered, at(15), { id: 999, at: at(10) })).toEqual({ ask: [reg, bf] });
   });
 });
